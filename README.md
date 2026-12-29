@@ -1,41 +1,103 @@
 # OPD2515 iPadOS Lab
 
 [![主机回归测试](https://github.com/JeremyGeeker/opd2515-ipados-lab/actions/workflows/check.yml/badge.svg)](https://github.com/JeremyGeeker/opd2515-ipados-lab/actions/workflows/check.yml)
+[![最新发布](https://img.shields.io/github/v/release/JeremyGeeker/opd2515-ipados-lab?label=release)](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases)
+[![License](https://img.shields.io/badge/license-BSD--2--Clause--Patent-blue)](LICENSE)
+![设备](https://img.shields.io/badge/device-OPD2515%20%7C%20iPadOS%2027.0.1%20(24A446)-1f6feb)
+[![App Store](https://img.shields.io/badge/App%20Store-working-brightgreen)](docs/store-phase2.md)
+[![Honor of Kings](https://img.shields.io/badge/Honor%20of%20Kings-120%20FPS-brightgreen)](docs/store-phase2.md)
 
-为 **OPPO Pad Mini** 的 iPadOS 社区移植维护增量补丁、主机回归测试和实机复现记录。当前验证范围为 OPD2515（SM8845P）、iPadOS 27.0.1（24A446）、Build #51.7。
+**OPPO Pad Mini（OPD2515，SM8845P）iPadOS 27 社区移植的增量补丁、主机回归测试与实机记录。**
 
-本项目从 [aigogogo123 的 Build #51.7](https://github.com/aigogogo123/opd2515-ipados27-flasher) 出发，沿用 [GuangYiDing 的板级驱动](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release) 和 [UniXNU 构建链](https://github.com/GuangYiDing/UniXNU)。感谢各项目作者和测试者。
+> **2026-12-30 里程碑：原生 App Store 登录、购买、下载、安装链路打通；王者荣耀实测 120 FPS 流畅运行。**
+> 详细根因、配置与实测记录见 [商店 Phase 2 实测](docs/store-phase2.md) 和 [发布归档](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/store-phase2-2026-12-30)。
 
-[上游项目与致谢](UPSTREAM.md) · [版本及校验值](upstreams.json) · [报告问题](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues)
+## 实机状态
 
-## 当前进展
-
-- **App Store 购买、下载与安装已打通（2026-12-30）**：AppleAuthStore Phase 2 修复了购买认证后的 `buyProduct` 重试 HTTP 500。默认 `guid` 模式下抖音可运行（视频渲染卡顿另计）、微信可安装（启动崩溃待查）、王者荣耀可安装，QQ 音乐可完整使用。详见[商店 Phase 2 实测](docs/store-phase2.md)。
-- **剩余重点**：[界面流畅度（含视频渲染）与相机变焦](docs/known-issues.md)。前期商店排查记录保留在[当前问题与验收方法](docs/known-issues.md#商店连接与登录)和[商店移植评估](docs/store-port.md)。
-
-## 实机问题
-
-| 现象 | 当前进展 | 验证方法 |
+| 能力 | 状态 | 证据 / 说明 |
 |---|---|---|
-| App Store 购买、下载与安装 | **已打通（2026-12-30）**：购买重试 200、下载与安装成功；应用启动/渲染兼容性另计 | [商店 Phase 2 实测](docs/store-phase2.md) |
-| [#1 锁屏唤醒后 OLED 仍然黑屏](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/1) | 修正延时回调参数。实机三轮启动后均验证了唤醒，其中两轮全程拔线。长待机待测 | [唤醒记录](docs/display-wake.md) · [补丁 0001](patches/0001-display-wake.patch) |
-| [#2 重启后主屏只剩设置](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/2) | 本机测试版 wakeroll02 在检查通过后备份并重建应用索引，三轮均能打开应用。旧索引为何失效仍待查 | [分层检查与日志工具](docs/app-index.md) |
+| App Store 登录、购买、下载、安装 | ✅ 已实测 | Apple ID 登录与双重认证、免费应用获取/下载/安装；默认 `guid` 模式；[Phase 2 实测](docs/store-phase2.md) |
+| 王者荣耀 `com.tencent.smoba` | ✅ 120 FPS | 安装成功；机主实测 120 帧流畅运行；进程运行中，无 smoba 崩溃报告 |
+| QQ 音乐 `com.tencent.QQMusic` | ✅ 完整可用 | 购买 → 下载 → 安装 → 打开/播放正常（MacAppStore 明文 IPA 路径，`guid,dt,ua` 模式） |
+| 抖音 `com.ss.iphone.ugc.Aweme` | ✅ 可运行 | 安装成功、可启动运行；声音正常，视频画面卡顿（视频渲染路径，非商店链路） |
+| 微信 `com.tencent.xin` | ⚠️ 安装成功 / 启动崩溃 | 购买、下载、安装及 `WeChat.sinf` 成功；启动在 UIKit 初始化阶段崩溃，另行定位 |
+| 锁屏唤醒 OLED | ✅ 已修复 | [唤醒记录](docs/display-wake.md) · [补丁 0001](patches/0001-display-wake.patch) |
+| 重启后主屏应用索引 | ✅ 测试版已修复 | 三轮实测可打开应用；旧索引失效原因继续追踪，[分层检查](docs/app-index.md) |
+| 相机数码变焦 | ⏳ 待实现 | [当前问题与验收方法](docs/known-issues.md#相机与变焦) |
+
+> 上述应用均为正常授权的免费应用；账号、密码、验证码、令牌、设备身份与完整串口日志不会写入仓库。
+
+## 为什么能打通 App Store
+
+原生商店的首次购买请求会返回 200 并进入认证；修复前，认证成功后的重试 `buyProduct` 返回 **HTTP 500**，导致安装协调器被取消、界面退回“获取”。根因是：
+
+- `+[AMSDevice deviceGUID]` / `+[AMSDevice uniqueDeviceId]` / `-[SSDevice uniqueDeviceIdentifier]` 返回 40 位设备 GUID；
+- kbsync、FairPlay 登记与购买会话使用 `unixnu-anisetted` 的持久 12 位 `store_guid`；
+- 两者不一致使认证后的购买重试失败。
+
+修复把 AMS/SS 设备标识对齐到 `store_guid`。默认配置 `guid` 只做 GUID 对齐，保留原生 iOS UA 与 FairPlay `dt`；因此 iOS-only 应用也能正常购买、下载和安装。
+
+```mermaid
+flowchart LR
+  A["App Store 登录 / 购买"] --> B["appstored / accountsd"]
+  B --> C["AMSDevice / SSDevice GUID 钩子"]
+  C -->|"12-hex store_guid"| D["unixnu-anisetted"]
+  D --> E["buyProduct HTTP 200"]
+  E --> F["AppInstallDownloadTask"]
+  F --> G["fpdec 解密 / 重签"]
+  G --> H["installd 安装 + SINF"]
+  H --> I["SpringBoard 启动"]
+```
+
+- 上游修复 PR：[UniXNU/AppleAuthStore #13](https://github.com/UniXNU/AppleAuthStore/pull/13)（`b96fad0`）
+- 本机实测分支：[JeremyGeeker/AppleAuthStore `opd2515-phase2`](https://github.com/JeremyGeeker/AppleAuthStore/tree/opd2515-phase2)（`808f303`）
+- 补丁副本：[patches/0003-apple-auth-store-guid-align.patch](patches/0003-apple-auth-store-guid-align.patch)
+
+## 文档导航
+
+| 文档 | 内容 |
+|---|---|
+| [商店 Phase 2 实测](docs/store-phase2.md) | 根因、配置、应用实测结果、边界与遗留问题 |
+| [商店 Phase 2 脱敏证据](docs/store-phase2-evidence.md) | 可机读的脱敏状态记录 |
+| [当前问题与验收方法](docs/known-issues.md) | P0/P1 问题、复现记录与证据边界 |
+| [App Store 移植评估](docs/store-port.md) | 与小米 13、iDroid 等对照，以及历史排查 |
+| [锁屏唤醒记录](docs/display-wake.md) | 显示唤醒修复与实机验证 |
+| [应用索引诊断](docs/app-index.md) | 重启后主屏应用可见性检查 |
+| [上游来源与致谢](UPSTREAM.md) · [版本校验值](upstreams.json) | 构建基线、上游项目与许可 |
 
 ## 在电脑上复现
 
-需要 Python 3.10 以上、Git 和支持 C++17 的编译器。以下命令在本仓库根目录执行。无需平板、系统镜像或管理员权限。
+需要 Python 3.10 以上、Git 和支持 C++17 的编译器。以下命令在本仓库根目录执行，无需平板、系统镜像或管理员权限。
 
 ```sh
 python3 -B -m unittest discover -s tests -v
 python3 tools/check_wake.py --fetch
 ```
 
-第一条验证日志处理和诊断补丁生成器。第二条从 GitHub 读取两个固定版本的公开文件，核验摘要后在临时目录编译驱动回调。先看到原版的两项预期失败，再看到修复版五项通过，程序以状态码 0 退出。已有准备好的源码时可改用[离线测试](docs/display-wake.md#复现与测试)。
+第一条运行主机回归测试（当前 20 项）；第二条从 GitHub 读取固定版本的公开文件，核验摘要后在临时目录编译驱动回调。商店服务离线检查见 [商店移植评估](docs/store-port.md#复现服务保留检查)。
+
+## 仓库内容
+
+- `docs/` — 实机记录、验收方法、脱敏证据与发布说明
+- `patches/` — 增量补丁（显示唤醒、商店种子父目录、AppleAuthStore GUID 对齐）
+- `tests/`、`tools/` — 主机回归测试与只读检查工具
+- `UPSTREAM.md`、`upstreams.json` — 构建来源、提交号与许可
 
 ## 参与和发布范围
 
-- 反馈请注明机型、构建号、启动方式、复现步骤和结果。日志只贴与现象有关的脱敏摘要，避免上传账户、序列号、设备身份文件或完整串口记录。
-- 提交补丁时请附上可复现的失败用例，并分开记录主机测试、编译和实机验收。主机测试通过只能说明对应的代码路径符合预期。
-- 仓库仅收录源码差异、测试和诊断文档。没有可刷写系统、厂商固件、他人备份或设备专属构建产物。
+- 反馈请注明机型、构建号、启动方式、复现步骤和结果；日志只贴与现象有关的脱敏摘要，避免上传账号、密码、验证码、序列号、设备身份文件或完整串口记录。
+- 提交补丁时请附上可复现的失败用例，并分开记录主机测试、编译和实机验收。主机测试通过只能说明对应代码路径符合预期。
+- 仓库仅收录源码差异、测试和诊断文档；不包含可刷写系统、厂商固件、他人备份或设备专属构建产物。
+
+<details>
+<summary><strong>English overview</strong></summary>
+
+Community bring-up of iPadOS 27.0.1 (24A446) on the OPPO Pad Mini (OPD2515, SM8845P).
+
+As of 2026-12-30, native App Store sign-in, purchase, download and installation are working; Honor of Kings runs at 120 FPS; QQ Music works end to end; Douyin runs (video rendering stutters); WeChat installs but crashes during UIKit startup. The store fix aligns `AMSDevice` / `SSDevice` GUIDs with the persistent 12-hex `store_guid` (upstream [UniXNU/AppleAuthStore #13](https://github.com/UniXNU/AppleAuthStore/pull/13)).
+
+This repository contains incremental patches, host regression tests, sanitized on-device records and documentation only. No device images, credentials, tokens or complete serial logs are published.
+
+</details>
 
 [BSD-2-Clause-Patent](LICENSE) · [上游与许可范围](UPSTREAM.md#许可范围)

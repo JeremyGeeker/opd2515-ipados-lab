@@ -5,7 +5,7 @@
 ```json
 {
   "record": "OPD2515 App Store Phase 2",
-  "recorded_at": "2026-12-30T02:30:00+08:00",
+  "recorded_at": "2026-12-30T02:40:00+08:00",
   "environment": {
     "device": "OPPO Pad Mini (OPD2515, SM8845P)",
     "os": "iPadOS 27.0.1 (24A446)",
@@ -44,7 +44,7 @@
       "mode": "guid (default)",
       "purchase": "completed",
       "download_install": "install succeeded; installd Install (New) Success at 02:28:35",
-      "launch": "runs; audio normal; video picture stutters (GPU/rendering path, not store chain)"
+      "launch": "runs; audio normal; video picture stutters (video rendering path; Honor of Kings reaches 120 FPS on the same device)"
     },
     {
       "app": "WeChat",
@@ -63,7 +63,7 @@
       "mode": "guid (default)",
       "purchase": "completed",
       "download_install": "install succeeded at 02:29:37; installd Install (New) Success",
-      "launch": "not tested"
+      "launch": "owner reports perfect 120 FPS smooth gameplay; game process was running and no smoba crash report was present"
     }
   ],
   "experimental_dt_ua_control": {
@@ -77,8 +77,15 @@
   "other_observations": [
     "Silent AMSVerifyCredentialsTask sometimes returned HTTP 429; interactive purchase authentication still succeeded (e.g. 02:27:04).",
     "Some installs logged 'Writing receipt failed' and ASDServerErrorDomain Code=5002 while installation completed; receipt persistence/updates need separate verification.",
-    "RAM-only session: persistence across normal boot and post-reboot login retention were not re-tested."
+    "RAM-only session: persistence across normal boot and post-reboot login retention were not re-tested.",
+    "Honor of Kings reached 120 FPS smoothly on the same device, so the Douyin video stutter is treated as an app/video-rendering issue rather than a general GPU limitation."
   ],
-  "privacy": "Sanitized record only: no account IDs, emails, passwords, tokens, cookies, store_guid value, ECID, serial, or complete serial/raw logs."
+  "privacy": "Sanitized record only: no account IDs, emails, passwords, tokens, cookies, store_guid value, ECID, serial, or complete serial/raw logs.",
+  "owner_confirmed": {
+    "date": "2026-12-30",
+    "login": "Apple ID sign-in and two-factor authentication completed in Settings and App Store; App Store could fetch/download apps",
+    "gaming": "Honor of Kings runs at 120 FPS smoothly",
+    "scope": "free apps only; paid purchases, subscriptions and in-app purchases were not tested"
+  }
 }
 ```
