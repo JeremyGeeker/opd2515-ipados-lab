@@ -1,0 +1,9 @@
+--- a/board/opd2515/package/Opd2515DpuProbe.cpp
++++ b/board/opd2515/package/Opd2515DpuProbe.cpp
+@@ -1038,4 +1038,5 @@
+-static void wakeBlFallbackAsync(thread_call_param_t seqParam, thread_call_param_t) {
++// thread_call_allocate supplies param0 (nullptr). Each delayed wake passes its sequence in param1.
++static void wakeBlFallbackAsync(thread_call_param_t, thread_call_param_t seqParam) {
+     const uint32_t expectedSeq = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(seqParam));
+     if (__atomic_load_n(&gWakeSeq, __ATOMIC_ACQUIRE) != expectedSeq) return;
+     if (__atomic_load_n(&gWakeHostBlWritten, __ATOMIC_ACQUIRE) != 0u) return;
