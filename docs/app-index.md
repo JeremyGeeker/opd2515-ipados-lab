@@ -1,6 +1,19 @@
 # 重启后多数预装应用消失
 
-[跟踪问题 #2](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/2) · OPD2515 · iPadOS 27.0.1（24A446）· Build #51.7
+[问题 #2](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/2)（已关闭） · OPD2515 · iPadOS 27.0.1（24A446）· Build #51.7
+
+> **状态（2026-12-30）**：已在 wakeroll02 测试内核修复并三轮实机验证；对应补丁公开为 [patches/xnu/0061-opd2515-launchservices-index-rebuild.patch](../patches/xnu/0061-opd2515-launchservices-index-rebuild.patch)，并合并进 v0.1.1 内核（主机侧构建校验通过；当前维护者设备仍运行 v0.1.0，p17 更新包已准备但机主暂缓写入）。v0.1.0 发布内核重建时未包含该补丁，请使用 v0.1.1 或更新后的 p17。验证细节见 [wakeroll02 实机验证](wakeroll02-verification.md)。
+
+## 修复实现
+
+补丁 0061 在 XNU 的 Data 卷准备路径中接管原 `native_ls_store_drop`：
+
+1. 仅在启动预检全部通过时动作：8 个应用 × 2 项文件全部可见（`[opd-files] present=0xffff`）、`[opd-apps]` 的 `union_stage=5 / union_status=0`、owner data 准备完成且非只读、存在预检标记。
+2. 在限定的容器缓存目录中扫描 `com.apple.LaunchServices-*.csstore`；只有恰好匹配到一个常规文件时才继续，匹配为零、多个、无法读取或路径异常都保持原索引不动。
+3. 将匹配到的 `.csstore` 改名为同目录 `.opd-ls02-<原文件名>.bak`；已存在滚动备份时覆盖该备份。随后由系统 `lsd` 重建索引。
+4. 通过 `[opd-index] scanned=… matched=… saved=… failed=… ignored=… errno=… roll=…` 与 `[opd-apps] union_stage=… union_status=… ls_status=…` 记录结果。
+
+这是保守的启动时重建策略，不是对旧索引失效根因的修复。早期实验版本曾使用 `.opd-ls01-` 命名，首个备份不由该补丁覆盖；wakeroll02 使用上文的 `.opd-ls02-` 滚动备份。不要用清理数据卷的方式试探原因。
 
 ## 已知现象
 
@@ -49,5 +62,7 @@ python3 tools/make_app_probe.py "$tree" > "$tmp/app-probe.patch" &&
 诊断点位于 Data 卷准备成功之后，输出三个整数。请将生成的差异和含上游代码的构建产物留在本机。上游重新准备 XNU 源码时可能覆盖临时修改，验证时要确认使用的内核确实包含标记。
 
 ## 验收
+
+2026-12-29 的 wakeroll02 三轮启动均已通过：每轮 8 个应用 16 项文件通过、预装目录 5/0、恰好匹配并滚动备份一份索引（`matched=1 saved=1 failed=0 roll=1`），应用可搜索并打开；其中两次全程拔线，详见 [wakeroll02 实机验证](wakeroll02-verification.md)。更早回到原版 Stable 时曾再次只剩设置，说明旧索引跨启动失效的底层原因仍未查明；测试仍为有限样本。
 
 用相同的数据卷、内核和启动参数比较两次普通启动，记录上面的三个值。若挂载检查通过而相机仍不可见，下一步检查应用注册与索引。若能从搜索启动应用而主屏仍很空，另查主屏布局。连续两次重启后都能搜索、打开相机且个人设置保留，才能判定该场景恢复。

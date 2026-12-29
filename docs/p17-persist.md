@@ -7,6 +7,8 @@
 
 p17（`unixnu_esp`，512 MiB FAT32）的 Next 槽已从 debugd 版更新为 AppleAuthStore Phase 2 运行层，并完成持久启动验证。写入前的 RAM-only 实测见 [商店 Phase 2 实测](store-phase2.md)。
 
+> **后续状态（2026-12-30，v0.1.1）**：本页记录的是 v0.1.0 写入与持久启动。随后发现 v0.1.0 内核在 AppleAuthStore 重建时丢失了唤醒（0001）与 LaunchServices 索引重建（0061）两项修复；v0.1.1 已重建 172 补丁内核（`02486c97…`，构建号 `a37fbc5a-wakeindex02`）并准备 5 文件 Next 更新包（dry-run 通过）。机主选择暂不写入设备，因此当前 p17 仍为 `930f40c5…`、当前内核仍为 `07d7eb09…`（v0.1.0）。候选 p17 镜像（主机侧）为 `e6efc902…`，实际写入后的整盘哈希以回读为准。升级步骤见 [从 0 到 1 安装指南](../INSTALL_FROM_ZERO.md) §7。
+
 ## 结果摘要
 
 - **已持久启动**：串口 `[opd-id] build_id=a37fbc5a-8c066d76 release=v0.5.0 git=a37fbc5a boot=esp slot=unknown`，`[sys] health` 报 `fault_mask=0x0 smmu_err=0`。

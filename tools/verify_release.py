@@ -11,10 +11,10 @@ import json
 import sys
 from pathlib import Path
 
-EXPECTED_VERSION = "0.1.0"
-EXPECTED_TAG = "v0.1.0"
+EXPECTED_VERSION = "0.1.1"
+EXPECTED_TAG = "v0.1.1"
 KERNEL_PATH = "kernel/kernel-next.macho"
-KERNEL_SHA256 = "07d7eb0910f7959481413886c90d96cd692faa454976556c362996fd25d8b9a5"
+KERNEL_SHA256 = "02486c9729ad78137c278e7cfe71fbede8cf7aead54997471995baf3cf5ff5c1"
 KERNEL_SIZE = 97271808
 REQUIRED_MARKERS = [
     "_csops_extract_teamid_from_blob",
@@ -27,6 +27,11 @@ REQUIRED_MARKERS = [
     "ios-auth-compat=1",
     "ios-store-compat=1",
     "unixnu-fp-pager=1",
+    "[opd-index] scanned=",
+    ".opd-ls02-",
+    "[opd-files] present=",
+    "[opd-apps] union_stage=",
+    "[dpu] wake bl fallback",
 ]
 FORBIDDEN_KERNEL_MARKERS = ["opd-debugd"]
 # Files that must never be shipped in the public bundle (device secrets/runtime).
@@ -107,7 +112,7 @@ def main() -> int:
     target = manifest.get("target") or {}
     for field in ("device", "os", "kernel_build_id"):
         check(bool(target.get(field)), f"manifest.target.{field} is missing")
-    check(target.get("kernel_build_id") in ("a37fbc5a-8c066d76", "a37fbc5a"),
+    check(target.get("kernel_build_id") in ("a37fbc5a-wakeindex02", "a37fbc5a"),
           f"unexpected kernel_build_id: {target.get('kernel_build_id')!r}")
 
     # --- Kernel metadata / markers -------------------------------------------------
@@ -227,6 +232,9 @@ def main() -> int:
         "docs/store-port.md",
         "docs/display-wake.md",
         "docs/app-index.md",
+        "docs/wakeroll02-verification.md",
+        "INSTALL_FROM_ZERO.md",
+        "tools/build_auth_runtime.py",
         "patches/0001-display-wake.patch",
         "patches/0002-store-seed-parents.patch",
         "patches/0003-apple-auth-store-guid-align.patch",
@@ -236,6 +244,8 @@ def main() -> int:
         "0058-opd2515-vmm-hide-expand.patch",
         "0059-opd2515-apple-auth-store-mount.patch",
         "0060-opd2515-jetpack-cache-sandbox.patch",
+        "0061-opd2515-launchservices-index-rebuild.patch",
+        "KeyStoreProbe-bootargs.diff",
     )]
     for rel in required:
         check((ROOT / rel).is_file(), f"required bundle file missing: {rel}")
