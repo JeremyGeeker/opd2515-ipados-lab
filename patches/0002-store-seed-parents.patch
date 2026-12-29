@@ -1,0 +1,36 @@
+--- a/scripts/make-data-seed.py
++++ b/scripts/make-data-seed.py
+@@ -27,6 +27,24 @@
+     content.update(values)
+     path.write_bytes(plistlib.dumps(content, fmt=plistlib.FMT_BINARY))
+     path.chmod(0o644)
++
++
++def prepare_store_parents(mount):
++    """First installation only. Create public container parents, never a daemon UUID or cache."""
++    for name in (
++        'containers/Data/InternalDaemon',
++        'mobile/Containers/Data/InternalDaemon',
++        'mobile/Containers/Data/Application',
++        'mobile/Containers/Data/PluginKitPlugin',
++        'mobile/Containers/Shared/AppGroup',
++        'mobile/Containers/Temp',
++    ):
++        current = mount
++        for component in name.split('/'):
++            current = current / component
++            if current.is_symlink():
++                raise ValueError('Unexpected symlink in container layout')
++            current.mkdir(exist_ok=True)
+ 
+ 
+ def main():
+@@ -73,6 +91,8 @@
+                          'containers/Data/System', 'containers/Shared/SystemGroup', 'containers/Temp'):
+                 (mount / name).mkdir(parents=True, exist_ok=True)
+             (mount / 'tmp').chmod(0o1777)
++            if args.build == '24A446':
++                prepare_store_parents(mount)
+             if args.skip_setup:
+                 merge(mount, 'mobile', 'com.apple.purplebuddy', dict(SetupDone=True,
+                       SetupFinishedAllSteps=True, SetupVersion=11, daemonizeNeedsToRun=False))
