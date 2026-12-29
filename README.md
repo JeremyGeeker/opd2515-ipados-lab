@@ -25,7 +25,8 @@
 | 重启后主屏应用索引 | ✅ 测试版已修复 | 三轮实测可打开应用；旧索引失效原因继续追踪，[分层检查](docs/app-index.md) |
 | 相机数码变焦 | ⏳ 待实现 | [当前问题与验收方法](docs/known-issues.md#相机与变焦) |
 
-> 上述应用均为正常授权的免费应用；账号、密码、验证码、令牌、设备身份与完整串口日志不会写入仓库。
+> 上述应用均为正常授权的免费应用；账号、密码、验证码、令牌、设备身份与完整串口日志不会写入仓库。  
+> 本轮商店与 120 FPS 结果来自 RAM-only 的 `fastboot boot` 测试（p17 未写入）；正常持久启动后的保留情况仍待验证。
 
 ## 为什么能打通 App Store
 
@@ -100,7 +101,7 @@ python3 tools/check_wake.py --fetch
 
 Community bring-up of iPadOS 27.0.1 (24A446) on the OPPO Pad Mini (OPD2515, SM8845P).
 
-As of 2026-12-30, native App Store sign-in, purchase, download and installation are working; Honor of Kings runs at 120 FPS; QQ Music works end to end; Douyin runs (video rendering stutters); WeChat installs but crashes during UIKit startup. The store fix aligns `AMSDevice` / `SSDevice` GUIDs with the persistent 12-hex `store_guid` (upstream [UniXNU/AppleAuthStore #13](https://github.com/UniXNU/AppleAuthStore/pull/13)).
+As of 2026-12-30, native App Store sign-in, purchase, download and installation are working; Honor of Kings runs at 120 FPS; QQ Music works end to end; Douyin runs (video rendering stutters); WeChat installs but crashes during UIKit startup. The store fix aligns `AMSDevice` / `SSDevice` GUIDs with the persistent 12-hex `store_guid` (upstream [UniXNU/AppleAuthStore #13](https://github.com/UniXNU/AppleAuthStore/pull/13)). These results were collected on a RAM-only boot (p17 untouched).
 
 This repository contains incremental patches, host regression tests, sanitized on-device records and documentation only. No device images, credentials, tokens or complete serial logs are published.
 
