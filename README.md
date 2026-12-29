@@ -1,20 +1,35 @@
 # OPD2515 iPadOS Lab
 
-为 OPPO Pad Mini 的 iPadOS 社区移植维护小范围修复和可复现的测试。当前对象是 **OPD2515 · iPadOS 27.0.1（24A446）· Build #51.7**。
+[![主机回归测试](https://github.com/JeremyGeeker/opd2515-ipados-lab/actions/workflows/check.yml/badge.svg)](https://github.com/JeremyGeeker/opd2515-ipados-lab/actions/workflows/check.yml)
 
-从 [aigogogo123 的移植补丁](https://github.com/aigogogo123/opd2515-ipados27-flasher) 出发，沿用 GuangYiDing 的板级驱动和 UniXNU 构建链。[项目来源与致谢](UPSTREAM.md) 列出各组件的用途、版本和许可，[版本清单](upstreams.json) 可用于逐项核对。
+为 **OPPO Pad Mini** 的 iPadOS 社区移植维护增量补丁、主机回归测试和实机复现记录。当前验证范围为 OPD2515（SM8845P）、iPadOS 27.0.1（24A446）、Build #51.7。
 
-## 首批实机问题
+本项目从 [aigogogo123 的 Build #51.7](https://github.com/aigogogo123/opd2515-ipados27-flasher) 出发，沿用 [GuangYiDing 的板级驱动](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release) 和 [UniXNU 构建链](https://github.com/GuangYiDing/UniXNU)。感谢各项目作者和测试者。
 
-| 现象 | 已确认 | 下一步 |
+[上游项目与致谢](UPSTREAM.md) · [版本及校验值](upstreams.json) · [报告问题](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues)
+
+## 实机问题
+
+| 现象 | 当前进展 | 验证方法 |
 |---|---|---|
-| 锁屏后短按电源，屏幕仍是黑的 | 系统继续运行，补发原亮度后可以进入桌面 | 验证驱动的延时亮度恢复 |
-| 第二次启动时主屏只剩设置 | 首次启动有多个 App，重启后搜索不到相机 | 核对预装应用挂载和 LaunchServices 索引 |
+| [#1 锁屏唤醒后 OLED 仍然黑屏](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/1) | 修正了延时回调取错参数的问题。内核编译和主机测试通过，待实机验证 | [唤醒记录](docs/display-wake.md) · [补丁 0001](patches/0001-display-wake.patch) |
+| [#2 重启后主屏只剩设置](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/2) | 原始镜像含相机等应用。已增加挂载和索引诊断，根因待查 | [分层检查与日志工具](docs/app-index.md) |
 
-仓库只提供源码差异、测试和诊断记录。没有可刷写的系统、固件、设备身份文件或个人备份。可在 Mac 或 Linux 上参与回归测试，无需连接平板。
+## 在电脑上复现
 
-## 参与
+需要 Python 3.10 以上、Git 和支持 C++17 的编译器。以下命令在本仓库根目录执行。无需平板、系统镜像或管理员权限。
 
-请在 [Issues](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues) 中注明机型、系统构建号、启动方式、复现步骤和结果。请勿上传完整串口日志、设备序列号、账号、密钥、分区备份或固件。
+```sh
+python3 -B -m unittest discover -s tests -v
+python3 tools/check_wake.py --fetch
+```
 
-[BSD-2-Clause-Patent](LICENSE) · [上游与许可范围](UPSTREAM.md)
+第一条验证日志处理和诊断补丁生成器。第二条从 GitHub 读取两个固定版本的公开文件，核验摘要后在临时目录编译驱动回调。先看到原版的两项预期失败，再看到修复版五项通过，程序以状态码 0 退出。已有准备好的源码时可改用[离线测试](docs/display-wake.md#复现与测试)。
+
+## 参与和发布范围
+
+- 反馈请注明机型、构建号、启动方式、复现步骤和结果。日志只贴与现象有关的脱敏摘要，避免上传账户、序列号、设备身份文件或完整串口记录。
+- 提交补丁时请附上可复现的失败用例，并分开记录主机测试、编译和实机验收。主机测试通过只能说明对应的代码路径符合预期。
+- 仓库仅收录源码差异、测试和诊断文档。没有可刷写系统、厂商固件、他人备份或设备专属构建产物。
+
+[BSD-2-Clause-Patent](LICENSE) · [上游与许可范围](UPSTREAM.md#许可范围)
