@@ -1,6 +1,6 @@
 # OPD2515 当前问题与验收方法
 
-适用于 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。当前实机是 NEXT 的本机测试版 wakeroll02。下列观察来自同一台设备。P0 优先处理，P1 保留独立验证路径。
+适用于 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。当前实机测试包括 NEXT 的本机测试版 wakeroll02，以及 AppleAuthStore Phase 2 的 RAM-only 启动（内核 `a37fbc5a-8c066d76`）。下列观察来自同一台设备。P0 优先处理，P1 保留独立验证路径。
 
 > 2026-12-30 更新：AppleAuthStore Phase 2 已打通原生 App Store 的登录、购买、下载、安装与启动；机主实测王者荣耀 **120 FPS** 流畅运行。最新结果与配置见 [商店 Phase 2 实测](store-phase2.md)。下方「商店连接与登录」保留此前失败记录。
 

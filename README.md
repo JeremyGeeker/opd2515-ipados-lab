@@ -65,6 +65,12 @@ flowchart LR
 | [应用索引诊断](docs/app-index.md) | 重启后主屏应用可见性检查 |
 | [上游来源与致谢](UPSTREAM.md) · [版本校验值](upstreams.json) | 构建基线、上游项目与许可 |
 
+## 近期更新
+
+- **2026-12-30** — 原生 App Store 登录、购买、下载、安装打通；王者荣耀 **120 FPS** 流畅运行；QQ 音乐完整可用；发布 [store-phase2-2026-12-30](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/store-phase2-2026-12-30)。
+- **2026-12-30** — 新增商店离线服务检查工具、种子父目录补丁与主机回归测试。
+- 此前 — 锁屏唤醒修复、重启后应用索引重建与诊断工具。
+
 ## 在电脑上复现
 
 需要 Python 3.10 以上、Git 和支持 C++17 的编译器。以下命令在本仓库根目录执行，无需平板、系统镜像或管理员权限。
