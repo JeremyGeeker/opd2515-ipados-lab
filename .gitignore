@@ -2,6 +2,7 @@
 *
 !/.gitignore
 !/README.md
+!/AGENT_README.md
 !/UPSTREAM.md
 !/LICENSE
 !/CONTRIBUTING.md
@@ -10,6 +11,9 @@
 !/docs/*.md
 !/patches/
 !/patches/*.patch
+!/patches/xnu/
+!/patches/xnu/*.patch
+!/patches/xnu/*.md
 !/tools/
 !/tools/*.py
 !/tests/

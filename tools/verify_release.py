@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Offline integrity check for the OPD2515 iPadOS Lab v0.1.0 release bundle.
+
+Run from anywhere:  python3 tools/verify_release.py
+The script only reads the extracted bundle; it never touches a device or p17.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+EXPECTED_VERSION = "0.1.0"
+EXPECTED_TAG = "v0.1.0"
+KERNEL_PATH = "kernel/kernel-next.macho"
+KERNEL_SHA256 = "07d7eb0910f7959481413886c90d96cd692faa454976556c362996fd25d8b9a5"
+KERNEL_SIZE = 97271808
+REQUIRED_MARKERS = [
+    "_csops_extract_teamid_from_blob",
+    "_csops_extract_xml_entitlement_string",
+    "_native_jetpack_cache_vnode_allowed",
+    "___mac_syscall.ios_auth_amfi",
+    "_exec_extract_strings.ios_auth_enabled",
+    "[apple-auth-store] lib mount",
+    "DYLD_INSERT_LIBRARIES=",
+    "ios-auth-compat=1",
+    "ios-store-compat=1",
+    "unixnu-fp-pager=1",
+]
+FORBIDDEN_KERNEL_MARKERS = ["opd-debugd"]
+# Files that must never be shipped in the public bundle (device secrets/runtime).
+FORBIDDEN_SUFFIXES = (
+    ".img",
+    ".token",
+    ".gpuaddon",
+    ".trustcache",
+    ".bin",
+    ".ips",
+    ".log",
+)
+FORBIDDEN_NAMES = {
+    "IDENTITY.BIN",
+    "opd-debugd",
+    "runtime-appsync-addon.bin",
+    "appsync-owner-trust.bundle",
+}
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def parse_sums(path: Path) -> dict[str, str]:
+    entries: dict[str, str] = {}
+    for lineno, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if len(parts) != 2:
+            raise ValueError(f"SHA256SUMS:{lineno}: malformed line: {raw!r}")
+        digest, rel = parts[0].lower(), parts[1].lstrip("*").strip()
+        if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError(f"SHA256SUMS:{lineno}: bad sha256: {digest!r}")
+        if rel.startswith("/") or ".." in Path(rel).parts or "\\" in rel:
+            raise ValueError(f"SHA256SUMS:{lineno}: unsafe path: {rel!r}")
+        if rel in entries:
+            raise ValueError(f"SHA256SUMS:{lineno}: duplicate path: {rel!r}")
+        entries[rel] = digest
+    return entries
+
+
+def main() -> int:
+    errors: list[str] = []
+    notes: list[str] = []
+
+    def check(cond: bool, msg: str) -> None:
+        if not cond:
+            errors.append(msg)
+
+    manifest_path = ROOT / "manifest.json"
+    sums_path = ROOT / "SHA256SUMS"
+    kernel_path = ROOT / KERNEL_PATH
+    for p in (manifest_path, sums_path, kernel_path):
+        if not p.is_file():
+            print(f"FAIL: missing required file: {p.relative_to(ROOT)}")
+            return 1
+
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        print(f"FAIL: manifest.json is not valid JSON: {exc}")
+        return 1
+
+    # --- Version / identity fields -------------------------------------------------
+    check(manifest.get("version") == EXPECTED_VERSION,
+          f"manifest.version={manifest.get('version')!r}, expected {EXPECTED_VERSION!r}")
+    check(manifest.get("tag") == EXPECTED_TAG,
+          f"manifest.tag={manifest.get('tag')!r}, expected {EXPECTED_TAG!r}")
+    target = manifest.get("target") or {}
+    for field in ("device", "os", "kernel_build_id"):
+        check(bool(target.get(field)), f"manifest.target.{field} is missing")
+    check(target.get("kernel_build_id") in ("a37fbc5a-8c066d76", "a37fbc5a"),
+          f"unexpected kernel_build_id: {target.get('kernel_build_id')!r}")
+
+    # --- Kernel metadata / markers -------------------------------------------------
+    kmeta = manifest.get("kernel") or {}
+    check(kmeta.get("path") == KERNEL_PATH, f"manifest.kernel.path={kmeta.get('path')!r}")
+    check(kmeta.get("sha256") == KERNEL_SHA256, f"manifest.kernel.sha256={kmeta.get('sha256')!r}")
+    check(kmeta.get("size") == KERNEL_SIZE, f"manifest.kernel.size={kmeta.get('size')!r}")
+
+    actual_kernel_sha = sha256_file(kernel_path)
+    actual_kernel_size = kernel_path.stat().st_size
+    check(actual_kernel_size == KERNEL_SIZE,
+          f"kernel size {actual_kernel_size}, expected {KERNEL_SIZE}")
+    check(actual_kernel_sha == KERNEL_SHA256,
+          f"kernel sha256 {actual_kernel_sha}, expected {KERNEL_SHA256}")
+
+    data = kernel_path.read_bytes()
+    check(len(data) == KERNEL_SIZE, f"kernel read length {len(data)}, expected {KERNEL_SIZE}")
+    for marker in REQUIRED_MARKERS:
+        check(marker.encode("utf-8") in data, f"kernel marker missing: {marker}")
+    for marker in FORBIDDEN_KERNEL_MARKERS:
+        check(marker.encode("utf-8") not in data, f"kernel contains forbidden marker: {marker}")
+    for label, needle in (
+        ("store GUID alignment symbol", b"store alignment mode="),
+        ("APPLEAUTHSTORE version string", b"apple-auth-store"),
+    ):
+        check(needle in data, f"kernel expected {label} ({needle!r}) not found")
+
+    # Disclosed local build paths (informational, must match the manifest disclosure).
+    local_users = data.count(b"/Users/")
+    local_username = data.count(b"/Users/jeremy-ms/")
+    notes.append(f"kernel discloses /Users/ local build paths: {local_users} occurrences "
+                 f"({local_username} under /Users/jeremy-ms/)")
+    disclosure = manifest.get("disclosure") or {}
+    if "local_build_path_occurrences" in disclosure:
+        check(local_users == disclosure["local_build_path_occurrences"],
+              f"manifest disclosure local_build_path_occurrences="
+              f"{disclosure['local_build_path_occurrences']} but kernel has {local_users}")
+
+    # --- File inventory ------------------------------------------------------------
+    actual_files = {
+        p.relative_to(ROOT).as_posix()
+        for p in ROOT.rglob("*")
+        if p.is_file() and ".git" not in p.relative_to(ROOT).parts
+    }
+    for rel in sorted(actual_files):
+        name = Path(rel).name
+        lower = name.lower()
+        if rel == "kernel/kernel-next.macho":
+            continue
+        if name in FORBIDDEN_NAMES or lower.endswith(FORBIDDEN_SUFFIXES):
+            errors.append(f"forbidden device-secret/runtime artifact found in bundle: {rel}")
+
+    manifest_files = manifest.get("files")
+    check(isinstance(manifest_files, list) and bool(manifest_files),
+          "manifest.files must be a non-empty list")
+    listed: dict[str, tuple[int, str]] = {}
+    if isinstance(manifest_files, list):
+        for item in manifest_files:
+            if not isinstance(item, dict) or "path" not in item:
+                errors.append(f"malformed manifest.files entry: {item!r}")
+                continue
+            rel = str(item["path"])
+            if rel.startswith("/") or ".." in Path(rel).parts:
+                errors.append(f"unsafe manifest.files path: {rel!r}")
+                continue
+            if rel in listed:
+                errors.append(f"duplicate manifest.files path: {rel!r}")
+                continue
+            listed[rel] = (int(item.get("size", -1)), str(item.get("sha256", "")))
+
+    expected_payload = actual_files - {"SHA256SUMS", "manifest.json"}
+    check(set(listed) == expected_payload,
+          "manifest.files does not match bundle payload; "
+          f"missing={sorted(expected_payload - set(listed))} "
+          f"extra={sorted(set(listed) - expected_payload)}")
+    for rel, (size, digest) in sorted(listed.items()):
+        p = ROOT / rel
+        if not p.is_file():
+            errors.append(f"manifest.files entry missing on disk: {rel}")
+            continue
+        actual_size = p.stat().st_size
+        actual_digest = sha256_file(p)
+        check(actual_size == size, f"{rel}: size {actual_size} != manifest {size}")
+        check(actual_digest == digest, f"{rel}: sha256 mismatch")
+
+    # --- SHA256SUMS ----------------------------------------------------------------
+    try:
+        sums = parse_sums(sums_path)
+    except Exception as exc:  # noqa: BLE001
+        print(f"FAIL: SHA256SUMS invalid: {exc}")
+        return 1
+    expected_sums = actual_files - {"SHA256SUMS"}
+    check(set(sums) == expected_sums,
+          "SHA256SUMS does not cover exactly the bundle files; "
+          f"missing={sorted(expected_sums - set(sums))} extra={sorted(set(sums) - expected_sums)}")
+    check("SHA256SUMS" not in sums, "SHA256SUMS must not list itself")
+    for rel, digest in sorted(sums.items()):
+        p = ROOT / rel
+        if p.is_file():
+            actual_digest = sha256_file(p)
+            check(actual_digest == digest, f"SHA256SUMS mismatch for {rel}")
+    check(sha256_file(manifest_path) == sums.get("manifest.json"),
+          "manifest.json hash missing or mismatched in SHA256SUMS")
+
+    # --- Required documentation / patches -----------------------------------------
+    required = [
+        "README.md",
+        "manifest.json",
+        "SHA256SUMS",
+        "kernel/kernel-next.macho",
+        "UPSTREAM.md",
+        "upstreams.json",
+        "LICENSE",
+        "reference/unixnu.toml",
+        "tools/verify_release.py",
+        "patches/xnu/README.md",
+        "docs/store-phase2.md",
+        "docs/store-phase2-evidence.md",
+        "docs/p17-persist.md",
+        "docs/known-issues.md",
+        "docs/store-port.md",
+        "docs/display-wake.md",
+        "docs/app-index.md",
+    ] + [f"patches/xnu/{name}" for name in (
+        "0056-opd2515-apple-auth-store-inject.patch",
+        "0057-opd2515-csops-entitlements-teamid.patch",
+        "0058-opd2515-vmm-hide-expand.patch",
+        "0059-opd2515-apple-auth-store-mount.patch",
+        "0060-opd2515-jetpack-cache-sandbox.patch",
+    )]
+    for rel in required:
+        check((ROOT / rel).is_file(), f"required bundle file missing: {rel}")
+
+    # --- Runtime dependency disclosure --------------------------------------------
+    runtime = manifest.get("runtime_requirements") or {}
+    check(runtime.get("included") is False,
+          "manifest.runtime_requirements.included must be false")
+    runtime_files = runtime.get("files") or {}
+    check(runtime_files.get("kernel-next.macho.gpuaddon", {}).get("sha256")
+          == "2174b0e027ed4c5562d3d1e864a31558f6dc178e89e8294908f1fd9e2b802fa6",
+          "manifest runtime addon sha256 missing/wrong")
+    check(runtime_files.get("kernel-next.macho.trustcache", {}).get("sha256")
+          == "fd4dfc5f910a0d798a6dfea07302cbe5b27c330df002a5373476996db067a7e7",
+          "manifest runtime trustcache sha256 missing/wrong")
+
+    check(bool(manifest.get("warnings")), "manifest.warnings must not be empty")
+    check(bool(manifest.get("verified")), "manifest.verified must not be empty")
+    check(bool(manifest.get("unverified")), "manifest.unverified must not be empty")
+
+    # --- Result ---------------------------------------------------------------------
+    for note in notes:
+        print(f"INFO: {note}")
+    if errors:
+        print(f"FAIL: release {EXPECTED_VERSION} verification found {len(errors)} problem(s):")
+        for err in errors:
+            print(f"  - {err}")
+        return 1
+    print(f"PASS: release {EXPECTED_VERSION} verified ({len(actual_files)} files; "
+          f"kernel {actual_kernel_size} bytes sha256 {actual_kernel_sha}; "
+          f"markers {len(REQUIRED_MARKERS)}/{len(REQUIRED_MARKERS)})")
+    print("NOTE: kernel is NOT standalone; matching runtime addon + owner trust are required "
+          "and intentionally excluded from this public release.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
