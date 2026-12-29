@@ -8,12 +8,18 @@
 
 [上游项目与致谢](UPSTREAM.md) · [版本及校验值](upstreams.json) · [报告问题](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues)
 
+## 当前进展
+
+- **App Store 购买、下载与安装已打通（2026-12-30）**：AppleAuthStore Phase 2 修复了购买认证后的 `buyProduct` 重试 HTTP 500。默认 `guid` 模式下抖音可运行（视频渲染卡顿另计）、微信可安装（启动崩溃待查）、王者荣耀可安装，QQ 音乐可完整使用。详见[商店 Phase 2 实测](docs/store-phase2.md)。
+- **剩余重点**：[界面流畅度（含视频渲染）与相机变焦](docs/known-issues.md)。前期商店排查记录保留在[当前问题与验收方法](docs/known-issues.md#商店连接与登录)和[商店移植评估](docs/store-port.md)。
+
 ## 实机问题
 
 | 现象 | 当前进展 | 验证方法 |
 |---|---|---|
-| [#1 锁屏唤醒后 OLED 仍然黑屏](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/1) | 修正了延时回调取错参数的问题。内核编译和主机测试通过，待实机验证 | [唤醒记录](docs/display-wake.md) · [补丁 0001](patches/0001-display-wake.patch) |
-| [#2 重启后主屏只剩设置](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/2) | 原始镜像含相机等应用。已增加挂载和索引诊断，根因待查 | [分层检查与日志工具](docs/app-index.md) |
+| App Store 购买、下载与安装 | **已打通（2026-12-30）**：购买重试 200、下载与安装成功；应用启动/渲染兼容性另计 | [商店 Phase 2 实测](docs/store-phase2.md) |
+| [#1 锁屏唤醒后 OLED 仍然黑屏](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/1) | 修正延时回调参数。实机三轮启动后均验证了唤醒，其中两轮全程拔线。长待机待测 | [唤醒记录](docs/display-wake.md) · [补丁 0001](patches/0001-display-wake.patch) |
+| [#2 重启后主屏只剩设置](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/2) | 本机测试版 wakeroll02 在检查通过后备份并重建应用索引，三轮均能打开应用。旧索引为何失效仍待查 | [分层检查与日志工具](docs/app-index.md) |
 
 ## 在电脑上复现
 
