@@ -8,6 +8,8 @@
 
 本页记录 AppleAuthStore Phase 2 对原生 App Store 链路的修复与实测。前期失败记录保留在[当前问题与验收方法](known-issues.md#商店连接与登录)和[商店移植评估](store-port.md)。
 
+> 2026-12-30 更新：本页结果采集于 RAM-only Phase 2 会话；随后 Phase 2 运行层已写入 p17 Next 槽并完成持久启动验证，详见 [p17 持久化记录](p17-persist.md)。
+
 > 机主实测确认（2026-12-30）：Apple ID 登录与双重认证正常，App Store 可正常获取并下载应用；**王者荣耀 120 FPS 流畅运行**。以下为本轮修复与详细记录。
 
 ## 结果摘要
@@ -20,6 +22,8 @@
 | 王者荣耀 | `com.tencent.smoba` / `989673964` | `guid`（默认） | 购买成功；下载、安装成功（02:29:37 `Install (New)` Success） | 机主实测 **120 FPS 流畅运行**；进程运行中，无 smoba 崩溃报告 |
 
 结论：**原生 App Store 的登录、购买、下载、安装链路已打通**。默认 `guid` 模式下 iOS-only 应用也能正常获取、下载、安装；王者荣耀 120 FPS 流畅运行。微信启动崩溃与抖音视频画面卡顿属于应用/系统兼容问题，另行定位。
+
+上述结果在 RAM-only Phase 2 会话中采集；随后已将同一运行层写入 p17 Next 槽并验证持久启动，见 [p17 持久化记录](p17-persist.md)。
 
 ## 根因与修复
 
@@ -118,7 +122,7 @@
 2. **抖音视频画面卡顿**：应用可运行且声音正常，画面持续卡顿；同一设备上王者荣耀可 120 FPS 流畅运行，因此更可能是抖音的视频解码/显示路径问题，而非通用 GPU 渲染性能不足；需单独定位。
 3. **可选 `guid,dt,ua` 模式**：只建议用于需要明文 IPA 的 Mac 兼容应用；iOS-only 应用会收到 `MZCommerce.OsIncompatible`。默认 `guid` 是当前推荐配置。
 4. **收据持久化**：如上述 `Code=5002` 日志所示，收据写入失败不影响安装完成，但可能影响更新、恢复购买等流程。
-5. **RAM-only 验证范围**：本轮均通过 `fastboot boot` 临时启动，未写入 p17。应用数据卷上的安装结果在会话内可见；正常持久启动、重启后登录保留与恢复，仍需后续单独验收。
+5. **p17 持久化验证范围**：2026-12-30 已把 Phase 2 运行层写入 p17 Next 槽并完成持久启动验证（`boot=esp`，登录会话与已安装应用保留，见 [p17 持久化记录](p17-persist.md)）。重启后新的下载/安装、应用更新与长期多轮重启稳定性仍待补测；Stable 槽保持原版回退。
 6. **未登录浏览**：本轮重点验证已登录账号下的购买、下载、安装；未登录状态下的首页/搜索/详情浏览未重新验收。
 7. **测试范围**：均为免费应用；付费购买、订阅与应用内购买未验证。
 
@@ -127,6 +131,7 @@
 - 上游 PR：[UniXNU/AppleAuthStore#13](https://github.com/UniXNU/AppleAuthStore/pull/13)（基于 `main`，`b96fad0`）
 - 本机实测分支：[JeremyGeeker/AppleAuthStore `opd2515-phase2`](https://github.com/JeremyGeeker/AppleAuthStore/tree/opd2515-phase2)（`808f303`，基于 PR #12 运行层与 host compat 提交）
 - 补丁副本：[patches/0003-apple-auth-store-guid-align.patch](../patches/0003-apple-auth-store-guid-align.patch)
+- p17 持久启动记录：[p17-persist.md](p17-persist.md)
 - 主机测试：上述 `main` 基线上 `build-compat.py`、`build-anisetted.py` 均编译成功；`test_anisetted_http`、`test_absinthe_nac`、`test_fairplay_pager`、`test_fpdec_crypto`、`test_compat_policy`、`test_fp_dead_xpc` 全部通过。
 - 脱敏证据摘要：[store-phase2-evidence.md](store-phase2-evidence.md)。
 

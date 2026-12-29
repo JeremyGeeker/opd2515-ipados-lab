@@ -9,14 +9,15 @@
 
 **OPPO Pad Mini（OPD2515，SM8845P）iPadOS 27 社区移植的增量补丁、主机回归测试与实机记录。**
 
-> **2026-12-30 里程碑：原生 App Store 登录、购买、下载、安装链路打通；王者荣耀实测 120 FPS 流畅运行。**
-> 详细根因、配置与实测记录见 [商店 Phase 2 实测](docs/store-phase2.md) 和 [发布归档](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/store-phase2-2026-12-30)。
+> **2026-12-30 里程碑：原生 App Store 登录、购买、下载、安装链路打通；王者荣耀实测 120 FPS 流畅运行；Phase 2 运行层已写入 p17 Next 槽并完成持久启动验证（`boot=esp`）。**
+> 详细根因、配置与实测记录见 [商店 Phase 2 实测](docs/store-phase2.md)、[p17 持久化记录](docs/p17-persist.md) 和 [最新发布](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/store-p17-persist-2026-12-30)。
 
 ## 实机状态
 
 | 能力 | 状态 | 证据 / 说明 |
 |---|---|---|
 | App Store 登录、购买、下载、安装 | ✅ 已实测 | Apple ID 登录与双重认证、免费应用获取/下载/安装；默认 `guid` 模式；[Phase 2 实测](docs/store-phase2.md) |
+| p17 Next 槽持久启动 | ✅ 已验证 | `boot=esp`、内核 `a37fbc5a-8c066d76`；重启后登录会话与已安装应用保留；[p17 持久化记录](docs/p17-persist.md) |
 | 王者荣耀 `com.tencent.smoba` | ✅ 120 FPS | 安装成功；机主实测 120 帧流畅运行；进程运行中，无 smoba 崩溃报告 |
 | QQ 音乐 `com.tencent.QQMusic` | ✅ 完整可用 | 购买 → 下载 → 安装 → 打开/播放正常（MacAppStore 明文 IPA 路径，`guid,dt,ua` 模式） |
 | 抖音 `com.ss.iphone.ugc.Aweme` | ✅ 可运行 | 安装成功、可启动运行；声音正常，视频画面卡顿（视频渲染路径，非商店链路） |
@@ -26,7 +27,7 @@
 | 相机数码变焦 | ⏳ 待实现 | [当前问题与验收方法](docs/known-issues.md#相机与变焦) |
 
 > 上述应用均为正常授权的免费应用；账号、密码、验证码、令牌、设备身份与完整串口日志不会写入仓库。  
-> 本轮商店与 120 FPS 结果来自 RAM-only 的 `fastboot boot` 测试（p17 未写入）；正常持久启动后的保留情况仍待验证。
+> 2026-12-30 已将 Phase 2 运行层写入 p17 Next 槽并持久启动验证：登录会话与已安装应用保留；Stable 保持原版回退。重启后新下载/安装与长期多轮重启稳定性待补测。
 
 ## 为什么能打通 App Store
 
@@ -59,6 +60,7 @@ flowchart LR
 | 文档 | 内容 |
 |---|---|
 | [商店 Phase 2 实测](docs/store-phase2.md) | 根因、配置、应用实测结果、边界与遗留问题 |
+| [p17 持久化记录](docs/p17-persist.md) | p17 Next 槽写入信息、全盘回读与持久启动验证 |
 | [商店 Phase 2 脱敏证据](docs/store-phase2-evidence.md) | 可机读的脱敏状态记录 |
 | [当前问题与验收方法](docs/known-issues.md) | P0/P1 问题、复现记录与证据边界 |
 | [App Store 移植评估](docs/store-port.md) | 与小米 13、iDroid 等对照，以及历史排查 |
@@ -68,6 +70,7 @@ flowchart LR
 
 ## 近期更新
 
+- **2026-12-30** — Phase 2 运行层写入 p17 Next 槽并完成持久启动验证：`boot=esp`、登录会话/应用保留、商店对齐生效；发布 [store-p17-persist-2026-12-30](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/store-p17-persist-2026-12-30)。
 - **2026-12-30** — 原生 App Store 登录、购买、下载、安装打通；王者荣耀 **120 FPS** 流畅运行；QQ 音乐完整可用；发布 [store-phase2-2026-12-30](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/store-phase2-2026-12-30)。
 - **2026-12-30** — 新增商店离线服务检查工具、种子父目录补丁与主机回归测试。
 - 此前 — 锁屏唤醒修复、重启后应用索引重建与诊断工具。
@@ -101,7 +104,7 @@ python3 tools/check_wake.py --fetch
 
 Community bring-up of iPadOS 27.0.1 (24A446) on the OPPO Pad Mini (OPD2515, SM8845P).
 
-As of 2026-12-30, native App Store sign-in, purchase, download and installation are working; Honor of Kings runs at 120 FPS; QQ Music works end to end; Douyin runs (video rendering stutters); WeChat installs but crashes during UIKit startup. The store fix aligns `AMSDevice` / `SSDevice` GUIDs with the persistent 12-hex `store_guid` (upstream [UniXNU/AppleAuthStore #13](https://github.com/UniXNU/AppleAuthStore/pull/13)). These results were collected on a RAM-only boot (p17 untouched).
+As of 2026-12-30, native App Store sign-in, purchase, download and installation are working; Honor of Kings runs at 120 FPS; QQ Music works end to end; Douyin runs (video rendering stutters); WeChat installs but crashes during UIKit startup. The store fix aligns `AMSDevice` / `SSDevice` GUIDs with the persistent 12-hex `store_guid` (upstream [UniXNU/AppleAuthStore #13](https://github.com/UniXNU/AppleAuthStore/pull/13)). The Phase 2 runtime has been written to the p17 Next slot and verified on a persistent `boot=esp` boot (login session and installed apps retained; Stable remains the original fallback).
 
 This repository contains incremental patches, host regression tests, sanitized on-device records and documentation only. No device images, credentials, tokens or complete serial logs are published.
 

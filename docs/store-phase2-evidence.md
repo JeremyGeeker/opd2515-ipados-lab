@@ -1,15 +1,15 @@
 # 商店 Phase 2 脱敏证据摘要
 
-对应 [商店 Phase 2 实测](store-phase2.md)。以下为脱敏后的状态记录，不含账号、邮箱、密码、令牌、Cookie、`store_guid` 具体值、ECID、序列号、完整串口日志或设备专属路径。本仓库采用白名单 `.gitignore`，因此以 Markdown 代码块保存机读记录。
+对应 [商店 Phase 2 实测](store-phase2.md) 与 [p17 持久化记录](p17-persist.md)。以下为脱敏后的状态记录，不含账号、邮箱、密码、令牌、Cookie、`store_guid` 具体值、ECID、序列号、完整串口日志或设备专属路径。本仓库采用白名单 `.gitignore`，因此以 Markdown 代码块保存机读记录。
 
 ```json
 {
   "record": "OPD2515 App Store Phase 2",
-  "recorded_at": "2026-12-30T02:40:00+08:00",
+  "recorded_at": "2026-12-30T03:05:00+08:00",
   "environment": {
     "device": "OPPO Pad Mini (OPD2515, SM8845P)",
     "os": "iPadOS 27.0.1 (24A446)",
-    "boot": "RAM-only fastboot boot; p17 not written",
+    "boot": "initial tests: RAM-only fastboot boot; later persisted to the p17 Next slot and verified on a boot=esp boot",
     "kernel_build_id": "a37fbc5a-8c066d76"
   },
   "fix": {
@@ -75,10 +75,9 @@
     ]
   },
   "other_observations": [
-    "Silent AMSVerifyCredentialsTask sometimes returned HTTP 429; interactive purchase authentication still succeeded (e.g. 02:27:04).",
+    "Silent AMSVerifyCredentialsTask sometimes returned HTTP 429/301; interactive purchase authentication still succeeded during the RAM test, and the persistent boot reached a successful credential verification at 03:01:00.",
     "Some installs logged 'Writing receipt failed' and ASDServerErrorDomain Code=5002 while installation completed; receipt persistence/updates need separate verification.",
-    "RAM-only session: persistence across normal boot and post-reboot login retention were not re-tested.",
-    "Honor of Kings reached 120 FPS smoothly on the same device, so the Douyin video stutter is treated as an app/video-rendering issue rather than a general GPU limitation."
+    "p17 Next slot was updated and booted persistently (boot=esp): login session and installed apps were retained. A new App Store download after reboot and long-term multi-boot stability were not re-tested."
   ],
   "privacy": "Sanitized record only: no account IDs, emails, passwords, tokens, cookies, store_guid value, ECID, serial, or complete serial/raw logs.",
   "owner_confirmed": {
@@ -86,6 +85,50 @@
     "login": "Apple ID sign-in and two-factor authentication completed in Settings and App Store; App Store could fetch/download apps",
     "gaming": "Honor of Kings runs at 120 FPS smoothly",
     "scope": "free apps only; paid purchases, subscriptions and in-app purchases were not tested"
+  },
+  "persistence": {
+    "date": "2026-12-30",
+    "p17_before_sha256": "75b4e7a2fd2f88dc75ee71bd16e878f068d482ab43ebde90e1d8b7b27fbd5ab1",
+    "p17_after_sha256": "930f40c54674d2940206a5c8381b5602983722accae9c8bfdf3f8ccfa2bad04c",
+    "changed_files": [
+      "EFI/UniXNU/Payloads/kernel-next.macho",
+      "EFI/UniXNU/Payloads/kernel-next.macho.gpuaddon",
+      "EFI/UniXNU/Payloads/kernel-next.macho.trustcache"
+    ],
+    "kernel_sha256": "07d7eb0910f7959481413886c90d96cd692faa454976556c362996fd25d8b9a5",
+    "phase2_addon_sha256": "2174b0e027ed4c5562d3d1e864a31558f6dc178e89e8294908f1fd9e2b802fa6",
+    "phase2_trust_sha256": "fd4dfc5f910a0d798a6dfea07302cbe5b27c330df002a5373476996db067a7e7",
+    "write_extents": 69,
+    "write_bytes": 124448768,
+    "full_readback_verified": true,
+    "stable_byte_identical": true,
+    "other_files_byte_identical": true,
+    "post_boot": {
+      "verified_at": "2026-12-30T03:04:00+08:00",
+      "boot": "esp",
+      "kernel_build_id": "a37fbc5a-8c066d76",
+      "store_align": "guid",
+      "store_alignment_mode": "0x1",
+      "aligned_services": [
+        "amsengagementd",
+        "itunesstored",
+        "appstored",
+        "accountsd",
+        "AppStore",
+        "storekitd"
+      ],
+      "account_session": "active; credential verification succeeded at 03:01:00 after one transient initial 301; purchase history loaded",
+      "installed_apps_preserved": [
+        "QQ Music",
+        "WeChat",
+        "Douyin",
+        "Honor of Kings",
+        "AppSyncProbe"
+      ],
+      "honor_of_kings_process_running": true,
+      "wechat_launch_crash_still_reproduced": true,
+      "post_reboot_new_download_tested": false
+    }
   }
 }
 ```

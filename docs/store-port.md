@@ -1,6 +1,6 @@
 # App Store 移植评估
 
-> 2026-12-30 更新：AppleAuthStore Phase 2 已在本机打通原生 App Store 的登录、购买、下载、安装与启动；机主实测王者荣耀 **120 FPS** 流畅运行。最新结果、配置和证据边界见 [商店 Phase 2 实测](store-phase2.md) 与 [已知问题](known-issues.md#商店购买与下载已通过)。本文其余内容保留前期移植评估、失败记录和对照调查；其中“未通过”等结论仅对应当时的基线。
+> 2026-12-30 更新：AppleAuthStore Phase 2 已在本机打通原生 App Store 的登录、购买、下载、安装与启动；机主实测王者荣耀 **120 FPS** 流畅运行；Phase 2 运行层已写入 p17 Next 槽并完成持久启动验证（登录会话与应用保留）。最新结果、配置和证据边界见 [商店 Phase 2 实测](store-phase2.md)、[p17 持久化记录](p17-persist.md) 与 [已知问题](known-issues.md#商店购买与下载已通过)。本文其余内容保留前期移植评估、失败记录和对照调查；其中“未通过”等结论仅对应当时的基线。
 
 测试对象是 OPPO Pad Mini OPD2515、iPadOS 27.0.1（24A446）、Build #51.7。早期目标是让未登录用户能从原生商店打开首页、搜索和商品详情；在 AppleAuthStore Phase 2 之前，三项均未通过。[实机记录](known-issues.md#商店连接与登录)覆盖原 Wi-Fi、手机热点、Safari 网页和从网页跳转原生商店的对照。
 
@@ -65,7 +65,7 @@ GBL 已接受 `fastboot boot`，机主随后进入系统，反馈首页、搜索
 2. 仅在内容加载稳定后，由机主在可信环境中验证系统登录、双重认证和重新打开后的会话保留。
 3. 用正常授权的免费应用分别验证获取、安装、打开及再次启动。完整关机后再核对应用和会话是否保留。
 
-截至 2026-12-30：已登录环境下的购买、下载、安装与部分应用启动已由 AppleAuthStore Phase 2 打通，王者荣耀实测 120 FPS（见文末与 [商店 Phase 2 实测](store-phase2.md)）；未登录浏览、完整关机后登录保留、应用更新与收据持久化仍需补测。
+截至 2026-12-30：已登录环境下的购买、下载、安装与部分应用启动已由 AppleAuthStore Phase 2 打通，王者荣耀实测 120 FPS（见文末与 [商店 Phase 2 实测](store-phase2.md)）；Phase 2 运行层已写入 p17 Next 槽并完成持久启动验证，登录会话与已安装应用保留（见 [p17 持久化记录](p17-persist.md)）。未登录浏览、重启后的新下载/更新、应用更新、收据持久化与长期多轮重启稳定性仍需补测。
 
 ## 2026-12-30 opd-debugd 实测补充
 
@@ -90,5 +90,6 @@ Phase 2 运行层（AppleAuthStore PR #12 + host compat 修复 + 本次 GUID 对
 - **根因**：购买首次请求返回 200 并完成授权，但认证后的 `buyProduct` 重试返回 HTTP 500（`AMSErrorDomain 301`）。诊断显示 `AMSDevice.deviceGUID` / `SSDevice.uniqueDeviceIdentifier` 返回 40 位设备 GUID，而 kbsync、FairPlay 登记和购买会话绑定 `unixnu-anisetted` 的持久 12 位 `store_guid`；两者不一致使重试无法通过。
 - **修复**：把 `AMSDevice.deviceGUID`、`AMSDevice.uniqueDeviceId` 和 `SSDevice.uniqueDeviceIdentifier` 对齐到 12 位 `store_guid`（从 anisetted 回环 `/health` 读取）。默认配置为 `guid`，保留原生 iOS UA 与 FairPlay `dt`；`dt:1` 和 MacAppStore UA 仅作为显式实验开关。
 - **实测结果**：机主确认 Apple ID 登录与双重认证正常，App Store 可获取/下载应用；默认 `guid` 模式下，微信（902 MB）与王者荣耀安装成功，王者荣耀实测 **120 FPS** 流畅运行，抖音安装成功并可运行（视频画面卡顿、声音正常）；可选 `guid,dt,ua` 模式下 QQ 音乐端到端成功并可正常使用，但 iOS-only 应用会收到 `MZCommerce.OsIncompatible`。完整时间线、应用 ID、日志摘要和边界见 [商店 Phase 2 实测](store-phase2.md)。
+- **p17 持久化**：Phase 2 运行层已写入 p17 Next 槽，全盘回读 SHA-256 `930f40c5…`；仅 Next 的 kernel、gpuaddon、trustcache 变化，Stable 与其余文件未改。持久启动 `boot=esp`、内核 `a37fbc5a-8c066d76`，登录会话与已安装应用保留。详见 [p17 持久化记录](p17-persist.md)。
 - **代码**：上游 [UniXNU/AppleAuthStore #13](https://github.com/UniXNU/AppleAuthStore/pull/13)（基于 `main`，`b96fad0`）；本机实测分支为 [JeremyGeeker/AppleAuthStore `opd2515-phase2`](https://github.com/JeremyGeeker/AppleAuthStore/tree/opd2515-phase2)（`808f303`）；补丁副本 [0003-apple-auth-store-guid-align.patch](../patches/0003-apple-auth-store-guid-align.patch)。
-- **仍需分开处理**：微信启动崩溃（UIKit 初始化阶段，非商店链路）、抖音视频画面卡顿（视频解码/显示路径；同一设备王者荣耀可 120 FPS）、部分安装的收据获取 `Code=5002`，以及正常重启后的会话/应用保留。测试范围为免费应用，付费购买/订阅/内购未验证。
+- **仍需分开处理**：微信启动崩溃（UIKit 初始化阶段，非商店链路）、抖音视频画面卡顿（视频解码/显示路径；同一设备王者荣耀可 120 FPS）、部分安装的收据获取 `Code=5002`，以及重启后的新下载/更新、长期多轮重启稳定性。测试范围为免费应用，付费购买/订阅/内购未验证。
