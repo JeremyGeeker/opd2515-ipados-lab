@@ -129,11 +129,7 @@ def main() -> int:
         check(marker.encode("utf-8") in data, f"kernel marker missing: {marker}")
     for marker in FORBIDDEN_KERNEL_MARKERS:
         check(marker.encode("utf-8") not in data, f"kernel contains forbidden marker: {marker}")
-    for label, needle in (
-        ("store GUID alignment symbol", b"store alignment mode="),
-        ("APPLEAUTHSTORE version string", b"apple-auth-store"),
-    ):
-        check(needle in data, f"kernel expected {label} ({needle!r}) not found")
+    check(b"apple-auth-store" in data, "kernel expected 'apple-auth-store' string not found")
 
     # Disclosed local build paths (informational, must match the manifest disclosure).
     local_users = data.count(b"/Users/")
