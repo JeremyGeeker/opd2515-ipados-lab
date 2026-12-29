@@ -1,0 +1,30 @@
+# 来源与致谢
+
+本项目从 [aigogogo123/opd2515-ipados27-flasher](https://github.com/aigogogo123/opd2515-ipados27-flasher/tree/f87ae55a6fc3d476d13d2828f30e204149156407) 发布的 **Build #51.7**（`b51_7-39367ec1`）出发。感谢移植、驱动和测试工作。这里维护后续的小范围修复，各项验证结果仅对应文档列出的构建。
+
+## 实际构建基线
+
+下表链接指向应用 Build #51.7 补丁前的提交。我们对照了[上游清单](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/patches/build51_7/manifest.json)和本地六个源码目录。[upstreams.json](upstreams.json) 记录完整提交号和各上游补丁的 SHA-256。
+
+| 项目 | 提交 | 用途 | 上游清单标注的许可 |
+|---|---|---|---|
+| [GuangYiDing/OPPO-Pad-Mini-macOS-Release](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/tree/a37fbc5ac46bce28b51e70884ec14977ab74fd40) | `a37fbc5ac4` | 板级驱动、启动配置和 iPadOS 适配 | `BSD-2-Clause-Patent` |
+| [GuangYiDing/UniXNU](https://github.com/GuangYiDing/UniXNU/tree/d04083801401a720873e8facd3d19a2195b94182) | `d040838014` | 构建流程、设备树与运行环境 | `BSD-2-Clause-Patent (patches/mesa/*: MIT)` |
+| [GuangYiDing/AdrenoMetal](https://github.com/GuangYiDing/AdrenoMetal/tree/3259f3a09f7381f622c9a093380e07234a4061d7) | `3259f3a09f` | Adreno 图形适配 | `MIT` |
+| [UniXNU/GopFramebuffer](https://github.com/UniXNU/GopFramebuffer/tree/2bb3503f0d6206a14011abe5104448e82700f19d) | `2bb3503f0d` | 显示缓冲、合成与帧同步 | `BSD-2-Clause-Patent` |
+| [UniXNU/SoftwareAES](https://github.com/UniXNU/SoftwareAES/tree/e060206f9128b40569edf12b46991828fa4633d3) | `e060206f91` | 软件 AES 实现 | `BSD-2-Clause-Patent` |
+| [GuangYiDing/XnuPrelink](https://github.com/GuangYiDing/XnuPrelink/tree/13de59f8d644a3748385f6f0757e0cb9cf4ba52f) | `13de59f8d6` | 内核预链接 | `BSD-2-Clause-Patent` |
+
+## 其他直接参考
+
+- [Apple XNU](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/osfmk/kern/thread_call.c) 提供本次核对延时回调参数顺序的实现。感谢 [UniXNU](https://github.com/UniXNU/UniXNU) 与 [DarwinBoot](https://github.com/UniXNU/DarwinBoot) 社区的启动和内核工作。
+- 蓝牙适配参考 [Huarch 的文档 PR #4](https://github.com/aigogogo123/opd2515-ipados27-flasher/pull/4)。[板级 BlueTool.c](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/blob/a37fbc5ac46bce28b51e70884ec14977ab74fd40/board/opd2515/tools/BlueTool.c) 标明其来源为 [UniXNU/QcaBluetooth](https://github.com/UniXNU/QcaBluetooth)。
+- 当前构建沿用[板级 EFI 文件](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/tree/a37fbc5ac46bce28b51e70884ec14977ab74fd40/releases/efi)，相关贡献还包括 [TianoCore EDK2](https://github.com/tianocore/edk2) 和 UniXNURamDiskDxe。
+- 双系统启动方案参考 [GuangYiDing/gbl_root_canoe](https://github.com/GuangYiDing/gbl_root_canoe) 和 [SuperTurtleDev/gbl_root_canoe](https://github.com/SuperTurtleDev/gbl_root_canoe)。本仓库不分发引导程序。
+- [Max1ne-Caulfield/opd2515-ipados27](https://github.com/Max1ne-Caulfield/opd2515-ipados27) 是同机型的另一条移植路线，列作对照阅读，未计入上述六项构建依赖。
+
+## 许可范围
+
+本仓库的原创工具、文档和显示补丁采用 [BSD-2-Clause-Patent](LICENSE)。补丁保留原驱动的许可和署名。上游[源码补丁说明](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/patches/build51_7/LICENSE.md)单独列出各组件的许可。刷机项目的脚本、技能和文档另有[仓库许可](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/LICENSE)，这里只引用链接。
+
+Apple、OPPO 和 Qualcomm 的系统、固件及其他专有文件均未收录。项目由社区独立维护，与厂商无隶属关系。

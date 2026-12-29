@@ -1,0 +1,20 @@
+# Keep unreviewed files out of public commits by default.
+*
+!/.gitignore
+!/README.md
+!/UPSTREAM.md
+!/LICENSE
+!/CONTRIBUTING.md
+!/upstreams.json
+!/docs/
+!/docs/*.md
+!/patches/
+!/patches/*.patch
+!/tools/
+!/tools/*.py
+!/tests/
+!/tests/*.py
+!/tests/*.cpp
+!/.github/
+!/.github/workflows/
+!/.github/workflows/*.yml

@@ -1,0 +1,49 @@
+{
+  "build": "b51_7-39367ec1",
+  "flasher": {
+    "repo": "aigogogo123/opd2515-ipados27-flasher",
+    "commit": "f87ae55a6fc3d476d13d2828f30e204149156407"
+  },
+  "components": [
+    {
+      "repo": "GuangYiDing/OPPO-Pad-Mini-macOS-Release",
+      "commit": "a37fbc5ac46bce28b51e70884ec14977ab74fd40",
+      "patch": "opd2515-release.patch",
+      "sha256": "b5abd3c4cdb295aa24c68fa5b76819ab7e33f1df4164a9200991daf075c0712c"
+    },
+    {
+      "repo": "GuangYiDing/UniXNU",
+      "commit": "d04083801401a720873e8facd3d19a2195b94182",
+      "patch": "unixnu.patch",
+      "sha256": "980aa261fa682bad0754e92fd0daff908ad4559245e9f4c29f81fce0db7b20d6"
+    },
+    {
+      "repo": "GuangYiDing/AdrenoMetal",
+      "commit": "3259f3a09f7381f622c9a093380e07234a4061d7",
+      "patch": "adreno-metal.patch",
+      "sha256": "127fe8f3b617e40352e749e5a55f8ca823378e7d2e021dfd338d6b331bf2eefc"
+    },
+    {
+      "repo": "UniXNU/GopFramebuffer",
+      "commit": "2bb3503f0d6206a14011abe5104448e82700f19d",
+      "patch": "gop-framebuffer.patch",
+      "sha256": "609467842b9fd6dbc419623a9d89cf0ae3ac8738336fdceaf2b501dd2a781f83"
+    },
+    {
+      "repo": "UniXNU/SoftwareAES",
+      "commit": "e060206f9128b40569edf12b46991828fa4633d3",
+      "patch": "software-aes.patch",
+      "sha256": "3481b216f79771dd574ff9023f5dab9153e9361ef98049bdc497e073882d78d8"
+    },
+    {
+      "repo": "GuangYiDing/XnuPrelink",
+      "commit": "13de59f8d644a3748385f6f0757e0cb9cf4ba52f",
+      "patch": "xnu-prelink.patch",
+      "sha256": "00a0d4c3ee3a32fc2eafb079c3316102c338749f496d742ec3f5c2c223f403ce"
+    }
+  ],
+  "xnu": {
+    "repo": "apple-oss-distributions/xnu",
+    "commit": "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+  }
+}
