@@ -231,6 +231,9 @@ def main() -> int:
         "docs/store-port.md",
         "docs/display-wake.md",
         "docs/app-index.md",
+        "patches/0001-display-wake.patch",
+        "patches/0002-store-seed-parents.patch",
+        "patches/0003-apple-auth-store-guid-align.patch",
     ] + [f"patches/xnu/{name}" for name in (
         "0056-opd2515-apple-auth-store-inject.patch",
         "0057-opd2515-csops-entitlements-teamid.patch",
