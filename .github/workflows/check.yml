@@ -1,0 +1,16 @@
+name: Host regression
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Run Python unit tests
+        run: python3 -B -m unittest discover -s tests -v
+      - name: Compare upstream and patched wake callbacks
+        run: python3 tools/check_wake.py --fetch
