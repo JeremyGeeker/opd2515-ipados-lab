@@ -2,6 +2,8 @@
 
 本项目从 [aigogogo123/opd2515-ipados27-flasher](https://github.com/aigogogo123/opd2515-ipados27-flasher/tree/f87ae55a6fc3d476d13d2828f30e204149156407) 发布的 **Build #51.7**（`b51_7-39367ec1`）出发。感谢移植、驱动和测试工作。这里维护后续的小范围修复，各项验证结果仅对应文档列出的构建。
 
+更广的参考项目、作者致谢与不重新分发声明见 [INSTALL_FROM_ZERO.md §12 参考项目与致谢](INSTALL_FROM_ZERO.md#12-参考项目与致谢)；版本与阅读路径见 [docs/README.md](docs/README.md)。
+
 ## 实际构建基线
 
 下表链接指向应用 Build #51.7 补丁前的提交。我们对照了[上游清单](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/patches/build51_7/manifest.json)和本地六个源码目录。[upstreams.json](upstreams.json) 记录完整提交号和各上游补丁的 SHA-256。

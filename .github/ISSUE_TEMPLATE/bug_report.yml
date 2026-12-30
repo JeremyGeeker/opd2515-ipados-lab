@@ -1,0 +1,104 @@
+name: Bug 报告（设备 / 构建 / 工具）
+description: 报告安装、启动、内核、工具或文档相关的可复现问题。
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!IMPORTANT]
+        > 请先阅读[文档索引](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/README.md)与[已知问题](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/known-issues.md)，确认不是已记录的边界。
+        > **不要粘贴账号、密码、验证码、Cookie、DSID、ECID、序列号、token、运行层 addon/trust、p16/p17 镜像、完整串口日志或未脱敏截图。** 只提供与现象相关的最小脱敏摘要。
+        > 应用兼容问题请改用“应用兼容问题”模板；安全/隐私问题请先读 [SECURITY.md](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/SECURITY.md)。
+
+  - type: checkboxes
+    id: precheck
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已搜索现有 Issues、README、known-issues 与相关文档，未找到相同问题。
+          required: true
+        - label: 我知道这是非官方社区移植实验，写入 p16/p17 有数据丢失或无法启动风险。
+          required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: 设备与系统
+      description: 型号、iPadOS 构建、启动槽；不需要序列号或 ECID。
+      placeholder: "OPD2515（SM8845P），iPadOS 27.0.1 (24A446)，p17 Next"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: 使用的版本
+      description: 发布包版本（如 v0.1.3）、内核构建号、p17 SHA-256（如可提供）
+      placeholder: "v0.1.3；内核 build_id=a37fbc5a-wakeindex02；p17 930f40c5…"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: 问题领域
+      options:
+        - 安装指南 / 文档
+        - 内核构建 / 补丁
+        - 启动 / 显示 / 唤醒 / 索引
+        - App Store / AppleAuthStore 运行层
+        - p17 / Next 更新 / 回滚
+        - 工具（verify_release / check_* / build_auth_runtime）
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: 现象摘要
+      description: 一句话说明发生了什么，以及是否阻塞安装或使用。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从干净状态开始，列出实际执行的命令/菜单选择；高风险操作请说明是否已备份。
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果与实际结果
+      description: 期望看到什么；实际看到/听到什么（含报错、状态码、时间线）。
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 证据（脱敏）
+      description: 命令输出摘要、哈希、测试结果、日志片段。不要把完整日志或设备镜像贴在这里。
+      placeholder: |
+        - 主机测试：python3 -B -m unittest discover -s tests -v → ...
+        - 离线校验：python3 tools/verify_release.py → ...
+        - 时间线与脱敏日志：...
+        - 已排除项：...
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私确认
+      options:
+        - label: 我确认内容中不含账号、token、ECID/序列号、运行层/镜像、完整串口日志或其他设备秘密。
+          required: true

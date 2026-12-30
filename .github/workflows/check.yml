@@ -12,5 +12,7 @@ jobs:
           persist-credentials: false
       - name: Run Python unit tests
         run: python3 -B -m unittest discover -s tests -v
+      - name: Check documentation links, privacy patterns and version sync
+        run: python3 tools/check_docs.py
       - name: Compare upstream and patched wake callbacks
         run: python3 tools/check_wake.py --fetch

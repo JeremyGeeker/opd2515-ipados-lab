@@ -1,11 +1,11 @@
 # OPD2515 iPadOS 27 从 0 到 1 安装指南（Agent / 维护者执行版）
 
-> 版本：**v0.1.2**（2026-12-30；文档更新，内核仍为 v0.1.1 的 172 补丁版本）  
+> 版本：**v0.1.3**（2026-12-30；文档与打包更新，内核仍为 v0.1.1 的 172 补丁版本）  
 > 目标设备：**OPPO Pad Mini（OPD2515 / OP6548L1，SM8845P，256 GB / 512 GB）**  
 > 目标系统：**iPadOS 27.0.1（24A446）**  
 > 目标结果：从原厂设备出发，完成解锁/Root/GBL、p16/p17 双系统、**本地组装**的 172 补丁内核与 AppleAuthStore 运行层，在 **Next 槽持久启动**，打通原生 App Store 登录、获取/购买、下载与安装。
 
-> **发布状态说明（2026-12-30）**：v0.1.2 为**文档更新**：内核二进制、ADT、运行层哈希、vroot 与设备状态均与 v0.1.1 相同；本版把 BL 解锁后的完整安装流程直接收录进本指南，并同步应用兼容 issues #4/#5/#6。v0.1.1 内核（`02486c97…`，172 补丁）已重建并通过主机侧标记校验；5 文件 Next 更新包已组装、上游 `atomic_upgrade_p17.py --slot next --dry-run` 通过；主机侧候选 p17 镜像 `e6efc902…` 已生成并通过 FAT 校验。**机主选择暂不更新设备**，因此维护者平板当前仍运行 v0.1.0 内核（`07d7eb09…`）与 p17 `930f40c5…`，v0.1.1 的合并内核尚未在设备上实机启动。两项修复本身已在 wakeroll02 实机验证（三次启动、两次全程拔线），AppleAuthStore Phase 2 已在 v0.1.0 实机验证；本指南给出把它们合并后的完整重建/写入流程。
+> **发布状态说明（2026-12-30）**：v0.1.3 为**文档与打包更新**：内核二进制、ADT、运行层哈希、vroot 与设备状态均与 v0.1.1 相同；发布包改为镜像公开仓库结构，包含本指南、项目总览、Agent 指南、文档索引、CHANGELOG/CONTRIBUTING/SECURITY、`tests/`、全部公开 `tools/` 与 GitHub 模板。v0.1.2 已把 BL 解锁后的完整安装流程直接收录进本指南并同步应用兼容 issues #4/#5/#6。v0.1.1 内核（`02486c97…`，172 补丁）已重建并通过主机侧标记校验；5 文件 Next 更新包已组装、上游 `atomic_upgrade_p17.py --slot next --dry-run` 通过；主机侧候选 p17 镜像 `e6efc902…` 已生成并通过 FAT 校验。**机主选择暂不更新设备**，因此维护者平板当前仍运行 v0.1.0 内核（`07d7eb09…`）与 p17 `930f40c5…`，v0.1.1 的合并内核尚未在设备上实机启动。两项修复本身已在 wakeroll02 实机验证（三次启动、两次全程拔线），AppleAuthStore Phase 2 已在 v0.1.0 实机验证；本指南给出把它们合并后的完整重建/写入流程。
 
 > **本指南直接包含 BL 解锁后的安装过程**：只有 **BL 解锁本身**（降级、部署 GBL、解锁 Bootloader、KernelSU Root 方法）需要参考原项目 `GuangYiDing/OPPO-Pad-Mini-macOS-Release` 的解锁教程；解锁/Root/GBL 就绪之后，从 GBL/Root 核验（§3.2）、p16 分区创建（§3.3）、iPadOS 资产与 SHNGROOT v2（§4）、172 补丁内核（§5）、AppleAuthStore 运行层（§6）到 Next 更新（§7）与验收（§8）**全部直接写在本指南内**，无需再跳转原项目。参考项目与作者致谢见 [§12](#12-参考项目与致谢)。
 
@@ -19,18 +19,27 @@
 
 ## 0. 交付边界：什么是公开的，什么必须本地组装
 
-### 0.1 v0.1.2 发布包含
+### 0.1 v0.1.3 发布包含
 
 | 内容 | 位置 | 说明 |
 |---|---|---|
 | 重建并主机校验的内核 | `kernel/kernel-next.macho` | 172 补丁，构建号 `a37fbc5a-wakeindex02`，SHA-256 `02486c97…`；与 v0.1.1 相同；**不能单独刷入**；合并后的 v0.1.1 二进制尚未在设备启动 |
-| 本文档与执行指南 | `INSTALL_FROM_ZERO.md`、`README.md`（即仓库 `AGENT_README.md`） | 流程、约束、验收、回滚 |
-| 实测与诊断文档 | `docs/` | `store-phase2.md`、`p17-persist.md`、`wakeroll02-verification.md` 等 |
+| 项目总览、Agent 指南与本指南 | `README.md`、`AGENT_README.md`、`INSTALL_FROM_ZERO.md` | 概览与导航、执行约束/Step 0–7、完整安装流程 |
+| 版本、贡献与安全文档 | `CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md` | 发布历史、贡献与证据标准、安全与隐私边界 |
+| 文档索引与实测文档 | `docs/README.md`、`docs/` | 阅读路径、当前状态快照；`store-phase2.md`、`p17-persist.md`、`wakeroll02-verification.md` 等 |
 | 源码补丁 | `patches/0001…0003`、`patches/xnu/0056…0061`、`patches/xnu/KeyStoreProbe-bootargs.diff` | 项目补丁、XNU 增量补丁与构建期 boot args 修改 |
-| 运行层合并工具 | `tools/build_auth_runtime.py` | 把本地构建的 AppleAuthStore 4 KiB 产物合并进基准运行层；不产生 Apple 二进制 |
-| 离线校验器 | `tools/verify_release.py` | 校验发布包哈希与内核标记 |
+| 测试与全部公开工具 | `tests/`、`tools/` | 主机回归测试（含文档检查）、离线校验、文档检查、运行层合并与只读检查工具 |
 | 启动菜单参考 | `reference/unixnu.toml` | 已验证的 OPD2515 p17 菜单；不要直接套用到其他设备 |
+| GitHub 模板与 CI | `.github/` | Issue 表单、PR 模板与 Host regression 工作流 |
 | 来源与许可 | `UPSTREAM.md`、`upstreams.json`、`LICENSE` | 固定上游提交与许可 |
+
+解压后先做离线自检（前三条不需要网络；详见发布包内 `README.md` / `AGENT_README.md`）：
+
+```sh
+python3 tools/verify_release.py
+python3 -B -m unittest discover -s tests -v
+python3 tools/check_docs.py
+```
 
 ### 0.2 必须本地组装、不得进入发布包的内容
 
@@ -47,7 +56,7 @@
 
 > **关于 iPadOS 源码**：本仓库的公开补丁只覆盖本项目增量（显示唤醒、应用索引、AppleAuthStore 注入/挂载/csops/vmm-hide/JetPackCache 等）。完整的 166 补丁基线、XNU/UniXNU 源码树、Apple 24A446 镜像与私有组件都必须由 Agent 在本地通过上游项目重建。这部分**不会出现在发布包中，也不应被上传**。
 
-### 0.3 关键版本与哈希（v0.1.2 文档 / v0.1.1 内核）
+### 0.3 关键版本与哈希（v0.1.3 文档与打包 / v0.1.1 内核）
 
 | 项 | 值 |
 |---|---|
@@ -628,7 +637,7 @@ cp -R <path-to-decrypted-OS>/usr/libexec/GKCentralCache.momd \
   build/runtime-stage/bin/GKCentralCache.momd
 ```
 
-主机测试（上游 README 列出；按需安装 OpenSSL 3、MbedTLS 3.6.2、`pkg-config`；`test_fpdec_crypto` 需 `-Wno-unused-function`）：
+AppleAuthStore 自身的主机测试（在 **AppleAuthStore 源码目录**执行，不是本发布包的 `tests/`；上游 README 列出；按需安装 OpenSSL 3、MbedTLS 3.6.2、`pkg-config`；`test_fpdec_crypto` 需 `-Wno-unused-function`）：
 
 ```sh
 clang -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined tests/test_anisetted_http.c -o /tmp/t1 && /tmp/t1
@@ -812,7 +821,7 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 
 ## 11. 来源与许可
 
-- 项目仓库与发布：<https://github.com/JeremyGeeker/opd2515-ipados-lab> · <https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.2>
+- 项目仓库与发布：<https://github.com/JeremyGeeker/opd2515-ipados-lab> · <https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.3>
 - 上游 iPadOS 刷机项目（Build #51.7，commit `f87ae55a…`）：<https://github.com/aigogogo123/opd2515-ipados27-flasher>
 - 上游基础项目（解锁/分区/源码基线，commit `a37fbc5a…`）：<https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release>
 - AppleAuthStore：<https://github.com/UniXNU/AppleAuthStore> · 本机 fork 分支：<https://github.com/JeremyGeeker/AppleAuthStore/tree/opd2515-phase2>

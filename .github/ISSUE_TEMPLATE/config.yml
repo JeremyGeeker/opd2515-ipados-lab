@@ -1,0 +1,17 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 从 0 到 1 安装指南
+    url: https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/INSTALL_FROM_ZERO.md
+    about: 安装、构建、写入、验收与回滚先看这里。
+  - name: 文档索引与当前状态
+    url: https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/README.md
+    about: 按身份选择阅读路径，确认哪份文档代表当前结论。
+  - name: 已知问题与验收方法
+    url: https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/known-issues.md
+    about: 应用兼容、P0/P1、证据边界与复测方法。
+  - name: 最新发布与完整成品包
+    url: https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/latest
+    about: 下载发布包并先做离线校验。
+  - name: 安全与隐私边界
+    url: https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/SECURITY.md
+    about: 敏感信息、opd-debugd 与漏洞报告方式。

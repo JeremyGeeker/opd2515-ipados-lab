@@ -11,8 +11,10 @@ import json
 import sys
 from pathlib import Path
 
-EXPECTED_VERSION = "0.1.2"
-EXPECTED_TAG = "v0.1.2"
+EXPECTED_VERSION = "0.1.3"
+EXPECTED_TAG = "v0.1.3"
+EXPECTED_RELEASE_KIND = "documentation_and_packaging_update"
+EXPECTED_KERNEL_RELEASE = "v0.1.1"
 KERNEL_PATH = "kernel/kernel-next.macho"
 KERNEL_SHA256 = "02486c9729ad78137c278e7cfe71fbede8cf7aead54997471995baf3cf5ff5c1"
 KERNEL_SIZE = 97271808
@@ -109,6 +111,19 @@ def main() -> int:
           f"manifest.version={manifest.get('version')!r}, expected {EXPECTED_VERSION!r}")
     check(manifest.get("tag") == EXPECTED_TAG,
           f"manifest.tag={manifest.get('tag')!r}, expected {EXPECTED_TAG!r}")
+    check(manifest.get("release_kind") == EXPECTED_RELEASE_KIND,
+          f"manifest.release_kind={manifest.get('release_kind')!r}, expected {EXPECTED_RELEASE_KIND!r}")
+    check(manifest.get("kernel_release") == EXPECTED_KERNEL_RELEASE,
+          f"manifest.kernel_release={manifest.get('kernel_release')!r}, expected {EXPECTED_KERNEL_RELEASE!r}")
+    check(manifest.get("agent_guide") == "AGENT_README.md",
+          f"manifest.agent_guide={manifest.get('agent_guide')!r}, expected 'AGENT_README.md'")
+    check(manifest.get("install_guide") == "INSTALL_FROM_ZERO.md",
+          f"manifest.install_guide={manifest.get('install_guide')!r}")
+    check(manifest.get("docs_index") == "docs/README.md",
+          f"manifest.docs_index={manifest.get('docs_index')!r}, expected 'docs/README.md'")
+    check(manifest.get("package_layout") == "repository-mirror",
+          f"manifest.package_layout={manifest.get('package_layout')!r}, expected 'repository-mirror'")
+    check(bool(manifest.get("quick_start")), "manifest.quick_start must not be empty")
     target = manifest.get("target") or {}
     for field in ("device", "os", "kernel_build_id"):
         check(bool(target.get(field)), f"manifest.target.{field} is missing")
@@ -213,9 +228,13 @@ def main() -> int:
     check(sha256_file(manifest_path) == sums.get("manifest.json"),
           "manifest.json hash missing or mismatched in SHA256SUMS")
 
-    # --- Required documentation / patches -----------------------------------------
+    # --- Required documentation / patches / tools / tests --------------------------
     required = [
         "README.md",
+        "AGENT_README.md",
+        "CHANGELOG.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
         "manifest.json",
         "SHA256SUMS",
         "kernel/kernel-next.macho",
@@ -224,7 +243,13 @@ def main() -> int:
         "LICENSE",
         "reference/unixnu.toml",
         "tools/verify_release.py",
+        "tools/check_docs.py",
+        "tools/check_apps.py",
+        "tools/check_store.py",
+        "tools/check_wake.py",
+        "tools/make_app_probe.py",
         "patches/xnu/README.md",
+        "docs/README.md",
         "docs/store-phase2.md",
         "docs/store-phase2-evidence.md",
         "docs/p17-persist.md",
@@ -238,6 +263,17 @@ def main() -> int:
         "patches/0001-display-wake.patch",
         "patches/0002-store-seed-parents.patch",
         "patches/0003-apple-auth-store-guid-align.patch",
+        "tests/test_apps.py",
+        "tests/test_docs.py",
+        "tests/test_probe.py",
+        "tests/test_store.py",
+        "tests/test_store_seed.py",
+        "tests/wake.cpp",
+        ".github/workflows/check.yml",
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        ".github/ISSUE_TEMPLATE/bug_report.yml",
+        ".github/ISSUE_TEMPLATE/app_compat.yml",
+        ".github/ISSUE_TEMPLATE/config.yml",
     ] + [f"patches/xnu/{name}" for name in (
         "0056-opd2515-apple-auth-store-inject.patch",
         "0057-opd2515-csops-entitlements-teamid.patch",
@@ -249,6 +285,25 @@ def main() -> int:
     )]
     for rel in required:
         check((ROOT / rel).is_file(), f"required bundle file missing: {rel}")
+
+    # --- Layout / version consistency ---------------------------------------------
+    readme = (ROOT / "README.md").read_text(encoding="utf-8") if (ROOT / "README.md").is_file() else ""
+    agent = (ROOT / "AGENT_README.md").read_text(encoding="utf-8") if (ROOT / "AGENT_README.md").is_file() else ""
+    install = (ROOT / "INSTALL_FROM_ZERO.md").read_text(encoding="utf-8") if (ROOT / "INSTALL_FROM_ZERO.md").is_file() else ""
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8") if (ROOT / "CHANGELOG.md").is_file() else ""
+    docs_index = (ROOT / "docs/README.md").read_text(encoding="utf-8") if (ROOT / "docs/README.md").is_file() else ""
+    check("## 从这里开始" in readme, "README.md must be the project overview (missing '## 从这里开始')")
+    check("Agent / 维护者执行指南" in agent, "AGENT_README.md must be the agent/maintainer guide")
+    check("文档索引与阅读路径" in docs_index, "docs/README.md must be the documentation index")
+    for rel, text in (
+        ("README.md", readme),
+        ("AGENT_README.md", agent),
+        ("INSTALL_FROM_ZERO.md", install),
+        ("CHANGELOG.md", changelog),
+        ("docs/README.md", docs_index),
+    ):
+        check(f"v{EXPECTED_VERSION}" in text, f"{rel} does not mention v{EXPECTED_VERSION}")
+    check(f"releases/tag/{EXPECTED_TAG}" in readme, f"README.md does not link release {EXPECTED_TAG}")
 
     # --- Runtime dependency disclosure --------------------------------------------
     runtime = manifest.get("runtime_requirements") or {}
