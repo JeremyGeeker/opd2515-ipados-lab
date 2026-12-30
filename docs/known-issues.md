@@ -23,7 +23,9 @@
 | 跟踪中 | [#6 抖音 41.7.0 卡首帧](#6-抖音-4170-卡首帧) | 41.7.0；声音正常、首帧可见但画面停住；冻结时 spindump 显示首帧后 TTVideoEngine 未继续提交新帧，`render-pipeline-label` 实验无效并已回滚 | 见 [issue #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)；下一步覆盖全部 commit/present、VideoToolbox 回调与解码/送显区分 |
 | 已修复（skill，端到端待验证） | [外部设备安装问题（#7）](#外部设备安装问题issue-7v015-已修复) | v0.1.5 修复四类外部设备问题：首次 Data 的 0061 标记前置流程、跨机 kernel/UUID/vroot、`daemons` 目录顺序、干净 base addon 的 launchd 缓存与跨工具链 CDHash；**尚未**在第二台干净设备 + 新 IPSW 上端到端验证 | 见该节与 [issue #7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7) |
 | 跟踪中 | [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10) | 社区反馈，仍 open；本页与 v0.1.5/v0.1.6 未展开处理 | 见 issue #10 |
-| 跟踪中 | [#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) | 社区反馈，仍 open；本页与 v0.1.5/v0.1.6 未展开处理 | 见 issue #11 |
+| 跟踪中 | [#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) | 社区实测 `select_cred_for_sinf` 支持双账号 `.cred` 共存（8 个 `.cred` / 2 账号自动解密 `cryptid=0`）；当前门控按目录非空跳过新账号自动登记 | 见 issue #11；待改为按账号判定 |
+| 跟踪中 | [#14 微信 8.0.81 登录后崩溃](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/14) | 扫码前修复（#4）已生效；扫码登录进入主界面后约 30s 触发 `MB.AdBrandSer` 线程 `EXC_CRASH / SIGABRT` | 见 issue #14；待定位第二阶段崩溃 |
+| 跟踪中 | [#16 显示缩放/更大字体黑屏](#16-显示缩放更大字体黑屏与恢复) | 开启后 `com.apple.iokit.IOMobileGraphicsFamily.plist` 被改为 `1536×2048`，引发 `verify_swap failed` 持续黑屏；删除该文件并干净重启可无损恢复 | 见 issue #16；待加文档提示或内核保护 |
 | 真机演练通过；真实写盘待验证 | [平板更新与安全桥接（v0.1.6）](#平板更新与安全桥接v016) | 主机：App 自测 143 项、桥接 68 项、IPA 25 项、oneclick 25 项、全量 230 项、真实 6 文件 demo 包 dry-run 与 `--check` 通过；真机 `--no-apply` 演练通过（2026-12-31；未写盘/未重启）；**真实 ack → 重启 → 自动写盘整链未实机验证** | 见该节与 [tablet-updater.md](tablet-updater.md#验证与边界) |
 | 已知问题 | QQ 飞车 / 自带 Music | QQ 飞车无法下载并提示“设备不兼容”；自带 Music 无法正常播放；暂未单独立 issue | 待复现/定位 |
 | P0 | [界面流畅度](#界面流畅度) | 内屏约 120 Hz。切页与连续滚动的帧间隔分布不同；王者荣耀可 120 FPS 运行。视频无画面问题单列在应用兼容 #6 | 在同一套操作下对比响应时间和帧间隔，复测功耗与温度；视频路径按 issue 定位 |
@@ -40,6 +42,7 @@
 - **修复**：在 iPadOS profile 的 `payload.text_fixups` 增加两条 `WeChat` 规则，把 slot 距离 `0x4000` 改为 `0x1000`，并以 `adr x12,#-0x1010; nop; nop` 取代 16 KiB mask；`./unixnu payload` 重建 ADT 后写入 Next。
 - **实机验证**：串口出现 `text-fixup: WeChat+0x16484000 (16 bytes) applied` 与 `+0x16484010 (12 bytes) applied`；微信启动至扫码登录页并保持运行，无新崩溃；机主确认修复成功。第二阶段 Flutter MTLB 2.2 由 219eddb 运行层的 `0100` 补丁覆盖，未改运行层。
 - **v0.1.5 自动化**：[`patches/0004-wechat-8.0.81-text-fixups.patch`](../patches/0004-wechat-8.0.81-text-fixups.patch) 只改 iPadOS profile 的 `payload.text_fixups`（19→21 条）；[一键安装 skill](oneclick-install.md) 每次构建自动应用，`build` 阶段从 `payload.img` 提取 ADT 并断言两条规则，缺失即失败并在写设备前中止。手工步骤仍保留在 [INSTALL_FROM_ZERO §5.5](../INSTALL_FROM_ZERO.md#55-微信-8081-兼容性修复v014-新增v015-自动化) 与 [wechat-8.0.81.md](wechat-8.0.81.md)。
+- **后续边界（#14）**：外部设备验证两条规则命中并顺利扫码登录后，在进入主界面约 30 秒内连续触发新的 `EXC_CRASH / SIGABRT`（故障线程 `MB.AdBrandSer`，偏移 `WeChat + 0x15e74964 / 0x15e57e18 / 0x15e5aea8`），与 #4 不同，详见 [issue #14](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/14)。
 
 ### #5 哔哩哔哩 9.25.1 视频无法播放
 
@@ -116,8 +119,27 @@ AppleAuthStore Phase 2 已在本机打通原生 App Store 的登录、购买、�
 - **修复**：把 AMS/SS 设备标识对齐到 `store_guid`；默认配置 `guid`。购买重试恢复 200，之后由正常的 `AppInstallDownloadTask` 下载并安装。
 - **实测**：王者荣耀安装成功并实测 **120 FPS** 流畅运行；QQ 音乐完整可用；抖音可运行（后确认卡首帧，见 #6）；微信/哔哩哔哩后续已通过各自修复解决（见上）。
 - **持久化**：v0.1.0 时将 p17 Next 槽更新为 Phase 2 运行层，全盘回读 SHA-256 `930f40c5…`；重启后 `boot=esp`、内核 `a37fbc5a-8c066d76`，六个商店/账号进程均加载 `guid` 对齐，账号会话保持活跃，已安装应用保留。Stable 槽保持原版回退。2026-12-30 晚已进一步升级到 **v0.1.1 + 219eddb + 微信修复 ADT**（p17 `7ec6ac0d…`）；当前状态见文首与 [微信修复记录](wechat-8.0.81.md)。
-- **边界**：抖音卡首帧（#6）、QQ 飞车下载不兼容、自带 Music 无法正常播放与收据 `Code=5002` 属应用/系统兼容或后续验证项，不影响“购买、下载、安装”结论。微信（#4）与哔哩哔哩（#5）已分别修复。
+- **边界**：抖音卡首帧（#6）、QQ 飞车下载不兼容、自带 Music 无法正常播放与收据 `Code=5002` 属应用/系统兼容或后续验证项，不影响“购买、下载、安装”结论。微信（#4）与哔哩哔哩（#5）已分别修复（微信登录后新崩溃见 #14）。
 - 上游修复：[UniXNU/AppleAuthStore #13](https://github.com/UniXNU/AppleAuthStore/pull/13)；本仓库补丁 [0003-apple-auth-store-guid-align.patch](../patches/0003-apple-auth-store-guid-align.patch)。
+
+## 外部设备补充问题（#11 / #13 / #16）
+
+以下均来自外部 OPD2515（iPadOS 27.0.1 / 24A446）实机复测，供用户避坑与后续修复参考：
+
+### #16 显示缩放/更大字体黑屏与恢复
+
+- **现象与根因**：在系统设置中切换「显示缩放 / 更大字体」并重启后，`/private/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist` 会被写入 `{'canvas_width': 1536, 'canvas_height': 2048}`，与 OPD2515 原生 `1680×2520` 模式不匹配，导致 `NativeLegacyDisplay: verify_swap failed` 持续刷屏并进入 `SCREEN OFF` 黑屏（USB 串口与 `opd-debugd` 仍在线，未死机）。
+- **无损恢复（已实机验证）**：先备份并移除 `/private/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist`（仅重启 `backboardd` 不足以清缓存），再执行一次干净重启即可恢复原生 `1680×2520` 显示，`verify_swap failed` 归零，应用与数据不变。暂勿在设备上切换显示缩放/更大字体。
+
+### #11 多 Apple ID 共存说明
+
+- 底层 `fpdec.c` 的 `select_cred_for_sinf` 已支持多个账号的 `.cred` 同时存放在 `/private/var/db/unixnu-auth/fairplay/` 并按 `user_id`/`key_id` 匹配解密。
+- 当前 `fuxi_fp_enroll_decide_gate` 与 `appstored` 的 `.fpdec_armed` 检查按“目录非空即跳过”，导致切换第 2 个 Apple ID 后新装应用停留在 `cryptid=1` 启动闪退。实测一次性备份暂移已有 `.cred` 与 `.fpdec_armed` 完成第 2 个账号登记，再将原 `.cred` 合并回来后，双账号 **8 个 `.cred`** 可长期共存并自动解密（会占用第 2 个账号的 1 台已授权电脑名额）。
+
+### #13 VPN `ne_vpn_compat` 开关说明
+
+- 在无锁屏密码环境下，代理类应用首次添加 VPN 配置时可能直接跳转到“设置 → VPN”手动配置页。
+- `AppleAuthStoreCompat.mm` 已内置开关：向 `/private/var/db/unixnu-auth/ne_vpn_compat`（及备用路径 `/private/var/preferences/com.apple.networkextension.unixnu_compat`）写入 `1\n`（`0644`）即可跳过 `shouldPromptForLocalAuthentication` 拦截，详情见 [issue #13](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/13)。
 
 ## 商店连接与登录
 

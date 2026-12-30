@@ -54,6 +54,8 @@ to skip a safety gate.
 | First boot after fresh p16 shows `device is not ready` / `errno 16` | The blank SHNGDATA region was not initialized with `data-reset=1`. Use the one-time `INIT` entry (first-time flow with freshly written SHNGROOT); do not set `data-reset=1` again after Data is initialized. |
 | Boot menu lands on NEXT unexpectedly | The baseline kit uses `unixnu-first-boot.toml` (default STABLE; INIT is a manually selected one-time entry only when SHNGROOT was just written). If you restored a normal `reference/unixnu.toml`, select STABLE manually once before NEXT. After the final upgrade, the normal menu (default NEXT) is written. |
 | Serial log has no `text-fixup: WeChat+...` lines | Confirm you booted **NEXT**, not Stable baseline, and that the installed ADT is the one built with `0004`. Run `verify --serial-log <log>`; re-check `build`/`package` logs; reinstall the Next bundle if needed. |
+| Persistent black screen after enabling Display Zoom / Larger Text (`NativeLegacyDisplay: verify_swap failed`) | `com.apple.iokit.IOMobileGraphicsFamily.plist` was rewritten to `1536×2048` instead of native `1680×2520` (issue #16). While USB serial / `opd-debugd` is still reachable, back up and remove `/private/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist`, then perform a clean reboot (restarting `backboardd` alone does not clear cached preferences). |
+| Apps installed with a 2nd Apple ID stay `cryptid=1` and crash on launch | `fuxi_fp_enroll_decide_gate` and `.fpdec_armed` skip enrollment whenever `fairplay/` is non-empty (issue #11). `select_cred_for_sinf` already supports multiple accounts' `.cred` files side by side once enrolled (each account uses one computer authorization slot). |
 
 ## Package / install
 
