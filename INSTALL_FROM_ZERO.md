@@ -562,7 +562,8 @@ export OPD_BUILD_ID=a37fbc5a-wakeindex02   # 可用自己的唯一后缀；不�
 ./unixnu payload
 ```
 
-- 发布参考内核构建号 `a37fbc5a-wakeindex02`，172 补丁，SHA-256 `02486c97…`。在另一台主机上因 build id、工具链路径等不同，重建产物哈希可以不同；应验证语义标记与功能，而不是强求字节相同。要使用发布内核，直接取 `kernel/kernel-next.macho`。
+- 发布参考内核构建号 `a37fbc5a-wakeindex02`，172 补丁，SHA-256 `02486c97…`。在另一台主机上因 build id、工具链路径等不同，重建产物哈希可以不同；应验证语义标记与功能，而不是强求字节相同。**注意：不要在其他设备上直接刷入发布包里的预编译 `kernel/kernel-next.macho`**——构建流程会把源机独有的 `CONFIG_XNU_OWNER_DATA_VOLUME_UUID` 与 `unique_chip_id` 编进内核，跨机启动会报 `Failed to mount root device @IOKitBSDInit.cpp:1001`；请务必按自己设备的 UUID 与 `unique_chip_id` 本地重编。
+- **补丁 `0061` 启动前检查（仅限从未以 `appsync=0` 启动过的设备）**：`0061` 会先检查 `/private/var/ngpu/ls-store-rebuilt-4` 是否存在，缺失时会打印 `[opd-index] skipped precheck` / `ls_status=-3` 并跳过清理旧 `.csstore`，在部分已有 Data 卷上会导致 `SpringBoard` 连续 `NSException` 崩溃并重启回 UniXNU 菜单。首次切换前请确认 Data 卷上存在该标记文件（内容 `1\n`，权限 `0644`），或等待后续补丁放宽该预检条件。
 - 检查构建日志确认 172 个 patch 全部应用，特别是 `0061-opd2515-launchservices-index-rebuild.patch`。
 - 对新内核做标记检查（应全部命中）：
 
@@ -616,6 +617,7 @@ python3 scripts/build-anisetted.py --output build/runtime-stage/bin/unixnu-anise
 python3 nacd/scripts/build-nacd.py --output build/runtime-stage/bin/unixnu-nacd --pagesize 4096 --sign
 python3 sapd/scripts/build-sapd.py --output build/runtime-stage/bin/unixnu-sapd --pagesize 4096 --sign
 
+mkdir -p build/runtime-stage/daemons
 cp anisetted/org.unixnu.anisetted.plist build/runtime-stage/daemons/
 cp nacd/org.unixnu.nacd.plist build/runtime-stage/daemons/
 cp sapd/org.unixnu.sapd.plist build/runtime-stage/daemons/
@@ -687,6 +689,7 @@ python3 tools/build_auth_runtime.py \
 工具会：向基准 launchd 缓存加入 3 个 AppleAuthStore daemon 并 4 KiB 签名；把 `lib/`、`bin/`、FP 引擎、`GKCentralCache.momd` 叠加到基准 addon；把 5 个 CDHash 追加为 1 个 owner trust 模块。产物在 `./auth-runtime/appsync-addon.bin` 与 `./auth-runtime/appsync-owner-trust.bundle`，元数据在 `build_auth_runtime.json`。
 
 - 使用维护者已验证基准运行时，输出应与发布记录的 `2174b0e0…` / `fd4dfc5f…` 逐字节一致；使用不同的基准运行时（例如没有 `opd-debugd`）时，输出 addon/trust 哈希会不同，这是预期的。只要 4 个 AppleAuthStore CDHash 与 launchd 新缓存 CDHash 正确加入 trust，即可用于你自己的设备。
+- **纯净上游 `Build #51.7` 基准 addon 提示**：若 `--base-addon` 来自纯净上游缓存的 `appsync-addon.bin` 且不含 `xpc/launchd.plist` / `xpc/launchd.plist.sig`，需先从本地解密的 `24A446` `OS.dmg` 提取 `/System/Library/xpc/launchd.plist` 并用 `codesign --force --sign - --pagesize 4096 --digest-algorithm sha256 --identifier org.unixnu.wifi.launchd-cache --detached` 生成 `.sig`，经 `scripts/addon-add-dir.py` 打包进临时 base addon 后再运行 `tools/build_auth_runtime.py`。此外，在不同工具链环境（如 GitHub Actions `macos-26` / `Xcode 26.6`）下重编的 4 KiB 产物 CDHash 可能与维护者本机不同；确认 `--pagesize 4096` 与 `codesign --verify --strict` 通过后，可不加 `--require-verified-cdhashes` 完成合并。
 - 启动时 `lsof`/日志会显示 `store alignment mode=0x1 guid_len=12`（六个商店/账号进程）。
 
 ---
