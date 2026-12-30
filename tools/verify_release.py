@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline integrity check for the OPD2515 iPadOS Lab v0.1.0 release bundle.
+"""Offline integrity check for the OPD2515 iPadOS Lab release bundle.
 
 Run from anywhere:  python3 tools/verify_release.py
 The script only reads the extracted bundle; it never touches a device or p17.
@@ -11,8 +11,8 @@ import json
 import sys
 from pathlib import Path
 
-EXPECTED_VERSION = "0.1.1"
-EXPECTED_TAG = "v0.1.1"
+EXPECTED_VERSION = "0.1.2"
+EXPECTED_TAG = "v0.1.2"
 KERNEL_PATH = "kernel/kernel-next.macho"
 KERNEL_SHA256 = "02486c9729ad78137c278e7cfe71fbede8cf7aead54997471995baf3cf5ff5c1"
 KERNEL_SIZE = 97271808

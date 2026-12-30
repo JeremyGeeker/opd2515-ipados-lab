@@ -1,11 +1,13 @@
 # OPD2515 iPadOS 27 从 0 到 1 安装指南（Agent / 维护者执行版）
 
-> 版本：**v0.1.1**（2026-12-30）  
+> 版本：**v0.1.2**（2026-12-30；文档更新，内核仍为 v0.1.1 的 172 补丁版本）  
 > 目标设备：**OPPO Pad Mini（OPD2515 / OP6548L1，SM8845P，256 GB / 512 GB）**  
 > 目标系统：**iPadOS 27.0.1（24A446）**  
 > 目标结果：从原厂设备出发，完成解锁/Root/GBL、p16/p17 双系统、**本地组装**的 172 补丁内核与 AppleAuthStore 运行层，在 **Next 槽持久启动**，打通原生 App Store 登录、获取/购买、下载与安装。
 
-> **发布状态说明（2026-12-30）**：v0.1.1 内核（`02486c97…`，172 补丁）已重建并通过主机侧标记校验；5 文件 Next 更新包已组装、上游 `atomic_upgrade_p17.py --slot next --dry-run` 通过；主机侧候选 p17 镜像 `e6efc902…` 已生成并通过 FAT 校验。**机主选择暂不更新设备**，因此维护者平板当前仍运行 v0.1.0 内核（`07d7eb09…`）与 p17 `930f40c5…`，v0.1.1 的合并内核尚未在设备上实机启动。两项修复本身已在 wakeroll02 实机验证（三次启动、两次全程拔线），AppleAuthStore Phase 2 已在 v0.1.0 实机验证；本指南给出把它们合并后的完整重建/写入流程。
+> **发布状态说明（2026-12-30）**：v0.1.2 为**文档更新**：内核二进制、ADT、运行层哈希、vroot 与设备状态均与 v0.1.1 相同；本版把 BL 解锁后的完整安装流程直接收录进本指南，并同步应用兼容 issues #4/#5/#6。v0.1.1 内核（`02486c97…`，172 补丁）已重建并通过主机侧标记校验；5 文件 Next 更新包已组装、上游 `atomic_upgrade_p17.py --slot next --dry-run` 通过；主机侧候选 p17 镜像 `e6efc902…` 已生成并通过 FAT 校验。**机主选择暂不更新设备**，因此维护者平板当前仍运行 v0.1.0 内核（`07d7eb09…`）与 p17 `930f40c5…`，v0.1.1 的合并内核尚未在设备上实机启动。两项修复本身已在 wakeroll02 实机验证（三次启动、两次全程拔线），AppleAuthStore Phase 2 已在 v0.1.0 实机验证；本指南给出把它们合并后的完整重建/写入流程。
+
+> **本指南直接包含 BL 解锁后的安装过程**：只有 **BL 解锁本身**（降级、部署 GBL、解锁 Bootloader、KernelSU Root 方法）需要参考原项目 `GuangYiDing/OPPO-Pad-Mini-macOS-Release` 的解锁教程；解锁/Root/GBL 就绪之后，从 GBL/Root 核验（§3.2）、p16 分区创建（§3.3）、iPadOS 资产与 SHNGROOT v2（§4）、172 补丁内核（§5）、AppleAuthStore 运行层（§6）到 Next 更新（§7）与验收（§8）**全部直接写在本指南内**，无需再跳转原项目。参考项目与作者致谢见 [§12](#12-参考项目与致谢)。
 
 > [!CAUTION]
 > 这是非官方社区移植实验，不是 Apple / OPPO / Qualcomm 的官方流程。解锁、降级、改分区与写启动分区都可能导致**数据清空、保修失效、TEE/DRM 功能降级或设备无法启动**。请先完整备份个人数据，确认设备所有者本人在场并同意，仅使用本人 Apple ID 与有权使用的应用，并遵守所在地法律与 Apple 条款。风险由使用者自行承担。
@@ -17,11 +19,11 @@
 
 ## 0. 交付边界：什么是公开的，什么必须本地组装
 
-### 0.1 v0.1.1 发布包含
+### 0.1 v0.1.2 发布包含
 
 | 内容 | 位置 | 说明 |
 |---|---|---|
-| 重建并主机校验的内核 | `kernel/kernel-next.macho` | 172 补丁，构建号 `a37fbc5a-wakeindex02`，SHA-256 `02486c97…`；**不能单独刷入**；合并后的 v0.1.1 二进制尚未在设备启动 |
+| 重建并主机校验的内核 | `kernel/kernel-next.macho` | 172 补丁，构建号 `a37fbc5a-wakeindex02`，SHA-256 `02486c97…`；与 v0.1.1 相同；**不能单独刷入**；合并后的 v0.1.1 二进制尚未在设备启动 |
 | 本文档与执行指南 | `INSTALL_FROM_ZERO.md`、`README.md`（即仓库 `AGENT_README.md`） | 流程、约束、验收、回滚 |
 | 实测与诊断文档 | `docs/` | `store-phase2.md`、`p17-persist.md`、`wakeroll02-verification.md` 等 |
 | 源码补丁 | `patches/0001…0003`、`patches/xnu/0056…0061`、`patches/xnu/KeyStoreProbe-bootargs.diff` | 项目补丁、XNU 增量补丁与构建期 boot args 修改 |
@@ -45,7 +47,7 @@
 
 > **关于 iPadOS 源码**：本仓库的公开补丁只覆盖本项目增量（显示唤醒、应用索引、AppleAuthStore 注入/挂载/csops/vmm-hide/JetPackCache 等）。完整的 166 补丁基线、XNU/UniXNU 源码树、Apple 24A446 镜像与私有组件都必须由 Agent 在本地通过上游项目重建。这部分**不会出现在发布包中，也不应被上传**。
 
-### 0.3 关键版本与哈希（v0.1.1）
+### 0.3 关键版本与哈希（v0.1.2 文档 / v0.1.1 内核）
 
 | 项 | 值 |
 |---|---|
@@ -66,10 +68,11 @@
 
 ```text
 [S0] ColorOS 16.0.8.310 + 部署 GBL + 解锁 BL + Root
-      └─ 由原项目 GuangYiDing/OPPO-Pad-Mini-macOS-Release 的解锁/Root 教程负责（§3）
+      └─ 仅 BL 解锁前置参考原项目 GuangYiDing/OPPO-Pad-Mini-macOS-Release（§3.1）
 [S1] p16 unixnu 分区、SHNGROOT v2、SHNGDATA 数据种子
-      ├─ p16 分区创建：原项目 FIRST_TIME_INSTALL.md 第 2 步
-      └─ iPadOS SHNGROOT v2：上游 flasher 本地从官方 24A446 IPSW 组装（§4）
+      ├─ BL 解锁后核验 GBL/Root（§3.2）
+      ├─ p16 分区创建：命令直接写在 §3.3（参考原项目第 2 步）
+      └─ iPadOS SHNGROOT v2 + Data 种子：直接写在 §4.5（本地从官方 24A446 IPSW 组装）
 [S2] 本地构建 Build #51.7 基线内核/运行层/启动镜像（§4）
 [S3] 安装 p17（Stable + Next 均基线），首启初始化数据卷（§4.6）
 [S4] 应用本项目补丁（0001 + XNU 0056–0061 + KeyStoreProbe），重建 172 补丁内核（§5）
@@ -82,7 +85,7 @@
 
 | 设备当前状态 | 应走路线 |
 |---|---|
-| 全新/未解锁 OPD2515 | **S0 → S7**。S0 与 S1 的分区部分严格按原项目教程处理。 |
+| 全新/未解锁 OPD2515 | **S0 → S7**。S0 的 BL 解锁前置按原项目教程；解锁后的 S1–S7 全部直接按本指南执行。 |
 | 已解锁/Root/GBL，已有 p16 `unixnu`（含足够空间）但未装 p17 | **S1（SHNGROOT/数据种子）→ S7** |
 | 已装好 p17 基线与 Stable 回退（例如本仓库此前设备） | **S4 → S7**；跳过重分区，只更新 Next。 |
 | 已运行 v0.1.0 内核（`07d7eb09…`） | **S4 → S7**；v0.1.0 内核丢失了唤醒与索引修复，应升级到 v0.1.1。 |
@@ -107,7 +110,7 @@ adb -d shell 'su -c "id; blockdev --getss /dev/block/sda; sgdisk --info=16 /dev/
 - `ro.boot.flash.locked=0`，`ro.boot.verifiedbootstate=orange`。
 - `su -c id` 返回 `uid=0(root)`。
 - 逻辑扇区 `4096`。
-- 若已有 p16：名称为 `unixnu`，有足够空间（`setup_dualboot_p17.py` 会在尾部再缩小 512 MiB）；若 p16 不存在，先走 §3/§4 的 p16 创建步骤。
+- 若已有 p16：名称为 `unixnu`，有足够空间（`setup_dualboot_p17.py` 会在尾部再缩小 512 MiB）；若 p16 不存在，先执行 §3.3 的 p16 创建步骤。
 - 若已有 p17：名称为 `unixnu_esp`，GPT 类型必须为 `0700`（禁止 `EF00`）。
 
 GBL Fastboot 检查（需要时）：
@@ -145,33 +148,182 @@ export PATH="/opt/homebrew/opt/python@3.12/bin:/opt/homebrew/opt/llvm/bin:$PATH"
 
 ---
 
-## 3. BL 解锁、GBL 与 Root：交由原项目处理
+## 3. BL 解锁后：GBL / Root 核验与 p16 分区
 
-**本仓库与发布包不提供 BL 解锁工具、降级 ROM、提权模块或第三方闭源工具，也不复制绕过官方校验的操作步骤。** 设备必须先由原项目完成以下前置；没有完成就停止，不要继续本指南。
+> **分工说明**：**BL 解锁本身**（降级到 ColorOS 16.0.8.310、部署 GBL、解锁 Bootloader、KernelSU Root）只参考原项目 [GuangYiDing/OPPO-Pad-Mini-macOS-Release](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/blob/a37fbc5ac46bce28b51e70884ec14977ab74fd40/docs/UNLOCK_AND_ROOT_GUIDE.md)；**BL 解锁/Root/GBL 就绪后的安装过程全部直接写在本指南**（§3.2 起：GBL/Root 核验 → p16 分区 → iPadOS 资产与 SHNGROOT → 基线 p17 → 172 补丁内核 → AppleAuthStore → Next 更新 → 验收/回滚），不再要求 Agent 跳转原项目文档。原项目作者与上游作者致谢见 [§12](#12-参考项目与致谢)。
 
-### 3.1 原项目指引（必须阅读）
+**本仓库与发布包不提供 BL 解锁工具、降级 ROM、提权模块或第三方闭源工具，也不复制绕过官方校验的操作步骤。** 若设备尚未解锁，请先按原项目教程完成；只有解锁、Root、GBL 都就绪后才继续 §3.2。
 
-- 解锁 / 降级 / GBL / KernelSU Root 教程：[GuangYiDing/OPPO-Pad-Mini-macOS-Release · docs/UNLOCK_AND_ROOT_GUIDE.md](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/blob/a37fbc5ac46bce28b51e70884ec14977ab74fd40/docs/UNLOCK_AND_ROOT_GUIDE.md)
-- 从零安装总览（含第 1 步前置与第 2 步 p16 分区）：[GuangYiDing/OPPO-Pad-Mini-macOS-Release · docs/FIRST_TIME_INSTALL.md](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/blob/a37fbc5ac46bce28b51e70884ec14977ab74fd40/docs/FIRST_TIME_INSTALL.md)
+### 3.1 唯一需要参考的原项目（BL 解锁前置）
+
+- 解锁 / 降级 / GBL / KernelSU Root 教程：[UNLOCK_AND_ROOT_GUIDE.md](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/blob/a37fbc5ac46bce28b51e70884ec14977ab74fd40/docs/UNLOCK_AND_ROOT_GUIDE.md)
+- 原项目从零安装总览：[FIRST_TIME_INSTALL.md](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/blob/a37fbc5ac46bce28b51e70884ec14977ab74fd40/docs/FIRST_TIME_INSTALL.md)（本指南 §3.3 的 p16 分区命令即参考其第 2 步；但**不要**照搬其 macOS SHNGROOT 步骤，iPadOS 的 SHNGROOT v2 在 §4.5 构建）
 - 原教程列出的上游参考（请从原项目页面获取最新链接并自行核对许可/风险）：`ByteJuno/OPPO-Pad-Mini-Root-Research`、`gbl_root_canoe`（ditvelo / SuperTurtleDev 等）、`koaaN/x9u-preload-builder`、`tiann/KernelSU`、ColorOS 助手。
 
-原项目教程覆盖：从 ColorOS 17 降级到 `OPD2515_16.0.8.310(CN01)`、临时提权、12 分区备份、部署 GBL、解锁 Bootloader（会清空数据）、KernelSU 3.3.0 LKM 永久 Root。教程也说明了官方降级通道受服务端策略影响的情况。
+原项目教程覆盖：ColorOS 17 → `OPD2515_16.0.8.310(CN01)` 降级、临时提权、12 分区备份、部署 GBL、解锁 Bootloader（会清空数据）、KernelSU 3.3.0 LKM 永久 Root，以及官方降级通道现状。**以上 BL 解锁前置不在本指南复制；完成后继续 §3.2。**
 
-### 3.2 Agent 必须遵守
+### 3.2 BL 解锁后硬门（ColorOS Root ADB）
 
-1. 仅在设备所有者确认并授权后继续；不代替所有者做法律/保修决策。
-2. 不从未知来源下载解锁工具、ROM 或第三方闭源套件；按原项目文档走官方/上游渠道。
-3. 原项目教程中的红线同样适用：不照抄 `_a/_b` 槽位；不混用 `ABL_normal` 版本；不触碰 `Unlock Critical`、`Lock Device`、`Write DeviceInfo`、`ARB Tools`。
-4. 解锁/降级/首次 GBL 解锁会**清空数据**；2FA/TOTP 验证器、照片、聊天记录等必须先备份。
-5. 如果设备已解锁、已 Root、已具备 GBL，可直接进入 §4；否则先回原项目完成。
+```sh
+adb devices
+adb -d shell 'getprop ro.product.model; getprop ro.product.device; getprop ro.boot.flash.locked; getprop ro.boot.verifiedbootstate; getprop ro.boot.slot_suffix; id'
+adb -d shell 'su -c "id; blockdev --getss /dev/block/sda; sgdisk --info=16 /dev/block/sda; sgdisk --info=17 /dev/block/sda"'
+```
 
-### 3.3 进入 §4 前的硬门
+必须满足：`OPD2515 / OP6548L1`；`ro.boot.flash.locked=0`；`ro.boot.verifiedbootstate=orange`；`su -c id` 为 `uid=0(root)`；`blockdev --getss /dev/block/sda` 为 `4096`。
 
-- `ro.product.model` 含 `OPD2515`；
-- `ro.boot.flash.locked=0` 且 `ro.boot.verifiedbootstate=orange`；
-- `su -c id` 返回 `uid=0`；
-- GBL Fastboot `fastboot getvar product` 返回 `canoe`（需要时）；
-- 原项目已完成 p16 前置或你准备按原项目第 2 步创建 p16。
+GBL Fastboot 核验（需要时）：关机 → 按住**音量上 + 电源** → 看到 `Entering Boot Menu` 松开 → 等 3 秒 → 选 `Enter Fastboot` → 电脑执行：
+
+```sh
+fastboot devices
+fastboot getvar product    # 必须是 canoe
+```
+
+**禁止** `adb reboot bootloader`、电源+音量下进入原厂 ABL Fastboot。原项目红线同样适用：不照抄 `_a/_b` 槽位；不混用 `ABL_normal` 版本；不触碰 `Unlock Critical`、`Lock Device`、`Write DeviceInfo`、`ARB Tools`；解锁/降级会清空数据，2FA/TOTP、照片、聊天记录必须先备份。
+
+不满足以上任一条件：停止，回 §3.1 原项目完成 BL 解锁/GBL/Root。
+
+### 3.3 创建 p16 `unixnu` 分区（仅当不存在时，高危）
+
+> 若 `sgdisk --info=16 /dev/block/sda` 已存在名为 `unixnu` 的分区且容量达标（见下表），**跳过 §3.3**，直接做 §3.4 与 §4。  
+> 本节会修改 LUN0 GPT、在线缩小 Android `userdata`，属高危操作；必须先完整备份个人数据、电量 ≥ 50%、使用稳定数据线。流程与命令参考原项目 `FIRST_TIME_INSTALL.md` 第 2 步及 UniXNU `scripts/dual_sys/{gpt.py,f2fs-shrink.c}`；`gpt.py`/`f2fs-shrink.c` 可从 §4.2 的 `<WORK>/work/UniXNU/scripts/dual_sys/` 取得，亦可先完成 §4.1–4.2 再回来执行本节。
+
+| 机型 | 推荐 Data 种子 | p15 userdata（Android 剩余） | p16 unixnu | p16 严格下限 |
+|---|---:|---:|---:|---:|
+| 12+512 GB | `306 GiB` | ~129.59 GiB | **328.00 GiB** | 327.01 GiB |
+| 12+256 GB（优先） | `128 GiB` | ~69 GiB | **150.00 GiB** | 149.004 GiB |
+| 12+256 GB（均衡） | `96 GiB` | ~101 GiB | **118.00 GiB** | 117.003 GiB |
+| 12+256 GB（轻量） | `64 GiB` | ~133 GiB | **86.00 GiB** | 85.002 GiB |
+
+p16 之后还要在尾部再缩 512 MiB 给 p17（`setup_dualboot_p17.py` 执行），上表已预留。
+
+#### 3.3.1 备份原始 GPT（ColorOS Root ADB）
+
+```sh
+mkdir -p backup-gpt-orig
+adb -d shell 'su -c "
+  dd if=/dev/block/sda of=/data/local/tmp/sda-gpt-primary.orig bs=4096 count=6
+  LAST_LBA=\$(( \$(blockdev --getsize64 /dev/block/sda) / 4096 ))
+  dd if=/dev/block/sda of=/data/local/tmp/sda-gpt-backup.orig bs=4096 skip=\$((LAST_LBA - 5)) count=5
+  blockdev --getsize64 /dev/block/sda
+  blockdev --getsize64 /dev/block/by-name/userdata
+"'
+adb -d pull /data/local/tmp/sda-gpt-primary.orig backup-gpt-orig/
+adb -d pull /data/local/tmp/sda-gpt-backup.orig  backup-gpt-orig/
+shasum -a 256 backup-gpt-orig/* > backup-gpt-orig/SHA256SUMS.txt
+```
+
+记录 `blockdev --getsize64 /dev/block/sda` 为 `TOTAL_BYTES`。
+
+#### 3.3.2 宿主机离线规划新 GPT（只读，0 写盘）
+
+```sh
+python3 - <<'PY'
+import pathlib, sys
+sys.path.insert(0, "<WORK>/work/UniXNU/scripts/dual_sys")  # 或原项目 work/UniXNU/scripts/dual_sys
+from gpt import GPT, size_bytes
+
+TOTAL_BYTES = 509272391680  # 替换为 3.3.1 实测值；256 GB 机型不同
+SIZE_GIB    = "328"         # 512 GB 用 328；256 GB 用 150 / 118 / 86
+sector = 4096
+total_lba = TOTAL_BYTES // sector
+primary = pathlib.Path("backup-gpt-orig/sda-gpt-primary.orig").read_bytes()
+backup  = pathlib.Path("backup-gpt-orig/sda-gpt-backup.orig").read_bytes()
+g = GPT(primary, backup, sector, total_lba)
+new_p, new_b, layout = g.split(size_bytes(SIZE_GIB), userdata_index=15)
+pathlib.Path("backup-gpt-orig/gpt-primary.after").write_bytes(new_p)
+pathlib.Path("backup-gpt-orig/gpt-backup.after").write_bytes(new_b)
+print("OLD_BYTES    =", layout["old_userdata_bytes"])
+print("NEW_BYTES    =", layout["new_userdata_bytes"])
+print("LIMIT_BLOCKS =", layout["new_userdata_bytes"] // 4096)
+print("UNIXNU_BYTES =", layout["unixnu_bytes"])
+print("UNIXNU_LBA   =", layout["unixnu_start"], "..", layout["unixnu_end"])
+print("BACKUP_LBA   =", g.total - 1 - g.h["blocks"])
+PY
+```
+
+记下 `OLD_BYTES`、`NEW_BYTES`、`LIMIT_BLOCKS`、`UNIXNU_BYTES`、`UNIXNU_LBA` 与 `BACKUP_LBA`。GPT 规划器保持 MBR、p1–p14 与 p15 起始 LBA/Type GUID/属性不变。
+
+#### 3.3.3 在线收缩 F2FS（ColorOS Root ADB）
+
+从 `<WORK>/work/UniXNU/scripts/dual_sys/f2fs-shrink.c` 静态编译 ARM64 版（Android NDK 或 musl 均可）：
+
+> 下面命令中的 `<OLD_BYTES>`、`<OLD_BLOCKS>`、`<LIMIT_BLOCKS>`、`<BACKUP_LBA>` 是占位符，必须替换为 §3.3.1/§3.3.2 与 probe 的实测数值后再执行；不要原样复制。
+
+```sh
+aarch64-linux-android34-clang -O2 -static -o f2fs-shrink <WORK>/work/UniXNU/scripts/dual_sys/f2fs-shrink.c
+adb -d push f2fs-shrink /data/local/tmp/f2fs-shrink
+adb -d shell 'su -c "chmod 700 /data/local/tmp/f2fs-shrink && /data/local/tmp/f2fs-shrink probe /dev/block/by-name/userdata"'
+```
+
+确认 probe 的 `partition_bytes == OLD_BYTES`，记下 `blocks` 为 `OLD_BLOCKS`。然后执行在线缩容（数分钟，保持亮屏供电，勿操作大读写）：
+
+```sh
+adb -d shell 'su -c "/data/local/tmp/f2fs-shrink shrink /dev/block/by-name/userdata <OLD_BYTES> <OLD_BLOCKS> <LIMIT_BLOCKS>"'
+adb -d shell 'su -c "/data/local/tmp/f2fs-shrink probe /dev/block/by-name/userdata"'
+```
+
+**写 GPT 前硬门**：probe 输出的新 `blocks * 4096 <= NEW_BYTES`（即 `blocks <= LIMIT_BLOCKS`）。不满足就严禁继续，用正确的 `LIMIT_BLOCKS` 重新缩容。
+
+#### 3.3.4 先备后主提交 GPT、回读并立即重启
+
+```sh
+adb -d push backup-gpt-orig/gpt-primary.after /data/local/tmp/
+adb -d push backup-gpt-orig/gpt-backup.after  /data/local/tmp/
+shasum -a 256 backup-gpt-orig/gpt-primary.after backup-gpt-orig/gpt-backup.after
+adb -d shell 'su -c "sha256sum /data/local/tmp/gpt-primary.after /data/local/tmp/gpt-backup.after"'
+```
+
+两端 SHA-256 必须逐字一致。然后提交（把 `BACKUP_LBA` 换成 3.3.2 输出；512 GB 通常 124334075，**不要照抄**）：
+
+```sh
+adb -d shell 'su -c "
+set -eu
+BACKUP_LBA=<BACKUP_LBA>
+dd if=/dev/block/sda of=/data/local/tmp/p.cur bs=4096 count=6 2>/dev/null
+dd if=/dev/block/sda of=/data/local/tmp/b.cur bs=4096 skip=\$BACKUP_LBA count=5 2>/dev/null
+cmp /data/local/tmp/p.cur /data/local/tmp/sda-gpt-primary.orig
+cmp /data/local/tmp/b.cur /data/local/tmp/sda-gpt-backup.orig
+sync
+dd if=/data/local/tmp/gpt-backup.after of=/dev/block/sda bs=4096 seek=\$BACKUP_LBA conv=notrunc
+sync
+dd if=/dev/block/sda of=/data/local/tmp/b.chk bs=4096 skip=\$BACKUP_LBA count=5 2>/dev/null
+cmp /data/local/tmp/b.chk /data/local/tmp/gpt-backup.after
+dd if=/data/local/tmp/gpt-primary.after of=/dev/block/sda bs=4096 seek=0 conv=notrunc
+sync
+dd if=/dev/block/sda of=/data/local/tmp/p.chk bs=4096 count=6 2>/dev/null
+cmp /data/local/tmp/p.chk /data/local/tmp/gpt-primary.after
+echo GPT_COMMIT_AND_READBACK_OK
+"'
+```
+
+看到 `GPT_COMMIT_AND_READBACK_OK` 后**立刻重启**：
+
+```sh
+adb -d reboot
+```
+
+切勿 `umount /data`、`partprobe` 或 `blockdev --rereadpt`。任意 `cmp` 失败时不要重启，可用备份 GPT 按同样偏移 `dd` 还原后排查。
+
+#### 3.3.5 重启回 ColorOS 后验收
+
+```sh
+adb -d shell 'su -c "
+  ls -l /dev/block/by-name/unixnu
+  blockdev --getsize64 /dev/block/by-name/userdata /dev/block/by-name/unixnu
+  sgdisk --verify /dev/block/sda
+  /data/local/tmp/f2fs-shrink probe /dev/block/by-name/userdata
+"'
+```
+
+预期：`sgdisk --verify` 输出 `No problems found`；`unixnu` 指向 `/dev/block/sda16` 且容量 = `UNIXNU_BYTES`；F2FS `partition_bytes == NEW_BYTES` 且 `blocks * 4096 <= partition_bytes`。通过后进入 §4；p16 的 SHNGROOT/数据种子在 §4.5 写入。
+
+### 3.4 进入 §4 前的总检查
+
+- `OPD2515 / OP6548L1`，iPadOS 27.0.1（24A446）目标；
+- BL 已解锁（`flash.locked=0`、`verifiedbootstate=orange`），Root 可用，GBL `product=canoe`（需要时）；
+- p16 `unixnu` 已存在且有足够空间（§3.3 完成或原本已有）；
+- 所有个人数据已备份；p16/p17 的写盘方案与回滚材料已准备。
 
 ---
 
@@ -182,10 +334,12 @@ export PATH="/opt/homebrew/opt/python@3.12/bin:/opt/homebrew/opt/llvm/bin:$PATH"
 ### 4.1 获取上游刷机项目（固定提交）
 
 ```sh
-git clone https://github.com/aigogogo123/opd2515-ipados27-flasher.git
-cd opd2515-ipados27-flasher
+git clone https://github.com/aigogogo123/opd2515-ipados27-flasher.git "$HOME/opd2515-ipados27-flasher"
+cd "$HOME/opd2515-ipados27-flasher"
 git checkout f87ae55a6fc3d476d13d2828f30e204149156407
-python3 skills/opd2515-ipados27-flasher/scripts/apply_build50_patches.py --verify-only --json
+export FLASHER="$PWD"
+export S="$FLASHER/skills/opd2515-ipados27-flasher/scripts"
+python3 "$S/apply_build50_patches.py" --verify-only --json
 ```
 
 期望离线校验 6 份 Build #51.7 补丁全部通过。详细说明见上游 [README](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/README.md) 与 [BUILD_FROM_SOURCE.md](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/skills/opd2515-ipados27-flasher/references/BUILD_FROM_SOURCE.md)。
@@ -193,20 +347,20 @@ python3 skills/opd2515-ipados27-flasher/scripts/apply_build50_patches.py --verif
 ### 4.2 克隆并打补丁到本地工作区
 
 ```sh
-python3 skills/opd2515-ipados27-flasher/scripts/apply_build50_patches.py \
+python3 "$S/apply_build50_patches.py" \
   --workspace "$HOME/opd2515-work" --clone --apply --json
 ```
 
-这会克隆 6 个固定上游仓库（OPPO-Pad-Mini-macOS-Release、UniXNU、AdrenoMetal、GopFramebuffer、SoftwareAES、XnuPrelink）及 UniXNU 子模块，并原子应用 Build #51.7 的 6 份纯文本补丁。后续命令中 `<WORK>` 指该目录。
+这会克隆 6 个固定上游仓库（OPPO-Pad-Mini-macOS-Release、UniXNU、AdrenoMetal、GopFramebuffer、SoftwareAES、XnuPrelink）及 UniXNU 子模块，并原子应用 Build #51.7 的 6 份纯文本补丁。后续命令中 `<WORK>` 指该目录，`<release>` 指解压后的发布包根目录（含 `patches/`、`tools/`、`reference/`），`<flasher>` 指 §4.1 的 `$FLASHER` 目录；新开终端请重新设置这些变量。
 
 ### 4.3 提取自己设备的固件（只读）
 
 在 ColorOS Root ADB 下：
 
 ```sh
-python3 skills/opd2515-ipados27-flasher/scripts/extract_vendor_fw.py \
+python3 "$S/extract_vendor_fw.py" \
   --mode build --out "$HOME/opd2515-fw-build" --dry-run
-python3 skills/opd2515-ipados27-flasher/scripts/extract_vendor_fw.py \
+python3 "$S/extract_vendor_fw.py" \
   --mode build --out "$HOME/opd2515-fw-build"
 ```
 
@@ -231,16 +385,38 @@ EOF
 ./unixnu ipsw fetch --ipsw /path/to/iPad17,1,iPad17,2,iPad17,3,iPad17,4_27.0.1_24A446_Restore.ipsw
 ```
 
-- 官方 IPSW 从 Apple 获取，核对 build 为 `24A446`。按上游 `references/asset-extraction.md` 解密 `OS` 与 `Cryptex1,SystemOS` 的 `.dmg.aea`（macOS 用 `/usr/bin/aea`，其他平台用 `ipsw fw aea`），并在本地准备 VROOT/verified-root 目录。
+- 官方 IPSW 从 Apple 获取，核对 build 为 `24A446`。`./unixnu ipsw fetch --ipsw <...>` 会按需提取成员；随后运行 `./unixnu runtime` / `./unixnu kernel` 时，工具会自动把 `OS` 与 `Cryptex1,SystemOS` 的 `.dmg.aea` 解密为原始 APFS 镜像并缓存到 `<WORK>/work/UniXNU/out/ipsw/24A446/`（本机为 `043-68950-668.dmg` 与 `043-69086-713.dmg`；AEA key 由 `ipsw` 工具获取，macOS 使用 `/usr/bin/aea` 解密）。如手动处理，参考上游 `references/asset-extraction.md`；确保解密后的原始 APFS 镜像位于该目录或 `--decrypted-dir` 指向的位置（脚本优先找 `OS.dmg` / `SystemOS.dmg`，也按文件字节数匹配）。`--vroot-dir` 使用 `./unixnu kernel` 生成的 VROOT01 目录，默认 `<WORK>/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/tree/build/verified-root-24A446`（含 `OS/manifest.header.bin` 与 `SystemOS/manifest.header.bin`）。
 - 如需由 Agent 从头 fetch 官方开源组件（XNU 等），使用 `./unixnu fetch`；不要从本发布包寻找这些源码。
 
-### 4.5 构建基准运行层与基线内核
+### 4.5 构建基准运行层、SHNGROOT v2 与基线内核
 
-按上游 `BUILD_FROM_SOURCE.md` §Step 4–6：
+以下命令在 `<WORK>/work/UniXNU`（即 `$HOME/opd2515-work/work/UniXNU`）执行；先按 §4.4 设置 `PATH` 并 `unset SDKROOT`。
 
-1. 首次 `./unixnu runtime --init-data`（需临时启用 runtime 并在 `components.include` 加入 `AdrenoMetal`，完成后改回 `enabled = false` 并移除 `AdrenoMetal`）。
-2. 按需要调整 Data 种子大小（512 GB 机型推荐 `306 GiB`；256 GB 机型 `128/96/64 GiB`），并将 `owner_trust_cache`、`gpu_addon`、`data_ramdisk` 写入 `unixnu.local.toml`。
-3. 构建基线内核与 payload：
+#### 4.5.1 首次生成 Data 种子与基准运行层（只做一次）
+
+1. 编辑 `<WORK>/board/opd2515/board.toml`：
+   - 在 `[os_overrides."ipados-27.0.1-24A446".payload.runtime]` 临时把 `enabled = true`；
+   - 设置 `data_gib`：**512 GB 机型 `306`；256 GB 机型 `128`（推荐）/ `96` / `64`**。它决定 `data.dbr` 的逻辑大小，必须与 §3.3 的 p16 大小配套（306→328 GiB、128→150 GiB、96→118 GiB、64→86 GiB）；
+   - 在 `[components] include` 临时加入 `"AdrenoMetal"`，并确认 `patches/mesa` 链接存在（`ls -ld <WORK>/work/UniXNU/patches/mesa`）。
+2. 运行首次 runtime 初始化（编译 Turnip/AdrenoMetal、收集 24A446 TrustCache、生成 Data 种子并绑定 Data UUID，耗时较长）：
+
+```sh
+./unixnu runtime --init-data
+```
+
+   产物在 `out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/runtime/`：`data.dbr` 已是所选容量的完整 `DBRDISK1` 种子（512 GB 实机为 306 GiB），另有 addon 与 owner trust。实际文件名以 `runtime/generated.json` 的 `data_ramdisk` / `gpu_addon` / `trust_cache` 为准（不同上游提交可能是 `appsync-addon.bin` 或 `gpuaddon.bin`）。
+3. 完成后把 `board.toml` 的 `enabled` 改回 `false`，并从 `[components] include` 移除 `"AdrenoMetal"`（保留会导致后续 `./unixnu kernel` 请求 Adreno740）。
+4. 在 `unixnu.local.toml` 的 `[build]` 段固定刚生成的三个路径（不要重建种子）：
+
+```toml
+owner_trust_cache = "<WORK>/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/runtime/<generated trust>"
+gpu_addon         = "<WORK>/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/runtime/<generated addon>"
+data_ramdisk      = "<WORK>/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/runtime/data.dbr"
+```
+
+> **Data 种子说明**：`./unixnu runtime --init-data` 会直接按 `data_gib` 生成完整 `data.dbr`，此时**无需再 grow**。如果你使用的是上游 2 GiB 基础种子 `data-ram2g.dbr`，才需要 `grow_data_seed.py` 向上扩容：`python3 "$S/grow_data_seed.py" --mode inspect --base ./data-ram2g.dbr --json`、`--mode grow --base ./data-ram2g.dbr --out ./data-306g.dbr --gib 306`（256 GB 用 128/96/64），然后把 `data_ramdisk` 指向生成的 `.dbr`。**已有数据卷或已初始化种子绝不可缩小/替换**。
+
+#### 4.5.2 构建基线内核与 payload
 
 ```sh
 cd "$HOME/opd2515-work/work/UniXNU"
@@ -248,9 +424,37 @@ cd "$HOME/opd2515-work/work/UniXNU"
 ./unixnu payload
 ```
 
-4. 若 p16 上尚无 iPadOS 的 `SHNGROOT v2`：先从 `./unixnu kernel` 生成的 VROOT01 头与本地解密的 24A446 镜像构建（上游 `references/asset-extraction.md` Step 2 的 `extract_ipsw_ipados27.py --mode build-shngroot`，或上游 `scripts/build_shngroot_ipados27.py`），再写入 `/dev/block/by-name/unixnu` 并校验 `manifest_sha256`。**p16 分区本身**若不存在，按原项目 `FIRST_TIME_INSTALL.md` 第 2 步先创建（F2FS 在线缩容 + GPT），不要跳过备份与边界门禁。
+内核构建会生成 VROOT01 头目录 `.../tree/build/verified-root-24A446/`（含 `OS/manifest.header.bin` 与 `SystemOS/manifest.header.bin`），并产出 `payload/payload.img`。
 
-> 上游 flasher 的 `setup_dualboot_p17.py` **假设 p16 `unixnu` 已存在且空间足够**；它只负责从 p16 尾部再缩 512 MiB 并创建/写入 p17。p16 的创建与 SHNGROOT 写入由原项目/上游资产步骤负责。
+#### 4.5.3 构建并写入 iPadOS 27 `SHNGROOT v2`（仅当 p16 尚无 iPadOS SHNGROOT）
+
+p16 分区本身由 §3.3 创建。以下命令先在宿主机生成镜像，再在 ColorOS Root ADB 下写入 p16；**只写 p16，不要碰 `userdata`/`efisp`**。
+
+```sh
+# 4a. 核对本地已解密的 OS/SystemOS 与 VROOT01 头（路径以实际构建输出为准）
+DEC="$HOME/opd2515-work/work/UniXNU/out/ipsw/24A446"
+VROOT="$HOME/opd2515-work/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/tree/build/verified-root-24A446"
+ls -lh "$DEC" "$VROOT/OS/manifest.header.bin" "$VROOT/SystemOS/manifest.header.bin"
+
+# 4b. 构建 SHNGROOT v2（host-only；脚本拒绝直接写 /dev/*）
+cd "$HOME/opd2515-work"
+python3 "$S/extract_ipsw_ipados27.py" --mode build-shngroot \
+  --decrypted-dir "$DEC" --vroot-dir "$VROOT" \
+  --out ./shngroot-opd2515-24A446.img --dry-run
+python3 "$S/extract_ipsw_ipados27.py" --mode build-shngroot \
+  --decrypted-dir "$DEC" --vroot-dir "$VROOT" \
+  --out ./shngroot-opd2515-24A446.img
+# 记下 shngroot-opd2515-24A446.json 中的 manifest_sha256
+
+# 4c. 在 ColorOS Root ADB 下写入 p16，并回读前 4 KiB manifest
+adb -d shell 'su -c "ls -l /dev/block/by-name/unixnu && blockdev --getsize64 /dev/block/by-name/unixnu"'
+adb exec-in "su -c 'dd of=/dev/block/by-name/unixnu bs=4194304 conv=fsync'" < ./shngroot-opd2515-24A446.img
+adb exec-out "su -c 'dd if=/dev/block/by-name/unixnu bs=4096 count=1 2>/dev/null'" | shasum -a 256
+```
+
+回读 SHA-256 必须等于 JSON 中的 `manifest_sha256`（即 4096 B 的 SHNGROOT v2 manifest 哈希）。`build-shngroot` 会校验 VROOT01 镜像/表 SHA-256 与解密镜像大小，且只写主机文件。
+
+> `setup_dualboot_p17.py` 假设 p16 `unixnu` 已存在且有空间，仅从 p16 尾部再缩 512 MiB 并创建/写入 p17；**p16 的创建已在 §3.3 直接给出，SHNGROOT v2 与 Data 种子已在 §4.5 直接给出**。
 
 ### 4.6 安装基线 p17（Stable + Next 都为基线）
 
@@ -265,14 +469,15 @@ python3 scripts/pack_bootimg.py \
   --no-identity-bin \
   --output out/opd2515-ipados27.img
 
-python3 <flasher>/skills/opd2515-ipados27-flasher/scripts/extract_esp_kit.py \
+S="${FLASHER:?请先按 §4.1 设置 FLASHER}/skills/opd2515-ipados27-flasher/scripts"
+python3 "$S/extract_esp_kit.py" \
   --boot-img out/opd2515-ipados27.img --mode full-kit --out ./local-ipados27-kit
 ```
 
 只读预检、备份、预演并安装 p17：
 
 ```sh
-S=<flasher>/skills/opd2515-ipados27-flasher/scripts
+S="$FLASHER/skills/opd2515-ipados27-flasher/scripts"
 python3 "$S/preflight_check.py" --json
 python3 "$S/backup_device.py" --out ./opd2515-backup
 python3 "$S/setup_dualboot_p17.py" --backup-dir ./opd2515-backup \
@@ -449,7 +654,7 @@ clang++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined tests/test_apns_ze
 
 ### 6.3 准备基准运行层
 
-- 从 §4.5 的 `./unixnu runtime --init-data` 输出取得基准 `appsync-addon.bin`、`owner-trust.bundle`。本机已验证基准 addon/truest（含可选 `opd-debugd`）哈希为 `20e6bc7a…` / `71606eac…`；上游纯净构建可能不含 `opd-debugd`，哈希会不同，但合并流程相同。
+- 从 §4.5 的 `./unixnu runtime --init-data` 输出取得基准 addon 与 owner trust；以 `runtime/generated.json` 的 `gpu_addon` / `trust_cache` 为准（本机基准为 `gpuaddon.bin` / `owner-trust.bundle`，不同上游提交也可能产出 `appsync-addon.bin`）。本机已验证的 AppleAuth 基准 addon/trust（含可选 `opd-debugd`）哈希为 `20e6bc7a…` / `71606eac…`；上游纯净构建可能不含 `opd-debugd`，哈希会不同，但合并流程相同。
 - `opd-debugd` 是开发者 TCP 调试守护进程，**不是启动、App Store 或日常使用所必需**；不要把它暴露到公网或公开其 `.token`。
 
 ### 6.4 合并运行层与 owner trust
@@ -458,9 +663,12 @@ clang++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined tests/test_apns_ze
 
 ```sh
 cd "<release>"
+RUNTIME="<WORK>/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/runtime"
+BASE_ADDON="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["gpu_addon"])' "$RUNTIME/generated.json")"
+BASE_TRUST="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["trust_cache"])' "$RUNTIME/generated.json")"
 python3 tools/build_auth_runtime.py \
-  --base-addon "<WORK>/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/runtime/appsync-addon.bin" \
-  --base-trust "<WORK>/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/runtime/owner-trust.bundle" \
+  --base-addon "$BASE_ADDON" \
+  --base-trust "$BASE_TRUST" \
   --auth-stage "<path>/AppleAuthStore/build/runtime-stage" \
   --unixnu "<WORK>/work/UniXNU" \
   --out-dir ./auth-runtime \
@@ -501,7 +709,7 @@ cp "<release>/reference/unixnu.toml" ./esp-update/unixnu.toml
 ### 7.2 主机端 dry-run 和备份
 
 ```sh
-S=<flasher>/skills/opd2515-ipados27-flasher/scripts
+S="${FLASHER:?请先按 §4.1 设置 FLASHER}/skills/opd2515-ipados27-flasher/scripts"
 python3 "$S/atomic_upgrade_p17.py" --upgrade-dir ./esp-update --slot next --dry-run
 ```
 
@@ -555,7 +763,7 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 - App Store 可打开；使用设备所有者本人 Apple ID 登录（含双重认证）；购买历史加载；免费应用获取/购买 → 下载 → 安装成功。
 - 设置 `store_align.txt` 默认为 `guid`（或不存在即默认）；不要改为 `guid,dt,ua` 除非明确需要并接受 iOS-only 应用 `OsIncompatible` 风险。
 
-### 8.3 两项修复的验收（v0.1.1 特有）
+### 8.3 两项修复的验收（v0.1.1 内核特有）
 
 - 应用索引：串口应出现 `[opd-files] present=0xffff`、`[opd-apps] union_stage=5 union_status=0 ls_status=-4`、`[opd-index] scanned=… matched=1 saved=1 failed=0 ignored=0 errno=0 roll=1`；缓存目录出现 `.opd-ls02-…bak`；主屏/搜索可打开预装应用（相机、Safari 等）。
 - 亮屏：锁屏后短按电源应恢复画面并解锁；串口可观察 `[dpu] wake bl fallback`（若系统已自行恢复亮度，该日志可以没有）。长时间、低电量与不同亮度仍需自行复测。
@@ -565,7 +773,7 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 
 已验证：免费应用登录/获取/下载/安装、王者荣耀 120 FPS、p17 持久启动、wakeroll02 两项修复（三次启动、两次全程拔线）。
 
-仍未验证/已知问题：重启后的新 App Store 下载/安装；应用更新与收据持久化（部分安装 `Code=5002`）；长期多轮重启与未登录浏览；付费购买/订阅/内购；微信启动崩溃与抖音视频画面卡顿（应用/系统兼容问题，非商店链路）；应用索引旧缓存失效根因；唤醒的连续十次/整夜/低电量/全亮度范围。详见 `docs/known-issues.md` 与 `docs/store-phase2.md`。
+仍未验证/已知问题：重启后的新 App Store 下载/安装；应用更新与收据持久化（部分安装 `Code=5002`）；长期多轮重启与未登录浏览；付费购买/订阅/内购；微信启动崩溃（[#4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)）、哔哩哔哩视频无法播放（[#5](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)）、抖音只有声音没有画面（[#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)）（均为应用/系统兼容问题，非商店链路）；应用索引旧缓存失效根因；唤醒的连续十次/整夜/低电量/全亮度范围。详见 `docs/known-issues.md` 与 `docs/store-phase2.md`。
 
 ---
 
@@ -590,7 +798,7 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 ## 10. Agent 执行清单
 
 - [ ] 设备所有者已授权；型号 OPD2515、系统 24A446、电量与备份满足条件。
-- [ ] BL 解锁、GBL（`product=canoe`）、Root 已按原项目完成并验收；p16 分区按原项目第 2 步准备好（或已存在）。
+- [ ] BL 解锁按原项目教程完成；解锁后 GBL（`product=canoe`）与 Root 已按 §3.2 验收；p16 分区已按 §3.3 创建/验收（或原本已存在）。
 - [ ] 本地组装：上游 flasher 固定提交 + 6 个锁定仓库 + 自己设备的固件 + 官方 24A446 IPSW；产物未进入公开仓库。
 - [ ] 基线 Build #51.7 内核/运行层/启动镜像构建成功；p17 基线安装成功并首启验证。
 - [ ] 应用 `patches/0001`、XNU `0056–0061`（写入 `series`）、`KeyStoreProbe-bootargs.diff`；重建 172 补丁内核；标记检查全部通过（含 `.opd-ls02-`、`[opd-index]`、`[dpu] wake bl fallback`）。
@@ -604,10 +812,25 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 
 ## 11. 来源与许可
 
-- 项目仓库与发布：<https://github.com/JeremyGeeker/opd2515-ipados-lab> · <https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.1>
+- 项目仓库与发布：<https://github.com/JeremyGeeker/opd2515-ipados-lab> · <https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.2>
 - 上游 iPadOS 刷机项目（Build #51.7，commit `f87ae55a…`）：<https://github.com/aigogogo123/opd2515-ipados27-flasher>
 - 上游基础项目（解锁/分区/源码基线，commit `a37fbc5a…`）：<https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release>
 - AppleAuthStore：<https://github.com/UniXNU/AppleAuthStore> · 本机 fork 分支：<https://github.com/JeremyGeeker/AppleAuthStore/tree/opd2515-phase2>
 - 本项目原创工具/文档/补丁：BSD-2-Clause-Patent（`LICENSE`）；上游组件与补丁保留各自许可（`UPSTREAM.md`、`upstreams.json`、`patches/xnu/README.md`）。
 - 本发布不包含 Apple、OPPO、Qualcomm 或其他厂商的专有固件、Apple iPadOS 源码/IPSW/OS 镜像、运行层 addon/trust、p17 镜像/备份、`IDENTITY.BIN`、账号数据或 token。AppleAuthStore 及其依赖的原作者与许可证见上游仓库。
 - 这是非官方社区实验，与 Apple、OPPO、Qualcomm、Google 无隶属或认可关系。
+
+---
+
+## 12. 参考项目与致谢
+
+本指南的**安装流程与命令参考了以下开源项目**；BL 解锁/降级/GBL/Root 前置、p16 分区思路、iPadOS 资产提取与 Build #51.7 构建、双系统安装/回滚与安全门禁均来自这些项目的公开工作。**BL 解锁方法与工具归原项目作者所有，本指南仅声明参考并致谢，不重新分发其工具或固件。** 谨向项目作者与所有贡献者致谢：
+
+- **[GuangYiDing/OPPO-Pad-Mini-macOS-Release](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release)**（作者 **GuangYiDing** 及贡献者）：OPD2515 硬件底包、双系统分区方案、`gpt.py`/`f2fs-shrink.c`、BL 解锁/Root/GBL 教程与 `FIRST_TIME_INSTALL.md` 的 p16/从零安装思路。感谢原作者与社区把这条移植路线走通并公开。
+- **[aigogogo123/opd2515-ipados27-flasher](https://github.com/aigogogo123/opd2515-ipados27-flasher)**（作者 **aigogogo123** 及贡献者）：iPadOS 27.0.1 Build #51.7 的本地资产提取、纯文本源码补丁集、p17 双系统安装、原子升级、安全红线与故障排查脚本/文档。本指南 §3.3、§4、§7 的命令与流程大量参考该项目。
+- **[UniXNU](https://github.com/UniXNU/UniXNU)** 及 UniXNU 社区（`UniXNU-sheng`、`DarwinBoot`、`XnuPrelink`、`AdrenoMetal`、`GopFramebuffer`、`SoftwareAES`、`ArmSmmu4K`、`QcomIris` 等组件作者与贡献者）：UEFI 引导链、内核预链接、4K 页适配、图形/显示/存储/安全基座；没有这些上游工作就没有本项目的运行基础。
+- **[UniXNU/AppleAuthStore](https://github.com/UniXNU/AppleAuthStore)**（及 PR #12、#13 作者与贡献者）：Apple ID/Anisette/NAC/APNs/App Store/FairPlay 兼容栈与 GUID 对齐修复；`JeremyGeeker/AppleAuthStore` 的 `opd2515-phase2` 分支是本指南 §6 的构建来源。
+- **UniXNU 相关组件与衍生项目**：[AdrenoMetal](https://github.com/UniXNU/AdrenoMetal)、[ShengUfs](https://github.com/UniXNU/ShengUfs)、[QcomBaseband](https://github.com/UniXNU/QcomBaseband)、[UniXNU-iceland](https://github.com/mzakamin-hub/UniXNU-iceland) 等项目的作者与贡献者：Adreno 829 的 Metal-on-Vulkan 渲染、UFS 存储、基带与图形/音频/USB 适配。感谢你们让 iPadOS 27 在 OPD2515 上真正可用。
+- **其他上游**：Apple 开源 XNU/IOStorageFamily/IOHIDFamily 等、Mesa/Freedreno Turnip、Rust AdrenoMetal bridge、EDK2/TianoCore、SuperTurtleDev/gbl_root_canoe、ByteJuno/OPPO-Pad-Mini-Root-Research、tiann/KernelSU 等（完整固定提交与许可见 `UPSTREAM.md`、`upstreams.json` 与各上游仓库）。感谢所有让 OPD2515 移植成为可能的社区作者。
+
+**说明**：本发布不重新分发上述项目的源码或脚本；流程与命令为便于 Agent 执行而整理并注明来源。使用上游脚本/补丁前请阅读其各自许可证与安全说明（OPPO-Pad-Mini-macOS-Release：BSD-2-Clause-Patent，部分组件 GPL；opd2515-ipados27-flasher：MITNC-1.0，补丁保留各自上游许可；UniXNU 等见上游仓库）。

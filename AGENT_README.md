@@ -1,15 +1,17 @@
-# OPD2515 iPadOS Lab v0.1.1 — Agent / 维护者执行指南
+# OPD2515 iPadOS Lab v0.1.2（文档更新） — Agent / 维护者执行指南
 
 > 面向其他 AI Agent 与维护者的执行文档。  
-> 版本：**0.1.1**（2026-12-30；取代 v0.1.0） · 目标设备：**OPPO Pad Mini（OPD2515，SM8845P）** · 系统：**iPadOS 27.0.1（24A446）**
+> 版本：**0.1.2**（2026-12-30；文档更新，内核仍为 v0.1.1 的 172 补丁版本） · 目标设备：**OPPO Pad Mini（OPD2515，SM8845P）** · 系统：**iPadOS 27.0.1（24A446）**
 
-本包交付：**已验证内核、从 0 到 1 安装指南、完整文档、源码补丁、本地运行层合并工具与离线校验工具**。用于在 OPD2515 双系统环境中校验、复现或继续推进 AppleAuthStore 与商店修复。
+本包交付：**已验证内核、从 0 到 1 安装指南、完整文档、源码补丁、本地运行层合并工具与离线校验工具**。用于在 OPD2515 双系统环境中校验、复现或继续推进 AppleAuthStore 与商店修复。**BL 解锁本身仅参考原项目；BL 解锁后的 GBL/Root 核验、p16 创建、SHNGROOT、构建、p17、运行层与 Next 更新全部直接写在 [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md) 中**（参考项目与作者致谢见该指南 §12）。
+
+> **v0.1.2 是文档更新**：内核二进制、ADT、运行层哈希、vroot 与设备状态均与 v0.1.1 相同；本版更新安装指南（直接收录 BL 解锁后的全流程与 §12 致谢）、应用兼容 issues #4/#5/#6 的文档与离线校验版本号。v0.1.1 仍保留供审计。
 
 > [!WARNING]
 > **内核不能单独刷入。** 它要求 Next 槽同时存在匹配的 AppleAuthStore 运行层 addon 与 owner trust。二者包含设备专属 `opd-debugd` token，**不包含在本发布中**。没有匹配运行层时只能做离线校验和阅读，**不要写入 p17**。
 
 > [!IMPORTANT]
-> **v0.1.1 重要修正**：v0.1.0 内核（`07d7eb09…`，构建号 `a37fbc5a-8c066d76`）在 AppleAuthStore Phase 0 重建时**丢失了显示唤醒补丁（0001）与 LaunchServices 索引重建补丁**。v0.1.1 内核（`02486c97…`，构建号 `a37fbc5a-wakeindex02`，172 补丁）已重新合并这两项修复与 AppleAuthStore 补丁，并通过主机侧标记校验与 Next 更新包 dry-run；**截至 2026-12-30，机主选择暂不写入设备，维护者平板仍运行 v0.1.0 内核。** 使用 v0.1.0 内核的设备应按 [从 0 到 1 安装指南](INSTALL_FROM_ZERO.md) 升级到 v0.1.1。原因与验证见 [wakeroll02 实机验证](docs/wakeroll02-verification.md)。
+> **v0.1.1 重要修正**：v0.1.0 内核（`07d7eb09…`，构建号 `a37fbc5a-8c066d76`）在 AppleAuthStore Phase 0 重建时**丢失了显示唤醒补丁（0001）与 LaunchServices 索引重建补丁**。v0.1.1 内核（`02486c97…`，构建号 `a37fbc5a-wakeindex02`，172 补丁）已重新合并这两项修复与 AppleAuthStore 补丁，并通过主机侧标记校验与 Next 更新包 dry-run；**截至 2026-12-30，机主选择暂不写入设备，维护者平板仍运行 v0.1.0 内核。** 使用 v0.1.0 内核的设备应按 [从 0 到 1 安装指南](INSTALL_FROM_ZERO.md) 升级到 v0.1.1 内核（v0.1.2 发布包内仍是同一内核；v0.1.2 本身仅更新文档）。原因与验证见 [wakeroll02 实机验证](docs/wakeroll02-verification.md)。
 
 ---
 
@@ -20,15 +22,16 @@
 | 原生 App Store 登录、获取/购买、下载、安装（免费应用） | ✅ 已实测 | [商店 Phase 2 实测](docs/store-phase2.md) |
 | 王者荣耀 `com.tencent.smoba` | ✅ **120 FPS** | 安装成功；机主实测 120 帧流畅运行；进程运行中，无 smoba 崩溃报告 |
 | QQ 音乐 `com.tencent.QQMusic` | ✅ 完整可用 | 购买 → 下载 → 安装 → 打开/播放正常（`guid,dt,ua` 模式） |
-| 抖音 `com.ss.iphone.ugc.Aweme` | ✅ 可运行 | 声音正常，视频画面卡顿（视频渲染路径，非商店链路） |
-| 微信 `com.tencent.xin` | ⚠️ 安装成功 / 启动崩溃 | 购买、下载、安装及 `WeChat.sinf` 成功；启动崩溃在 UIKit 初始化阶段，非商店链路 |
+| 抖音 `com.ss.iphone.ugc.Aweme` | ⚠️ 只有声音没有画面 | 41.7.0；音频与启动正常，自研视频引擎/渲染链无画面；[issue #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) |
+| 微信 `com.tencent.xin` | ⚠️ 安装成功 / 启动崩溃 | 8.0.81；购买、下载、安装及 `WeChat.sinf` 成功；主线程进入匿名 RWX 动态代码后访问 4K 页边界外地址（SIGSEGV）；[issue #4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) |
+| 哔哩哔哩 `tv.danmaku.bilianime` | ⚠️ 视频无法播放 | 9.25.1；AV1 硬解 401/74/83/386 帧（dropped 0）且 Metal 编译成功，但自研播放器渲染无画面；[issue #5](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5) |
 | 显示唤醒（issue #1） | ✅ 已修复并实机验证 | 补丁 0001；wakeroll02 三次启动（两次全程拔线）恢复画面并解锁；v0.1.1 已重新包含（当前设备 p17 仍为 v0.1.0，待写入）。[验证记录](docs/wakeroll02-verification.md) |
 | 应用索引（issue #2） | ✅ 已修复并三轮验证 | XNU 补丁 0061；三次启动均 8 应用/16 项文件通过、`matched=1 saved=1 failed=0 roll=1`；v0.1.1 已重新包含（当前设备 p17 仍为 v0.1.0，待写入）。[验证记录](docs/wakeroll02-verification.md) |
 | p17 Next 槽持久化 | ✅ v0.1.0 已验证 / v0.1.1 待写入 | v0.1.0：`boot=esp`、构建号 `a37fbc5a-8c066d76`；App Store 会话与已安装应用保留；[p17 记录](docs/p17-persist.md)。v0.1.1 内核 `a37fbc5a-wakeindex02` 已构建/主机校验，Next 更新包 dry-run 通过，机主暂缓写入 |
 | 重启后新的 App Store 下载/安装 | ⏳ 待补测 | 持久启动后账号会话已保留、购买历史已加载；新下载尚未复测 |
 | 未登录状态浏览商店 | ⏳ 本轮未复测 | 前期基线记录见 [商店移植评估](docs/store-port.md) |
 
-**不在本轮范围 / 已知问题**：微信启动崩溃、抖音视频画面卡顿、部分安装的收据获取 `Code=5002`（安装仍成功）、付费购买/订阅/内购未测试、长期多轮重启稳定性未测试、应用索引旧缓存失效根因未定位、唤醒未覆盖连续十次/整夜/低电量/全亮度范围。
+**不在本轮范围 / 已知问题**：微信启动崩溃（#4）、抖音只有声音没有画面（#6）、哔哩哔哩视频无法播放（#5）、部分安装的收据获取 `Code=5002`（安装仍成功）、付费购买/订阅/内购未测试、长期多轮重启稳定性未测试、应用索引旧缓存失效根因未定位、唤醒未覆盖连续十次/整夜/低电量/全亮度范围。应用兼容问题的证据与待验证项见 [known-issues.md 应用兼容问题](docs/known-issues.md#应用兼容问题2026-12-30open)。
 
 ---
 
@@ -39,7 +42,7 @@
 | 路径 | 说明 |
 |---|---|
 | `README.md` | 本文件 |
-| `INSTALL_FROM_ZERO.md` | **详细 0→1 安装指南**：原项目 BL/Root/GBL 分工、p16/p17、本地组装 iPadOS 源码/资产、构建 172 补丁内核与运行层、Next 更新、验收与回滚 |
+| `INSTALL_FROM_ZERO.md` | **详细 0→1 安装指南**：BL 解锁前置仅参考原项目；解锁后 GBL/Root 核验、p16 分区、SHNGROOT、本地组装 iPadOS 源码/资产、172 补丁内核与运行层、Next 更新、验收/回滚全部直接收录；§12 参考项目与致谢 |
 | `manifest.json` | 机器可读的版本、文件哈希、兼容性与执行约束 |
 | `SHA256SUMS` | 包内所有文件的 SHA-256 |
 | `kernel/kernel-next.macho` | **172 补丁 AppleAuthStore + 唤醒 + 索引修复内核**，97,271,808 B，SHA-256 `02486c9729ad78137c278e7cfe71fbede8cf7aead54997471995baf3cf5ff5c1`，构建号 `a37fbc5a-wakeindex02` |
@@ -58,11 +61,11 @@
 python3 tools/verify_release.py
 ```
 
-预期输出 `PASS: release 0.1.1 verified ...`。脚本会核对全部文件 SHA-256、内核大小与 SHA-256，并检查内核中的关键构建标记（AppleAuthStore 10 项 + 索引/唤醒 5 项）。
+预期输出 `PASS: release 0.1.2 verified ...`。脚本会核对全部文件 SHA-256、内核大小与 SHA-256，并检查内核中的关键构建标记（AppleAuthStore 10 项 + 索引/唤醒 5 项）。
 
 ---
 
-## 2. 目标完整组合（v0.1.1）与当前设备状态
+## 2. 目标完整组合（v0.1.1 内核 / v0.1.2 文档）与当前设备状态
 
 > **当前设备状态（2026-12-30）**：维护者平板仍运行 v0.1.0 p17（`930f40c5…`，内核 `07d7eb09…`）。v0.1.1 内核与 5 文件 Next 更新包已构建并通过主机侧校验/dry-run，但机主选择暂不写入设备。因此下表中的 v0.1.1 组合是**已验证可构建、待设备写入**的目标组合；wakeroll02 已实机验证两项修复，v0.1.0 已实机验证 AppleAuthStore Phase 2，但合并后的 v0.1.1 二进制尚未在设备上启动。
 
@@ -99,7 +102,7 @@ python3 tools/verify_release.py
 4. **iPadOS 源码/Apple 资产必须本地组装，不得出现在发布包**：Apple IPSW/DMG/OS 镜像、VROOT/SHNGROOT、Data seed、厂商固件、XNU/UniXNU 源码树与完整上游补丁集、AppleAuthStore 构建产物均不在本发布中。按 [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md) 在本机组装，产物只留本机。
 5. **重建陷阱**：`./unixnu kernel` 每次重新准备 XNU 并只应用 `series` 补丁；`0001` 不在 `series` 中（需直接应用板级补丁），`0061` 必须写入 `series`。v0.1.0 内核就是因此丢失了两项修复；重建后必须检查标记与源码（见 §4 Step 4）。
 6. **写入窗口**：p17 写入只在 **ColorOS root ADB** 下进行；先完整备份 p17；推荐用上游 `atomic_upgrade_p17.py --slot next` 做原子写入、冷读校验与 `IDENTITY.BIN` 不变检查；再做整盘回读。不要在 iPadOS 运行时直接写 p17。
-7. **BL 解锁/Root/GBL/p16 分区**：由原项目 `GuangYiDing/OPPO-Pad-Mini-macOS-Release` 的教程负责（见 [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md) §3）；本发布不提供解锁工具、降级 ROM 或厂商固件，也不复制绕过官方校验的步骤。未完成前停止。
+7. **BL 解锁前置 / 解锁后安装**：**BL 解锁本身**（降级、部署 GBL、解锁 Bootloader、KernelSU Root 方法）参考原项目 `GuangYiDing/OPPO-Pad-Mini-macOS-Release` 的 [UNLOCK_AND_ROOT_GUIDE.md](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/blob/a37fbc5ac46bce28b51e70884ec14977ab74fd40/docs/UNLOCK_AND_ROOT_GUIDE.md)；**解锁后的完整安装流程已直接写在 [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md) §3.2–§8**（GBL/Root 核验、p16 创建、SHNGROOT、构建、p17、运行层、Next 更新、验收/回滚）。本发布不提供解锁工具、降级 ROM 或厂商固件，也不复制绕过官方校验的步骤。未完成 BL 解锁前停止。
 8. **授权与合规**：这是非官方社区移植实验。仅使用设备所有者本人的 Apple ID、仅安装/使用有权使用的应用，遵守 Apple 条款与当地法律；不要用于绕过他人账号、付费内容或 DRM。
 9. **不要滥用调试服务**：`opd-debugd` 监听局域网 TCP/UDP，无 TLS；不是启动/商店所必需；不要暴露到公网或分享 `.token`；仅安装你有权使用的 IPA。
 10. **内核产物披露**：发布内核为本地构建的 prelinked XNU；其中包含构建机本地源码路径（`/Users/...`，本版共 2,449 处）用于符号/调试信息。已抽查不含 `opd-debugd` token、账号标识、设备身份文件、ECID/序列号；如需要路径完全脱敏的内核，请从源码树以 `-fdebug-prefix-map`/`-ffile-prefix-map` 重新构建并重新验证，而不是修改本二进制。
@@ -124,11 +127,11 @@ python3 tools/verify_release.py
 
 ### Step 2 — 设备前置与备份（只读/本地）
 
-按 [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md) §2–§3 核验设备、BL/GBL/Root 与 p16/p17；对当前 p17 做完整 512 MiB 备份并记录 SHA-256；对 GPT/efisp/BOOTENTRIES 使用上游 `backup_device.py`。备份含设备秘密，**不得上传**。
+按 [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md) §2–§3 核验设备、BL/GBL/Root 与 p16/p17；p16 不存在时按 §3.3 直接创建（含 GPT/在线 F2FS 缩容/回读验收）；对当前 p17 做完整 512 MiB 备份并记录 SHA-256；对 GPT/efisp/BOOTENTRIES 使用上游 `backup_device.py`。备份含设备秘密，**不得上传**。
 
 ### Step 3 — 本地组装基线（如尚未完成）
 
-按 [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md) §4：克隆固定上游 flasher 与 6 个锁定仓库，应用 Build #51.7 补丁；只读提取本机固件；从官方 24A446 IPSW 本地解密并组装 SHNGROOT v2/Data 种子；构建基线运行层、内核与启动镜像；安装/验证 p17 基线双槽（Stable 与 Next 均为基线）。**所有 iPadOS 源码/资产/产物只留在本机。**
+按 [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md) §4：克隆固定上游 flasher 与 6 个锁定仓库，应用 Build #51.7 补丁；只读提取本机固件；从官方 24A446 IPSW 本地解密、组装 SHNGROOT v2 并写入 p16、生成 Data 种子（§4.5）；构建基线运行层、内核与启动镜像；安装/验证 p17 基线双槽（Stable 与 Next 均为基线）。**所有 iPadOS 源码/资产/产物只留在本机。**
 
 ### Step 4 — 应用本项目补丁并重建 172 补丁内核
 
@@ -160,7 +163,7 @@ python3 tools/verify_release.py
 
 1. 在持久启动状态下再下载/安装一个免费 App，补齐“重启后新下载/安装”验收。
 2. 多轮重启与长时间稳定性；核对登录会话、收据持久化与应用更新。
-3. 微信启动崩溃（UIKit 初始化阶段，非商店链路）与抖音视频画面卡顿（视频渲染路径）分别定位。
+3. 微信启动崩溃（#4）、哔哩哔哩视频无法播放（#5）与抖音只有声音没有画面（#6）均属应用/系统兼容或应用自研运行时问题，非商店链路；分别按各 issue 的验收项定位。
 4. 付费购买/订阅/内购、未登录浏览商店未验证。
 5. 应用索引旧缓存跨启动失效的根因；唤醒的连续十次/整夜/低电量/全亮度范围。
 6. 如需公开、可独立重建的完整运行层：把设备 token 从运行层剥离/改为可配置，并产出不含 token 的 addon/trust 重建流程；本发布有意未包含。
@@ -170,12 +173,13 @@ python3 tools/verify_release.py
 ## 6. 来源与链接
 
 - 项目仓库：https://github.com/JeremyGeeker/opd2515-ipados-lab
-- 本版本发布：https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.1
+- 本版本发布：https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.2
 - 从 0 到 1 安装指南：[INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md)
 - 商店 Phase 2：[docs/store-phase2.md](docs/store-phase2.md)
 - p17 持久化：[docs/p17-persist.md](docs/p17-persist.md)
 - 唤醒/索引验证：[docs/wakeroll02-verification.md](docs/wakeroll02-verification.md)
 - 已知问题：[docs/known-issues.md](docs/known-issues.md)
+- 应用兼容 issues：[#4 微信启动崩溃](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) · [#5 哔哩哔哩视频无法播放](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5) · [#6 抖音只有声音没有画面](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)
 - 上游解锁/Root/分区教程：[GuangYiDing/OPPO-Pad-Mini-macOS-Release](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/blob/a37fbc5ac46bce28b51e70884ec14977ab74fd40/docs/UNLOCK_AND_ROOT_GUIDE.md)
 - 上游 iPadOS 刷机 Build #51.7：[aigogogo123/opd2515-ipados27-flasher](https://github.com/aigogogo123/opd2515-ipados27-flasher)
 - AppleAuthStore 上游修复：[PR #13](https://github.com/UniXNU/AppleAuthStore/pull/13)
@@ -192,11 +196,12 @@ python3 tools/verify_release.py
 
 ## English quick summary (for agents)
 
-- **Release 0.1.1** supersedes 0.1.0. It contains the rebuilt host-verified 172-patch `kernel-next.macho` (SHA-256 `02486c97…`, build `a37fbc5a-wakeindex02`), the full **0→1 installation guide** (`INSTALL_FROM_ZERO.md`), documentation, source patches (including XNU `0061` LaunchServices index rebuild and wake patch `0001`), the local runtime-merge tool `tools/build_auth_runtime.py`, and `tools/verify_release.py`. The 5-file Next update bundle passed the upstream dry-run; as of 2026-12-30 the owner deferred writing it, so the maintainer tablet still runs the v0.1.0 kernel (p17 `930f40c5…`). The candidate host-side p17 image is `e6efc902…`; do not treat it as a device-verified hash.
+- **Release 0.1.2 is a documentation refresh.** It ships the **same kernel binary, ADT, runtime hashes and vroot as v0.1.1** (host-verified 172-patch `kernel-next.macho`, SHA-256 `02486c97…`, build `a37fbc5a-wakeindex02`), with the updated **0→1 installation guide** (`INSTALL_FROM_ZERO.md`) and application-compatibility issue documentation (#4/#5/#6). Release 0.1.1 superseded 0.1.0 and restored the wake and LaunchServices index fixes; it also introduced the guide, source patches (including XNU `0061` LaunchServices index rebuild and wake patch `0001`), the local runtime-merge tool `tools/build_auth_runtime.py`, and `tools/verify_release.py`. The 5-file Next update bundle passed the upstream dry-run; as of 2026-12-30 the owner deferred writing it, so the maintainer tablet still runs the v0.1.0 kernel (p17 `930f40c5…`). The candidate host-side p17 image is `e6efc902…`; do not treat it as a device-verified hash.
 - v0.1.0's kernel (`07d7eb09…`) had lost the wake and LaunchServices index fixes during the AppleAuthStore rebuild. v0.1.1 restores both in source and binary; the earlier hardware verification (three boots, two fully unplugged; wakeroll02) is documented in `docs/wakeroll02-verification.md`. The exact combined v0.1.1 binary has not yet been booted on the device because the owner deferred the p17 write.
 - **The kernel is not standalone.** It requires the matching AppleAuthStore runtime addon (`2174b0e0…` with the maintainer base runtime) and owner trust (`fd4dfc5f…`). Those are device-specific, contain an `opd-debugd` token, and are intentionally **excluded** from this public release. Follow `INSTALL_FROM_ZERO.md` to build them locally. Do not write the kernel to p17 without them.
 - **iPadOS source and Apple binaries must be assembled locally.** This release contains no Apple IPSW/OS images, XNU/UniXNU source trees, vendor firmware, runtime addons, p17 images or Data seeds. Never publish addons, trust caches, p17/p16 images/backups, tokens, account data, ECIDs/serials or full serial logs.
-- **Bootloader unlock / GBL / root / p16 partitioning are handled by the original project** (`GuangYiDing/OPPO-Pad-Mini-macOS-Release` unlock guide and `FIRST_TIME_INSTALL.md`); this project does not ship unlock tools or firmware and does not reproduce those steps. Only proceed on the owner's own device with explicit authorization.
+- **Bootloader unlock itself is the only precondition that references the original project** ([GuangYiDing/OPPO-Pad-Mini-macOS-Release](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/blob/a37fbc5ac46bce28b51e70884ec14977ab74fd40/docs/UNLOCK_AND_ROOT_GUIDE.md)). **Everything after BL unlock — GBL/root verification, p16 partitioning, SHNGROOT v2, local iPadOS assembly, patched kernel, AppleAuthStore runtime, p17 baseline and Next update — is now included directly in `INSTALL_FROM_ZERO.md` (§3.2–§8)**, with the reference projects and authors credited in §12. This project still ships no unlock tools, downgrade ROMs or vendor firmware and does not reproduce the unlock exploit steps. Only proceed on the owner's own device with explicit authorization.
+- Open app-compatibility issues: [#4 WeChat launch crash](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) (SIGSEGV in anonymous RWX dynamic code just past a 4K page boundary), [#5 Bilibili playback](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5) (AV1 decode succeeds, custom renderer shows no picture), [#6 Douyin](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) (audio-only; custom TTVideoEngine render path).
 - Never touch the Stable slot. Write p17 only under ColorOS root ADB, with a verified backup, per-file cold verification, `IDENTITY.BIN` check and full readback. Use `atomic_upgrade_p17.py --slot next`; do not use `--rotate-to-next`.
-- Run `python3 tools/verify_release.py` first. Known boundaries: WeChat installs but crashes during launch; Douyin video rendering stutters; a new App Store download after the persistent reboot, app updates, receipt persistence (`Code=5002` on some installs), long-term stability and unauthenticated/paid store flows are not yet verified.
+- Run `python3 tools/verify_release.py` first. Known boundaries: WeChat installs but crashes during launch (#4); Bilibili shows no video despite successful AV1 hardware decode and Metal compilation (#5); Douyin is audio-only via its custom TTVideoEngine path (#6); a new App Store download after the persistent reboot, app updates, receipt persistence (`Code=5002` on some installs), long-term stability and unauthenticated/paid store flows are not yet verified.
 - The kernel binary embeds local build-machine source paths (`/Users/...`, 2,449 occurrences); no token, account identifier or device identity was found in it. Rebuild from source with prefix mapping if a path-stripped kernel is required; do not edit this binary.

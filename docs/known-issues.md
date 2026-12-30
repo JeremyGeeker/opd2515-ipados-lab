@@ -8,10 +8,33 @@
 
 | 优先级 | 问题 | 当前证据 | 验收 |
 |---|---|---|---|
-| 已完成 | [App Store 登录、购买、下载与安装](store-phase2.md) | 2026-12-30 Phase 2：Apple ID 登录/双重认证正常，购买重试恢复 200，下载与安装成功；王者荣耀 **120 FPS** 流畅运行，QQ 音乐完整可用，抖音可运行（视频画面卡顿另计），微信安装成功但启动崩溃待查；已写入 p17 Next 槽，`boot=esp` 持久启动后登录会话与应用保留 | 已由机主实测；重启后新下载/安装与收据持久化、长期稳定性仍待补测 |
+| 已完成 | [App Store 登录、购买、下载与安装](store-phase2.md) | 2026-12-30 Phase 2：Apple ID 登录/双重认证正常，购买重试恢复 200，下载与安装成功；王者荣耀 **120 FPS** 流畅运行，QQ 音乐完整可用；已写入 p17 Next 槽，`boot=esp` 持久启动后登录会话与应用保留 | 已由机主实测；重启后新下载/安装与收据持久化、长期稳定性仍待补测 |
 | 已完成 | [显示唤醒](display-wake.md) / [应用索引](app-index.md) | wakeroll02 三次启动（两次全程拔线）亮屏恢复与解锁通过；三次均应用可打开、索引匹配备份成功；v0.1.1 已在源码与内核中恢复两项修复（当前设备 p17 待写入） | 已由机主实测；连续十次/整夜/低电量与索引根因仍待后续（见 [wakeroll02 验证](wakeroll02-verification.md)） |
+| 跟踪中 | [应用兼容问题](#应用兼容问题2026-12-30open)：[#4 微信](#4-微信-8081-启动崩溃) · [#5 哔哩哔哩](#5-哔哩哔哩-9251-视频无法播放) · [#6 抖音](#6-抖音-4170-只有声音没有画面) | 微信启动 SIGSEGV（4K 页边界/RWX 动态代码）；Bilibili AV1 硬解成功但自研播放器无画面；抖音只有声音无画面（TTVideoEngine 渲染链，待日志确认具体点） | 见各 issue 验收项；微信可进登录页、Bilibili/抖音可正常出画面且无崩溃 |
 | P0 | [界面流畅度（含视频渲染）](#界面流畅度) | 内屏约 120 Hz。切页与连续滚动的帧间隔分布不同；王者荣耀可 120 FPS 运行，但抖音视频画面持续卡顿 | 在同一套操作下对比响应时间和帧间隔，复测功耗与温度；视频解码/显示路径单独定位 |
 | P1 | [相机不能变焦](#相机与变焦) | 前后摄通过虚拟 UVC 接入，已找到对焦和曝光处理，未见变焦控制 | 后摄可调数码变焦，预览和成片取景一致，恢复 1× 正常 |
+
+## 应用兼容问题（2026-12-30，open）
+
+以下问题已分别建立 GitHub issue，均属于应用/自研运行时与当前 OPD2515 iPadOS 27 环境的兼容性，不是 App Store 购买/下载/安装链路：
+
+### #4 微信 8.0.81 启动崩溃
+
+- Issue：[#4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) · 证据：4 份 `WeChat-2026-12-30-*.ips`（模式一致）。
+- **直接原因**：主线程从 WeChat `+0x158ed240` 调用 `-[UINavigationController initWithRootViewController:]` 后进入**匿名 RWX 动态代码页**，访问 4K 映射页末端 `+0xb8` 的未映射空洞，触发 `EXC_BAD_ACCESS / SIGSEGV`；不是安装/解密失败。
+- **根因判断**：WeChat 动态代码/JIT/反篡改跳板与 OPD2515 **4K 页布局**的兼容性问题（FAR/PC 在 4 份崩溃中固定落在 4K 页边界附近）；具体动态代码生成者待符号化确认。
+
+### #5 哔哩哔哩 9.25.1 视频无法播放
+
+- Issue：[#5](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5) · 证据：2026-12-30 03:13:56–03:14:43 日志。
+- **已确认**：`videocodecd` 为 PID 408 创建 4 个 AV1 硬解会话，分别 `decoded 401/74/83/386 dropped 0`；Metal 着色器编译成功；系统 `VTIsHardwareDecodeSupported` 为 `avc1=1, hvc1=1, av01=1`；同一时间 smoba 的 AVPlayer H.264 正常解码显示。
+- **原因判定**：AV1 解码与 Metal 编译正常；问题在哔哩哔哩**自研 IJK/自定义播放器渲染/呈现链**没有把解码帧显示出来，而不是解码器、网络或商店链路。
+
+### #6 抖音 41.7.0 只有声音没有画面
+
+- Issue：[#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)。
+- **已确认**：App Store 安装、启动与音频正常，无 Aweme 崩溃报告；VT 探测 H.264/HEVC/AV1 硬解均可用，系统 AVPlayer H.264 可显示，王者荣耀 120 FPS；Aweme 包含 `TTFFmpeg`、`bytevc0/bytevc1enc`、`libvcn`、`AWEDemaciaPlayer`、`AWEMediumVideoImpl`、`AWEVideoFeed`、`ByteBenchCol-Metal` 等自研视频栈。
+- **原因判定**：排除安装/音频/通用 GPU/解码器缺失；问题定位在 **TTVideoEngine/AWEDemaciaPlayer 自研视频解码输出或 Metal 渲染链**（与 Bilibili 自定义播放器同类）。调查时设备已锁屏，未取得失败瞬间的 Aweme/videocodecd/mediaplaybackd 日志；具体失败点在 issue 中列为待复现确认项。
 
 ## 商店购买与下载（已通过）
 
@@ -114,9 +137,9 @@ wakeroll02 三次启动后显示接口计数约为 119.8 Hz。新版复测时用
 
 ### 视频播放卡顿（2026-12-30）
 
-抖音在默认 `guid` 模式下可启动并正常出声，但视频画面持续卡顿。同一设备上王者荣耀可稳定 **120 FPS** 运行，因此该问题更可能位于抖音的视频解码/显示路径，而非通用 GPU 渲染性能不足；与商店购买、下载、安装链路无关，需单独定位。
+抖音在默认 `guid` 模式下可启动并正常出声，最初观察到视频画面持续卡顿；后续机主报告为**只有声音没有画面**，已单独开 [#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)。同一设备上王者荣耀可稳定 **120 FPS** 运行、系统 AVPlayer H.264 显示正常、AV1 硬解正常，因此问题更可能位于抖音自研视频引擎的渲染/显示路径，而非通用 GPU 性能、解码器缺失或商店链路；具体失败点待解锁复现日志确认。
 
-微信在重启后的持久启动环境中仍出现启动崩溃报告；该问题属于应用/系统兼容性，非商店下载与安装链路。
+微信在重启后的持久启动环境中仍出现启动崩溃报告，已开 [#4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)；哔哩哔哩视频无法播放已开 [#5](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)。三者均属于应用/系统兼容性或应用自研运行时问题，非商店下载与安装链路。
 
 ## 相机与变焦
 
