@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "skills" / "opd2515-ipados27-install" / "scripts" / "opd2515_oneclick_install.py"
@@ -274,6 +276,402 @@ class LocalVerificationTests(unittest.TestCase):
             self.assertEqual(reloaded.state["stages"]["install"]["status"], "baseline_installed")
             reloaded.mark_stage("install", status="done")
             self.assertEqual(reloaded.state["stages"]["install"]["status"], "done")
+
+
+FORCE_ESP_FILES = (
+    "kernel-next.macho",
+    "kernel-next.macho.adt",
+    "kernel-next.macho.gpuaddon",
+    "kernel-next.macho.trustcache",
+    "kernel-next.macho.vroot",
+    "unixnu.toml",
+)
+
+
+class ForceInstallTests(unittest.TestCase):
+    """Offline tests for protocol section 8 (--force-install replay support).
+
+    The device probe, release/copy helpers, upstream flasher scripts, p17
+    backup and full readback are all mocked; no adb/device/network is used.
+    """
+
+    OLD_TIME = "2000-01-01T00:00:00+00:00"
+    OLD_HASH = "a" * 64
+    PKG_TIME = "2026-12-31T00:30:00+08:00"
+    NEW_HASH = "e" * 64
+
+    def _setup(
+        self,
+        *,
+        flow: str = "upgrade",
+        install_status: str | None = "done",
+        install_mode: str = "next-upgrade",
+        state_first_boot: bool = False,
+        flag_first_boot: bool = False,
+        confirm_write: bool = True,
+        force_install: bool = True,
+        mode: str = "next",
+        install_time: str = OLD_TIME,
+        p17_hash: str | None = OLD_HASH,
+        preflight_ok: bool = True,
+        local_dry_ok: bool = True,
+    ):
+        td = tempfile.TemporaryDirectory()
+        self.addCleanup(td.cleanup)
+        root = Path(td.name).resolve()
+        work = root / "work"
+        work.mkdir()
+        state = root / "state"
+        state.mkdir()
+        esp = state / "esp-update"
+        esp.mkdir()
+        # Upstream scripts are mocked; a placeholder keeps the package dir non-empty.
+        (esp / "placeholder").write_text("x", encoding="utf-8")
+        stages = {
+            "build": {"status": "done"},
+            "auth": {"status": "done"},
+            "package": {"status": "done", "completed_at": self.PKG_TIME, "esp_update": str(esp)},
+        }
+        if install_status is not None:
+            install = {
+                "status": install_status,
+                "mode": install_mode,
+                "completed_at": install_time,
+                "backup": {"path": str(root / "backups" / "old.img"), "bytes": 512 * 1024 * 1024,
+                           "sha256": "b" * 64},
+                "report": {"slot": "next", "cold_verified_files": 6, "files": []},
+            }
+            if p17_hash is not None:
+                install["p17_after_full_sha256"] = p17_hash
+            stages["install"] = install
+        doc = {
+            "schema": 1,
+            "skill": m.SKILL_NAME,
+            "skill_version": m.SKILL_VERSION,
+            "release_version": m.SKILL_VERSION,
+            "work": str(work),
+            "state_dir": str(state),
+            "flow": flow,
+            "first_boot_done": state_first_boot,
+            "build_id": "a37fbc5a-wakeindex02",
+            "stages": stages,
+        }
+        (state / "state.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+        argv = ["install", "--mode", mode, "--state-dir", str(state), "--work", str(work)]
+        if confirm_write:
+            argv.append("--confirm-write")
+        if force_install:
+            argv.append("--force-install")
+        if flag_first_boot:
+            argv.append("--first-boot-done")
+        args = m.build_parser().parse_args(argv)
+        ctx = m.Context(args)
+
+        harness = {
+            "ctx": ctx,
+            "root": root,
+            "work": work,
+            "state": state,
+            "json_calls": [],
+            "probes": [],
+            "backups": [],
+            "readbacks": [],
+            "dev": {
+                "device_ok": True,
+                "model": "OPD2515",
+                "device": "OP6548L1",
+                "flash_locked": "0",
+                "verified_boot_state": "orange",
+                "root": True,
+                "p17_exists": True,
+                "p16_ok": False,
+                "battery_level": 88,
+                "p17": {
+                    "type_guid": "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7",
+                    "name": "unixnu_esp",
+                    "size_bytes": m.P17_BYTES,
+                },
+            },
+            "preflight_ok": preflight_ok,
+            "local_dry_ok": local_dry_ok,
+        }
+
+        def fake_probe(required: bool = True):
+            harness["probes"].append(required)
+            dev = dict(harness["dev"])
+            dev["device_ok"] = dev.get("model") == "OPD2515" and dev.get("device") == "OP6548L1"
+            dev["bootloader_unlocked"] = (
+                dev.get("flash_locked") == "0"
+                and str(dev.get("verified_boot_state", "")).lower() == "orange"
+            )
+            return dev
+
+        def fake_ensure_release():
+            return root / "release"
+
+        def fake_run_json(stage, cmd, cwd=None, env=None, timeout=None, allow_failure=False):
+            cmd_s = [str(c) for c in cmd]
+            joined = " ".join(cmd_s)
+            harness["json_calls"].append(cmd_s)
+            if "preflight_check.py" in joined:
+                return 0, {"ok": harness["preflight_ok"]}
+            if "atomic_upgrade_p17.py" in joined:
+                if "--dry-run" in cmd_s:
+                    return 0, {"ok": harness["local_dry_ok"], "slot": "next"}
+                return 0, {
+                    "ok": True,
+                    "slot": "next",
+                    "cold_verified_files": 6,
+                    "files": [{"name": name, "bytes": 1, "sha256": "c" * 64} for name in FORCE_ESP_FILES],
+                }
+            raise AssertionError(f"unexpected upstream command in test: {joined}")
+
+        def fake_backup(c):
+            harness["backups"].append(c)
+            return {"path": str(root / "backups" / "p17-before-new.img"),
+                    "bytes": 512 * 1024 * 1024, "sha256": "d" * 64}
+
+        def fake_readback(c):
+            harness["readbacks"].append(c)
+            return self.NEW_HASH
+
+        ctx.probe_device = fake_probe
+        ctx.ensure_release = fake_ensure_release
+        ctx.run_json = fake_run_json
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(mock.patch.object(m, "_backup_p17", fake_backup))
+        stack.enter_context(mock.patch.object(m, "_full_p17_readback", fake_readback))
+        return harness
+
+    def _state(self, harness) -> dict:
+        return json.loads((harness["state"] / "state.json").read_text(encoding="utf-8"))
+
+    # -- CLI / default behaviour -------------------------------------------
+
+    def test_force_install_flag_parsed_and_default_false(self):
+        parser = m.build_parser()
+        self.assertFalse(parser.parse_args(["status"]).force_install)
+        self.assertFalse(parser.parse_args(["install", "--mode", "next", "--confirm-write"]).force_install)
+        parsed = parser.parse_args(["install", "--mode", "next", "--confirm-write", "--force-install"])
+        self.assertTrue(parsed.force_install)
+        self.assertEqual(parsed.mode, "next")
+        self.assertTrue(parser.parse_args(["run", "--force-install"]).force_install)
+
+    def test_default_skip_when_done_is_unchanged(self):
+        harness = self._setup(force_install=False)
+        self.assertEqual(m.stage_install(harness["ctx"]), m.EXIT_OK)
+        self.assertEqual(harness["probes"], [])
+        self.assertEqual(harness["json_calls"], [])
+        self.assertEqual(harness["backups"], [])
+        self.assertEqual(harness["readbacks"], [])
+        st = self._state(harness)["stages"]["install"]
+        self.assertEqual(st["completed_at"], self.OLD_TIME)
+        self.assertEqual(st["p17_after_full_sha256"], self.OLD_HASH)
+        # Direct install_next call also keeps the early skip.
+        self.assertEqual(m.install_next(harness["ctx"]), m.EXIT_OK)
+        self.assertEqual(harness["probes"], [])
+
+    def test_default_skip_unchanged_for_first_time_done(self):
+        harness = self._setup(flow="first-time", state_first_boot=True, force_install=False)
+        self.assertEqual(m.stage_install(harness["ctx"]), m.EXIT_OK)
+        self.assertEqual(harness["probes"], [])
+        self.assertEqual(harness["json_calls"], [])
+        st = self._state(harness)["stages"]["install"]
+        self.assertEqual(st["completed_at"], self.OLD_TIME)
+        self.assertEqual(st["p17_after_full_sha256"], self.OLD_HASH)
+
+    # -- force-install replay ----------------------------------------------
+
+    def test_force_install_replays_next_with_all_gates(self):
+        harness = self._setup(force_install=True, confirm_write=True)
+        ctx = harness["ctx"]
+        self.assertEqual(m.stage_install(ctx), m.EXIT_OK)
+        # Device probe + identity/BL/root gates were exercised.
+        self.assertEqual(harness["probes"], [True])
+        # Upstream preflight, local dry-run, then the real Next write.
+        joined = [" ".join(c) for c in harness["json_calls"]]
+        self.assertEqual(len(joined), 3, joined)
+        self.assertIn("preflight_check.py", joined[0])
+        self.assertIn("atomic_upgrade_p17.py", joined[1])
+        self.assertIn("--dry-run", joined[1])
+        self.assertIn("atomic_upgrade_p17.py", joined[2])
+        self.assertNotIn("--dry-run", joined[2])
+        for cmd in harness["json_calls"]:
+            self.assertNotIn("stable", " ".join(cmd).lower())
+            if "atomic_upgrade_p17.py" in " ".join(cmd):
+                self.assertIn("--slot", cmd)
+                self.assertEqual(cmd[cmd.index("--slot") + 1], "next")
+        self.assertEqual(len(harness["backups"]), 1)
+        self.assertEqual(harness["readbacks"], [ctx])
+        doc = self._state(harness)
+        install = doc["stages"]["install"]
+        self.assertEqual(install["status"], "done")
+        self.assertEqual(install["mode"], "next-upgrade")
+        self.assertEqual(install["p17_after_full_sha256"], self.NEW_HASH)
+        self.assertEqual(install["backup"]["sha256"], "d" * 64)
+        self.assertEqual(install["report"]["slot"], "next")
+        self.assertEqual(install["report"]["cold_verified_files"], 6)
+        self.assertNotEqual(install["completed_at"], self.OLD_TIME)
+        self.assertTrue(doc["first_boot_done"])
+        self.assertEqual(doc["stages"]["package"]["status"], "done")
+        # Without --force-install, the now-done install stage skips again.
+        plain_args = m.build_parser().parse_args(
+            ["install", "--mode", "next", "--state-dir", str(harness["state"]), "--work", str(harness["work"])]
+        )
+        plain_ctx = m.Context(plain_args)
+        probes_before = len(harness["probes"])
+        self.assertEqual(m.stage_install(plain_ctx), m.EXIT_OK)
+        self.assertEqual(len(harness["probes"]), probes_before)
+
+    def test_force_install_without_confirm_write_still_dry_run(self):
+        harness = self._setup(force_install=True, confirm_write=False)
+        self.assertEqual(m.install_next(harness["ctx"]), m.EXIT_OK)
+        self.assertEqual(harness["probes"], [])
+        self.assertEqual(harness["json_calls"], [])
+        self.assertEqual(harness["backups"], [])
+        self.assertEqual(harness["readbacks"], [])
+        doc = self._state(harness)
+        self.assertEqual(doc["stages"]["install"]["completed_at"], self.OLD_TIME)
+        self.assertEqual(doc["stages"]["install"]["p17_after_full_sha256"], self.OLD_HASH)
+
+    def test_force_install_still_requires_package_done(self):
+        harness = self._setup(force_install=True)
+        harness["ctx"].state["stages"]["package"]["status"] = "failed"
+        with self.assertRaises(m.UsageError):
+            m.install_next(harness["ctx"])
+        self.assertEqual(harness["probes"], [])
+        self.assertEqual(harness["json_calls"], [])
+        self.assertEqual(harness["backups"], [])
+
+    def test_force_install_still_enforces_device_gates(self):
+        cases = [
+            ("wrong-model", {"model": "OTHER", "device": "OTHER"}, m.SafetyError),
+            ("wrong-device", {"model": "OPD2515", "device": "OTHER"}, m.SafetyError),
+            ("bootloader-locked", {"flash_locked": "1"}, m.SafetyError),
+            ("verified-boot-green", {"verified_boot_state": "green"}, m.SafetyError),
+            ("no-root", {"root": False}, m.SafetyError),
+            ("no-p17", {"p17_exists": False, "p17": None}, m.BlockedError),
+        ]
+        for name, changes, exc_type in cases:
+            with self.subTest(name=name):
+                harness = self._setup(force_install=True)
+                harness["dev"].update(changes)
+                with self.assertRaises(exc_type):
+                    m.install_next(harness["ctx"])
+                self.assertEqual(harness["json_calls"], [])
+                self.assertEqual(harness["backups"], [])
+                self.assertEqual(harness["readbacks"], [])
+
+    def test_force_install_still_runs_preflight_and_local_dry_run(self):
+        harness = self._setup(force_install=True, preflight_ok=False)
+        with self.assertRaises(m.SafetyError):
+            m.install_next(harness["ctx"])
+        self.assertEqual(len(harness["json_calls"]), 1)
+        self.assertEqual(harness["backups"], [])
+        self.assertEqual(harness["readbacks"], [])
+
+        harness = self._setup(force_install=True, local_dry_ok=False)
+        with self.assertRaises(m.SafetyError):
+            m.install_next(harness["ctx"])
+        self.assertEqual(len(harness["json_calls"]), 2)
+        self.assertEqual(harness["backups"], [])
+        self.assertEqual(harness["readbacks"], [])
+
+    # -- first-time gates ---------------------------------------------------
+
+    def test_force_install_first_time_done_with_first_boot_allowed(self):
+        harness = self._setup(
+            flow="first-time", install_status="done", install_mode="next-upgrade",
+            state_first_boot=True, force_install=True, mode="auto",
+        )
+        self.assertEqual(m.stage_install(harness["ctx"]), m.EXIT_OK)
+        self.assertEqual(harness["probes"], [True])
+        self.assertEqual(len(harness["backups"]), 1)
+        doc = self._state(harness)
+        self.assertEqual(doc["flow"], "first-time")
+        self.assertTrue(doc["first_boot_done"])
+        self.assertEqual(doc["stages"]["install"]["p17_after_full_sha256"], self.NEW_HASH)
+
+        # --first-boot-done flag also satisfies the gate when state is stale.
+        harness = self._setup(
+            flow="first-time", install_status="done", install_mode="next-upgrade",
+            state_first_boot=False, flag_first_boot=True, force_install=True, mode="next",
+        )
+        self.assertEqual(m.install_next(harness["ctx"]), m.EXIT_OK)
+        doc = self._state(harness)
+        self.assertTrue(doc["first_boot_done"])
+        self.assertEqual(doc["stages"]["install"]["p17_after_full_sha256"], self.NEW_HASH)
+
+    def test_force_install_first_time_done_without_first_boot_refused(self):
+        harness = self._setup(
+            flow="first-time", install_status="done", install_mode="next-upgrade",
+            state_first_boot=False, force_install=True, mode="auto",
+        )
+        with self.assertRaises(m.BlockedError):
+            m.stage_install(harness["ctx"])
+        # Device identity/BL/root gates still run (read-only); no writes occur.
+        self.assertEqual(harness["probes"], [True])
+        self.assertEqual(harness["json_calls"], [])
+        self.assertEqual(harness["backups"], [])
+        with self.assertRaises(m.BlockedError):
+            m.install_next(harness["ctx"])
+        self.assertEqual(harness["probes"], [True, True])
+        doc = self._state(harness)
+        self.assertEqual(doc["stages"]["install"]["completed_at"], self.OLD_TIME)
+        self.assertEqual(doc["stages"]["install"]["p17_after_full_sha256"], self.OLD_HASH)
+        self.assertFalse(doc["first_boot_done"])
+
+    def test_force_install_first_time_baseline_not_ready_refused(self):
+        for status in ("p17_phase2_pending", "failed", None):
+            with self.subTest(status=status):
+                harness = self._setup(
+                    flow="first-time", install_status=status, install_mode="first-time",
+                    state_first_boot=False, force_install=True, mode="next",
+                )
+                with self.assertRaises(m.BlockedError):
+                    m.install_next(harness["ctx"])
+                # Identity/BL/root gates still run before the first-time gate.
+                self.assertEqual(harness["probes"], [True])
+                self.assertEqual(harness["json_calls"], [])
+                self.assertEqual(harness["backups"], [])
+
+        # --mode first-time with --force-install never re-runs the first-time
+        # baseline installer for an already completed state.
+        harness = self._setup(
+            flow="first-time", install_status="done", install_mode="next-upgrade",
+            state_first_boot=True, flag_first_boot=True, force_install=True, mode="first-time",
+        )
+        with self.assertRaises(m.BlockedError):
+            m.stage_install(harness["ctx"])
+        self.assertEqual(harness["probes"], [])
+        self.assertEqual(harness["backups"], [])
+        self.assertEqual(self._state(harness)["stages"]["install"]["completed_at"], self.OLD_TIME)
+
+    def test_force_install_first_time_baseline_installed_still_supported(self):
+        harness = self._setup(
+            flow="first-time", install_status="baseline_installed", install_mode="first-time",
+            state_first_boot=True, force_install=True, mode="next", p17_hash=None,
+        )
+        self.assertEqual(m.install_next(harness["ctx"]), m.EXIT_OK)
+        doc = self._state(harness)
+        self.assertEqual(doc["stages"]["install"]["p17_after_full_sha256"], self.NEW_HASH)
+        self.assertEqual(len(harness["backups"]), 1)
+        self.assertTrue(doc["first_boot_done"])
+
+    def test_force_install_first_time_baseline_installed_requires_first_boot(self):
+        harness = self._setup(
+            flow="first-time", install_status="baseline_installed", install_mode="first-time",
+            state_first_boot=False, force_install=True, mode="auto",
+        )
+        # Existing auto path returns EXIT_USER_ACTION without writing.
+        self.assertEqual(m.stage_install(harness["ctx"]), m.EXIT_USER_ACTION)
+        self.assertEqual(harness["probes"], [])
+        self.assertEqual(harness["backups"], [])
+        with self.assertRaises(m.BlockedError):
+            m.install_next(harness["ctx"])
+        self.assertEqual(harness["backups"], [])
 
 
 if __name__ == "__main__":

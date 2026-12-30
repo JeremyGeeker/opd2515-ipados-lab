@@ -8,12 +8,14 @@
 
 | 版本 | 状态 | 说明 |
 |---|---|---|
-| **v0.1.3**（最新） | 文档与打包更新 | 内核与 v0.1.1 相同；包含完整安装指南、测试与工具 |
-| v0.1.2 | 文档更新 | 保留供审计；建议使用 v0.1.3 的完整发布包 |
-| v0.1.1 | 内核基线 | 172 补丁内核；v0.1.2/v0.1.3 均未改变该内核 |
+| **v0.1.6**（最新） | 平板更新 App + Mac 安全桥接 | 内核与 v0.1.1 相同；新增 `OPD 更新` IPA、`opd_bridge.py` 与 [docs/tablet-updater.md](docs/tablet-updater.md)；**真实 ack → 重启 → 自动写盘整链尚未实机验证** |
+| v0.1.5 | 一键安装 skill + 微信补丁自动化 | 保留供审计；设备组合沿用 v0.1.4 |
+| v0.1.4 | 微信修复 + 文档更新 | 保留供审计 |
+| v0.1.3 / v0.1.2 | 文档与打包更新 | 保留供审计 |
+| v0.1.1 | 内核基线 | 172 补丁内核；v0.1.2–v0.1.6 均未改变该内核 |
 | v0.1.0 | 已被取代 | 内核缺少唤醒 `0001` 与索引 `0061` 修复，请勿继续使用其内核 |
 
-设备当前状态与内核版本不同步：维护者设备仍运行 v0.1.0，Next 更新待写入。发布新包不等于设备已完成升级。
+设备当前状态与内核版本不同步：维护者设备运行 **v0.1.1 内核 + 219eddb 运行层 + 微信修复 ADT**（p17 Next `7ec6ac0d…`），**v0.1.6 未写入 p17**（仅安装 `OPD 更新` App 做 `--no-apply` 演练）。发布新包不等于设备已完成升级。
 
 ## 安全模型与信任边界
 
@@ -25,6 +27,19 @@
 - **运行层含设备秘密**：`kernel-next.macho.gpuaddon` 含 `opd-debugd` token，`trustcache` 为设备专属 owner trust；均由本机生成，绝不公开。
 - **文档与 Release 不含**：Apple iPadOS 源码、IPSW/DMG/OS/Cryptex 镜像、XNU/UniXNU 源码树、厂商固件、运行层 addon/trustcache、p16/p17 镜像或备份、`IDENTITY.BIN`、账号数据或完整串口日志。
 
+## 平板更新桥接（v0.1.6）安全提示
+
+v0.1.6 新增原生 `OPD 更新` App 与 [`opd_bridge.py`](skills/opd2515-ipados27-install/scripts/opd_bridge.py)（用户流程与验证边界见 [docs/tablet-updater.md](docs/tablet-updater.md)）。它不是零信任远程更新系统，使用前请理解以下边界：
+
+- **仅限受信任家庭局域网 HTTP**：桥接没有 TLS，也没有多用户认证。URL 中 32 字符随机 token（`secrets.token_urlsafe(24)`）与 ECDSA P-256 签名清单能防止随意访问和清单篡改，但**不能防止同网段嗅探 token**。不要把端口映射到公网，不要在公共/不可信 Wi-Fi 使用；跨不可信网络需可信 VPN/WireGuard 隧道或未来 HTTPS。
+- **首次连接必须核对指纹（TOFU）**：Mac 终端与 App 都显示 `XXXX-XXXX-XXXX-XXXX` 公钥指纹；首次必须逐字核对后再信任。更换 state 目录、重置身份或 key 变化时 App 会拒绝，需“重置配对”并重新核对；**不要跳过指纹确认**。
+- **桥接本地秘密只留本机**：`<state-dir>/bridge/token`（`0600`）、`<state-dir>/bridge/identity/`（P-256 私钥、公钥文件）、`bridge/apply-*.log`、`<state-dir>/backups/`、`state.json` 与 demo 6 文件更新包都不得公开、上传或截图。桥接只提供 `feed.json`、`status`、`ack` 三个 JSON 路由，**不提供**任何静态文件、目录列表、ADT/vroot/addon/trustcache/toml 字节、debugd token、私钥或备份路径。URL 含 token，请勿分享；可用 `--reset-token` 轮换（旧 URL 立即失效）。
+- **App 不写 p17、不嵌 token**：`OPD 更新` 只调用 `opd-debugd` 的 `/v1/hwinfo`（只读）与 `/v1/power`（`{"mode":"android"}`，仅在用户确认且桥接返回 `ok=true`、`reboot=true`、`dry_run=false` 时）；不调用 `/v1/exec`、`/v1/fs/write`，不包含 `opd-debugd` token、桥接 token、私钥、ADT 或更新包字节。IPA 为 ad-hoc 签名（4 KiB 页、SHA-256），仅面向当前双系统环境，不适合普通未越狱 iPad。
+- **写盘仍由 Mac 的 one-click 引擎完成**：桥接收到合法 ack（绑定当前 `feed_id` 与 `bundle_sha256`、App id `org.unixnu.opdupdate`）并检测到 ColorOS ADB 就绪、设备型号 OPD2515/OP6548L1、root 与电量后，才以固定命令运行 `install --mode next --confirm-write --force-install`；应用互斥锁、重新校验包哈希、备份 p17、6/6 冷读与回读，只写 Next，Stable 不动。`--force-install` 不会绕过 `--confirm-write` 或其它安全门。
+- **演练与真实模式分开**：`--no-apply` 下 ack 返回 `dry_run:true`、`reboot:false`，不调用 ADB、不写盘、不重启。真实模式写完 p17 后必须由人在硬件启动菜单选择 `iPadOS 27 → NEXT`；App 不自更新，也不替代 AppSyncProbe。
+- **真机 `--no-apply` 演练已通过，但真实写盘整链尚未实机验证**：v0.1.6 的主机测试（230 项）、App 共享自测（143 项）、签名校验、6 文件 demo 包 dry-run 与 `--check` 已验证；真机 `--no-apply` 演练已确认（2026-12-31；未重启、未写 p17）。**真实 ack → 重启 → 自动写盘** 仍需机主在场监督的首次实机验证。在验证前不要把桥接当作无人值守更新手段。
+- **token/密钥/state 泄露或异常时**：立即停止桥接；用 `--reset-token` 轮换 URL；必要时更换 `<state-dir>/bridge/identity/` 并让 App“重置配对”；检查 `bridge/apply-*.log` 与 `backups/`，按 [INSTALL_FROM_ZERO.md §7.4](INSTALL_FROM_ZERO.md#74-回滚) 回滚。
+
 ## 敏感信息清单（禁止公开）
 
 以下内容不得出现在仓库、Issue、PR、Release、聊天截图或日志附件中：
@@ -32,6 +47,7 @@
 - 账号/邮箱/手机号/密码/验证码/2FA 种子；Cookie、DSID、会话令牌、`store_guid` 具体值。
 - ECID、序列号、设备身份文件（`IDENTITY.BIN` 等）、完整设备地址或可关联到个人的设备标识。
 - `opd-debugd` token、运行层 addon/trustcache、p17/p16 镜像与备份、完整串口日志。
+- 桥接 URL token、`<state-dir>/bridge/identity/` 私钥与身份文件、`bridge/apply-*.log`、demo 6 文件更新包与 state 目录内容（含 `state.json`、`unique_chip_id`、ADT/vroot/addon/trustcache）。
 - 官方 IPSW/OS 镜像、Apple 专有源码或二进制、厂商固件、他人备份或未授权的 IPA。
 - 任何私钥、GitHub token、API key 或 `.env` 内容。
 
@@ -42,6 +58,7 @@
 - `opd-debugd` 是开发者诊断守护进程，**不是启动、App Store 或日常使用所必需**。
 - 它在局域网监听，**无 TLS**；token 位于运行层中。不要暴露到公网、不要做端口转发、不要把 `.token` 发给他人或上传截图。
 - 仅在可信局域网、仅安装你有权使用的 IPA；使用完毕可按需关闭或移除相关运行层。公开分享日志前先删除 token、IP、账号与设备标识。
+- v0.1.6 的 `OPD 更新` App 只调用 `/v1/hwinfo`（只读）与 `/v1/power`（重启到 ColorOS）；不调用需要 `X-OPD-Token` 的 `/v1/exec`、`/v1/fs/write`。桥接也不通过 HTTP 传输任何更新包字节或 debugd token。
 
 ## 报告安全问题
 
@@ -51,6 +68,7 @@
 - 发布包或脚本存在会把设备秘密写入公开位置的行为；
 - 安装/写入/回滚流程存在超出文档说明的破坏性风险；
 - 运行层默认配置可被局域网/公网滥用的风险；
+- 平板更新桥接的 token、P-256 私钥、state 目录或 demo 更新包泄露，或签名校验/TOFU 配对/`--no-apply` 边界被绕过的风险；
 - 文档给出绕过官方校验、DRM 或未授权访问的可行步骤。
 
 **公开 Issue 中不要贴任何秘密**。如果私密报告入口不可用，请只发一个不含敏感细节的 Issue，说明需要私下渠道；维护者会再提供方式。请同时写明：
@@ -72,9 +90,11 @@
 4. p17 只在 ColorOS root ADB 下写入；先完整备份 512 MiB p17；Next 更新用 `atomic_upgrade_p17.py --slot next`，不要用 `--rotate-to-next`。
 5. 确认内核与运行层 addon/trust 匹配；冷读校验、`IDENTITY.BIN` 未变、Stable 与其他文件未动；必要时整盘回读。
 6. 回滚路径：第二层菜单选 Stable，或在 ColorOS 下写回 p17 备份；不要清数据卷试探。
+7. 使用平板更新桥接时：先在 Mac 完成 6 文件包构建/校验（不加 `--confirm-write`），运行 `opd_bridge.py --check` 与 `--no-apply` 演练；核对 App 显示的指纹与更新清单；真实写入后手动选 `iPadOS 27 → NEXT`。真实写盘整链尚未实机验证，首次运行按受控维护操作执行。
 
 ## 发布与供应链
 
 - Release 资产由维护者在本机构建，`manifest.json` 与 `SHA256SUMS` 覆盖包内文件；下载后先运行 `python3 tools/verify_release.py`。
+- v0.1.6 新增公开 IPA `OPDUpdate-0.1.6.ipa`（343,982 B；SHA-256 `1740a5024999c08c397edbf2bbacaa67689e74766d1a0ba7201b47b720ecb3ff`；CDHash `fe0609a3ce80af95a2d9fc7337b59ccb3e03668c`；ad-hoc 签名、`Page size=4096`、`codesign --verify --strict --deep` 通过；源码见 `tools/ios/OPDUpdate/`），其 SHA-256 记录在 Release 资产 `OPDUpdate-0.1.6.ipa.sha256` 与 `manifest.json`。IPA 不含 token、私钥、ADT 或更新包字节；桥接身份、token、apply 日志与 demo 更新包不随发布。
 - 构建机内核包含本地 `/Users/...` 源码路径（用于符号/调试，共 2,449 处）；已抽查不含 token、账号标识或设备身份。若需路径脱敏，请从源码以 `-fdebug-prefix-map`/`-ffile-prefix-map` 重建并重新验证，而不是修改现有二进制。
 - 上游参考项目与许可证见 [UPSTREAM.md](UPSTREAM.md)；本项目不重新分发其源码/脚本。

@@ -39,8 +39,8 @@ from pathlib import Path
 from typing import Any, Iterable
 
 SKILL_NAME = "opd2515-ipados27-install"
-SKILL_VERSION = "0.1.5"
-RELEASE_TAG = "v0.1.5"
+SKILL_VERSION = "0.1.6"
+RELEASE_TAG = "v0.1.6"
 
 FLASHER_REPO = "https://github.com/aigogogo123/opd2515-ipados27-flasher.git"
 FLASHER_COMMIT = "f87ae55a6fc3d476d13d2828f30e204149156407"
@@ -593,6 +593,11 @@ class Context:
     @property
     def serial(self) -> str | None:
         return self.args.serial or self.state.get("adb_serial")
+
+    @property
+    def force_install(self) -> bool:
+        """True only when the bridge explicitly asks to replay an already built Next package."""
+        return bool(getattr(self.args, "force_install", False))
 
     def python(self) -> str:
         if self._python:
@@ -1796,9 +1801,13 @@ def _full_p17_readback(ctx: Context) -> str:
 def install_next(ctx: Context) -> int:
     if not ctx.stage_done("package"):
         raise UsageError("先运行 package")
-    if ctx.state.get("stages", {}).get("install", {}).get("status") == "done":
+    install_status = ctx.state.get("stages", {}).get("install", {}).get("status")
+    if install_status == "done" and not ctx.force_install:
         ctx.log("install", "install 阶段已完成；跳过重复写入。")
         return EXIT_OK
+    if install_status == "done" and ctx.force_install:
+        ctx.log("install", "--force-install：允许对已完成的 Next 更新包重新写入"
+                          "（仅 Next，Stable 不会改动；仍会备份 p17 并全盘回读）。")
     cli = "python3 <skill>/scripts/opd2515_oneclick_install.py run --confirm-write"
     if not ctx.args.confirm_write:
         ctx.log("install", "dry-run：已完成本地构建与包校验；未写设备。")
@@ -1812,9 +1821,14 @@ def install_next(ctx: Context) -> int:
         raise BlockedError("未发现 p17 unixnu_esp；这是首次安装，请使用 first-time 流程（去掉已有 p17 前提）")
     if ctx.state.get("flow") == "first-time":
         status = ctx.state.get("stages", {}).get("install", {}).get("status")
-        if status != "baseline_installed":
+        first_boot = bool(ctx.args.first_boot_done or ctx.state.get("first_boot_done"))
+        # --force-install also lets a device whose first-time flow already
+        # finished (install done + first_boot_done) replay the Next package;
+        # the first-boot gate below is still mandatory.
+        allowed_statuses = ("baseline_installed", "done") if ctx.force_install else ("baseline_installed",)
+        if status not in allowed_statuses:
             raise BlockedError("first-time 流程尚未完成基线安装；请先完成首次启动")
-        if not (ctx.args.first_boot_done or ctx.state.get("first_boot_done")):
+        if not first_boot:
             raise BlockedError(
                 "请先完成首次启动：重启平板 → 若刚写入 SHNGROOT 先手动选择 INIT 一次，再选择 STABLE 进入桌面 → "
                 "重启回 ColorOS → 重跑 `run --first-boot-done --confirm-write`。"
@@ -2009,15 +2023,28 @@ def install_first_time(ctx: Context) -> int:
 
 
 def stage_install(ctx: Context) -> int:
-    if ctx.state.get("stages", {}).get("install", {}).get("status") == "done":
-        ctx.log("install", "install 阶段已完成；跳过重复写入。")
-        return EXIT_OK
+    install_stage = ctx.state.get("stages", {}).get("install", {})
+    if install_stage.get("status") == "done":
+        if not ctx.force_install:
+            ctx.log("install", "install 阶段已完成；跳过重复写入。")
+            return EXIT_OK
+        ctx.log("install", "--force-install：绕过 install 已完成跳过（仍走全部写盘安全门）。")
     if ctx.args.mode == "next":
         return install_next(ctx)
     if ctx.args.mode == "first-time":
+        if install_stage.get("status") == "done" and ctx.force_install:
+            # --force-install only replays Next; never re-run the first-time
+            # baseline installer for an already completed state.
+            raise BlockedError(
+                "first-time 流程已完成；--force-install 仅用于重放 Next（--mode next），拒绝重新执行 first-time 安装"
+            )
         return install_first_time(ctx)
     if ctx.state.get("flow") == "first-time":
-        status = ctx.state.get("stages", {}).get("install", {}).get("status")
+        status = install_stage.get("status")
+        if status == "done" and ctx.force_install:
+            # First-time-origin device whose Next upgrade already completed:
+            # replay Next only if the first-boot gate passes.
+            return install_next(ctx)
         if status in ("baseline_installed", "p17_phase2_pending"):
             if status == "p17_phase2_pending":
                 return install_first_time(ctx)
@@ -2321,6 +2348,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--force-build", action="store_true")
     ap.add_argument("--force-auth", action="store_true")
     ap.add_argument("--force-package", action="store_true")
+    ap.add_argument("--force-install", action="store_true",
+                    help="allow the bridge to re-apply the already built Next package when install.status is done; "
+                         "still requires --confirm-write, package done, device/BL/root gates, p17 backup and readback")
     ap.add_argument("--skip-firmware", action="store_true")
     ap.add_argument("--serial-log", default=None, help="captured boot serial log for verify")
     ap.add_argument("--device", action="store_true", help="doctor: include read-only ADB probe")

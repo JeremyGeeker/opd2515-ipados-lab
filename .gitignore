@@ -28,6 +28,11 @@
 !/skills/*/scripts/*.py
 !/tools/
 !/tools/*.py
+!/tools/ios/
+!/tools/ios/OPDUpdate/
+!/tools/ios/OPDUpdate/*.py
+!/tools/ios/OPDUpdate/*.m
+!/tools/ios/OPDUpdate/*.h
 !/tests/
 !/tests/*.py
 !/tests/*.cpp

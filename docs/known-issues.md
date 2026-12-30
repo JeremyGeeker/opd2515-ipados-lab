@@ -1,8 +1,10 @@
 # OPD2515 当前问题与验收方法
 
-适用于 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。当前维护者设备运行 p17 Next = **v0.1.1 内核**（`a37fbc5a-wakeindex02`）+ **219eddb 运行层** + **微信修复 ADT**（p17 整盘 `7ec6ac0d…`），v0.1.1 已在本机实机启动并验证；**v0.1.5 未写入设备**，组合与哈希不变。下列观察来自同一台设备。P0 优先处理，P1 保留独立验证路径。
+适用于 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。当前维护者设备运行 p17 Next = **v0.1.1 内核**（`a37fbc5a-wakeindex02`）+ **219eddb 运行层** + **微信修复 ADT**（p17 整盘 `7ec6ac0d…`），v0.1.1 已在本机实机启动并验证；**v0.1.6 未写入设备 p17**（仅安装 `OPD 更新` App 做 `--no-apply` 演练），组合与哈希不变。下列观察来自同一台设备。P0 优先处理，P1 保留独立验证路径。
 
-> 2026-12-30 晚更新（v0.1.5）：新增 [一键安装 Agent Skill](oneclick-install.md) 与 `patches/0004-wechat-8.0.81-text-fixups.patch`，微信 8.0.81 修复改由 skill 每次构建自动应用并在 ADT 中校验。**issue [#7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7) 的四类外部设备问题已在 v0.1.5 的 skill 中修复**：全新 Data 的 `0061` 标记前置改为 first-time 流程（默认 STABLE、不默认 NEXT；写新 SHNGROOT 时手动选 INIT 一次，再基线 STABLE 首次启动，之后才升级 Next；**0061 内核逻辑未改，标记前置保留**）、跨机 kernel/UUID/vroot（始终本地重编 + 6 文件 `esp-update` 含本次 vroot）、`daemons` 目录顺序、干净 base addon 缺 `xpc/launchd.plist(.sig)`（从本机解密 24A446 OS 镜像提取并 4 KiB detached 签名；跨工具链 CDHash 默认记录差异，`--strict-cdhashes` 仅强制四个 AppleAuthStore 参考 CDHash，launchd 缓存因 job 数不同只记录）。**边界：v0.1.5 尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证；BL 解锁与 p16 创建（§3.3）仍人工；维护者设备未写入 v0.1.5。** 详见[外部设备安装问题（issue #7）](#外部设备安装问题issue-7v015-已修复)与 [oneclick-install.md](oneclick-install.md)。
+> 2026-12-31 凌晨更新（v0.1.6）：新增原生 iPadOS App **OPD 更新**（`OPDUpdate-0.1.6.ipa`）与 Mac 安全桥接 [`opd_bridge.py`](../skills/opd2515-ipados27-install/scripts/opd_bridge.py)，见 [tablet-updater.md](tablet-updater.md) 与[平板更新与安全桥接（v0.1.6）](#平板更新与安全桥接v016)。**主机侧**：App 共享自测 **143 项**、桥接离线测试 **68 项**、IPA 构建/静态检查 **25 项**、`--force-install` **25 项**、全量主机测试 **230 项通过**；真实 6 文件 demo 包上游 dry-run（`ok=true`，6 文件）、`opd_bridge.py --check` 与签名 HTTP feed 验证通过。**真机 `--no-apply` 演练已通过（2026-12-31 维护者设备实测；未写盘、未重启）**；**真实 ack → 重启 → 自动写盘整链未实机验证**；维护者设备未写入 v0.1.6 的 p17（仅安装 App 做演练；仍为 v0.1.1 + 219eddb + 微信修复 ADT，p17 `7ec6ac0d…`）。安全边界见 [SECURITY.md](../SECURITY.md#平板更新桥接v016安全提示)。
+>
+> 2026-12-30 晚更新（v0.1.5，历史）：新增 [一键安装 Agent Skill](oneclick-install.md) 与 `patches/0004-wechat-8.0.81-text-fixups.patch`，微信 8.0.81 修复改由 skill 每次构建自动应用并在 ADT 中校验。**issue [#7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7) 的四类外部设备问题已在 v0.1.5 的 skill 中修复**：全新 Data 的 `0061` 标记前置改为 first-time 流程（默认 STABLE、不默认 NEXT；写新 SHNGROOT 时手动选 INIT 一次，再基线 STABLE 首次启动，之后才升级 Next；**0061 内核逻辑未改，标记前置保留**）、跨机 kernel/UUID/vroot（始终本地重编 + 6 文件 `esp-update` 含本次 vroot）、`daemons` 目录顺序、干净 base addon 缺 `xpc/launchd.plist(.sig)`（从本机解密 24A446 OS 镜像提取并 4 KiB detached 签名；跨工具链 CDHash 默认记录差异，`--strict-cdhashes` 仅强制四个 AppleAuthStore 参考 CDHash，launchd 缓存因 job 数不同只记录）。**边界：v0.1.5 尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证；BL 解锁与 p16 创建（§3.3）仍人工；维护者设备未写入 v0.1.5。** 详见[外部设备安装问题（issue #7）](#外部设备安装问题issue-7v015-已修复)与 [oneclick-install.md](oneclick-install.md)。
 >
 > 2026-12-30 晚更新（v0.1.4）：维护者设备已升级 p17 Next 到 v0.1.1 内核 + AppleAuthStore 219eddb 运行层 + 微信修复 ADT（`82df2c4c…`）；**#4 微信 8.0.81 启动崩溃已修复并关闭**，**#5 哔哩哔哩视频播放已解决并关闭**；剩余已知问题为 **#6 抖音卡首帧**、**QQ 飞车下载提示“设备不兼容”**、**自带 Music 无法正常播放**。微信修复细节见 [wechat-8.0.81.md](wechat-8.0.81.md)。
 >
@@ -20,8 +22,9 @@
 | 已完成 | [#5 哔哩哔哩 9.25.1 视频无法播放](#5-哔哩哔哩-9251-视频无法播放) | renderer=0 补丁包（AVSampleBufferDisplayLayer/系统合成）在 B 站 HD 3.75.2 与通用版 9.25.1 播放正常 | 机主确认；issue #5 已关闭 |
 | 跟踪中 | [#6 抖音 41.7.0 卡首帧](#6-抖音-4170-卡首帧) | 41.7.0；声音正常、首帧可见但画面停住；冻结时 spindump 显示首帧后 TTVideoEngine 未继续提交新帧，`render-pipeline-label` 实验无效并已回滚 | 见 [issue #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)；下一步覆盖全部 commit/present、VideoToolbox 回调与解码/送显区分 |
 | 已修复（skill，端到端待验证） | [外部设备安装问题（#7）](#外部设备安装问题issue-7v015-已修复) | v0.1.5 修复四类外部设备问题：首次 Data 的 0061 标记前置流程、跨机 kernel/UUID/vroot、`daemons` 目录顺序、干净 base addon 的 launchd 缓存与跨工具链 CDHash；**尚未**在第二台干净设备 + 新 IPSW 上端到端验证 | 见该节与 [issue #7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7) |
-| 跟踪中 | [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10) | 社区反馈，仍 open；本页与 v0.1.5 未展开处理 | 见 issue #10 |
-| 跟踪中 | [#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) | 社区反馈，仍 open；本页与 v0.1.5 未展开处理 | 见 issue #11 |
+| 跟踪中 | [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10) | 社区反馈，仍 open；本页与 v0.1.5/v0.1.6 未展开处理 | 见 issue #10 |
+| 跟踪中 | [#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) | 社区反馈，仍 open；本页与 v0.1.5/v0.1.6 未展开处理 | 见 issue #11 |
+| 真机演练通过；真实写盘待验证 | [平板更新与安全桥接（v0.1.6）](#平板更新与安全桥接v016) | 主机：App 自测 143 项、桥接 68 项、IPA 25 项、oneclick 25 项、全量 230 项、真实 6 文件 demo 包 dry-run 与 `--check` 通过；真机 `--no-apply` 演练通过（2026-12-31；未写盘/未重启）；**真实 ack → 重启 → 自动写盘整链未实机验证** | 见该节与 [tablet-updater.md](tablet-updater.md#验证与边界) |
 | 已知问题 | QQ 飞车 / 自带 Music | QQ 飞车无法下载并提示“设备不兼容”；自带 Music 无法正常播放；暂未单独立 issue | 待复现/定位 |
 | P0 | [界面流畅度](#界面流畅度) | 内屏约 120 Hz。切页与连续滚动的帧间隔分布不同；王者荣耀可 120 FPS 运行。视频无画面问题单列在应用兼容 #6 | 在同一套操作下对比响应时间和帧间隔，复测功耗与温度；视频路径按 issue 定位 |
 | P1 | [相机不能变焦](#相机与变焦) | 前后摄通过虚拟 UVC 接入，已找到对焦和曝光处理，未见变焦控制 | 后摄可调数码变焦，预览和成片取景一致，恢复 1× 正常 |
@@ -84,6 +87,22 @@
    - v0.1.5：`auth_runtime.py` 从本机解密的 `24A446` OS 镜像只读提取 `/System/Library/xpc/launchd.plist`，以 `org.unixnu.wifi.launchd-cache`、4096 页做 detached 签名，并打包进临时 base addon 后再合并。默认校验签名与 4096 页、记录跨工具链 CDHash 差异但不失败（`verified_auth_cdhashes_match=false`）；`--strict-cdhashes` 仅强制四个 AppleAuthStore 参考 CDHash；launchd 缓存 CDHash 因 base addon 的 job 数不同（clean base 718 vs 维护者 719）只记录、不作为 strict 失败条件。
 
 **证据边界**：以上修复的底层命令来自 v0.1.1/v0.1.4 已验证流程，微信 `0004`/ADT 已实机验证；skill 整体（含上述 #7 修复）**尚未**在第二台干净设备 + 新 IPSW 上完成一次从零到桌面（含微信）的端到端硬件验证。**BL 解锁与 p16 分区创建（[INSTALL_FROM_ZERO §3.3](../INSTALL_FROM_ZERO.md#33-创建-p16-unixnu-分区仅当不存在时高危)）仍人工**，skill 在 p16 缺失时干净停止；需用户自备官方 24A446 IPSW；首次启动需人在场。v0.1.5 **未写入维护者设备**，维护者设备组合与 p17 哈希不变。首次真实运行应按受控维护操作，保留 p17 备份与完整日志。
+
+## 平板更新与安全桥接（v0.1.6）
+
+v0.1.6 新增原生 iPadOS App **OPD 更新** 与 Mac 安全桥接 [`opd_bridge.py`](../skills/opd2515-ipados27-install/scripts/opd_bridge.py)（完整说明见 [tablet-updater.md](tablet-updater.md)）。它把“确认更新”放到 iPad，但写盘仍只在 Mac 的 one-click 引擎内发生。当前状态与限制：
+
+- **验证边界**：主机侧已通过 App 共享逻辑自测（**143 项**）、桥接离线测试（`tests/test_opd_bridge.py` **68 项**）、IPA 构建/静态检查（`tests/test_opd_update_ipa.py` **25 项**）、`--force-install` 测试（`tests/test_oneclick_install.py` **25 项**）、全量主机测试（**230 项**）、真实 6 文件 demo 包上游 `atomic_upgrade_p17.py --slot next --dry-run`（`ok=true`，6 文件）、`opd_bridge.py --check` 与签名 HTTP feed 验证；详见 [tablet-updater.md](tablet-updater.md#验证与边界)。**真机 `--no-apply` 演练已通过（2026-12-31 维护者设备实测）：在维护者 OPD2515 / iPadOS 27.0.1（24A446）上安装并启动 IPA；首次局域网请求触发“本地网络”权限，允许后重试“保存并检查”成功；签名 feed 与 TOFU 指纹（`F593-F565-C11F-0583`）匹配；hwinfo 显示内核 `a37fbc5a-wakeindex02`、电量 73% 充电中；`/status` 为 `phase=dry_run`、`dry_run=true`、`can_apply=false`，App 显示“演练完成（未写盘、未重启）”；设备未重启、未调用 ADB/安装器、未写 p17。** **真实 ack → 重启 → 自动写盘整链尚未实机验证**；维护者设备未写入 v0.1.6 的 p17（仅安装 App 做演练）。
+- **受信任家庭局域网 HTTP**：桥接无 TLS；32 字符随机 URL token（`secrets.token_urlsafe(24)`）与 ECDSA P-256 签名能防随意访问与清单篡改，但不能防同网段嗅探 token。不要暴露端口到公网；不要在公共/不可信 Wi-Fi 使用；跨不可信网络需可信 VPN/WireGuard 或未来 HTTPS。
+- **TOFU 首次确认**：首次连接必须逐字核对 Mac 终端与 App 显示的 `XXXX-XXXX-XXXX-XXXX` 指纹；不核对就直接信任仍可能被冒充。更换 state 目录或重置身份会改变指纹与 URL，需要“重置配对”。
+- **桥接本地秘密**：`<state-dir>/bridge/token`、`<state-dir>/bridge/identity/`（P-256 私钥）、`bridge/apply-*.log`、`<state-dir>/backups/` 与 demo 6 文件包都是本机敏感文件，不得公开或截图；URL 含 token，不要分享。可用 `--reset-token` 轮换（旧 URL 失效）。
+- **App 不写 p17**：App 只调用 `opd-debugd` `/v1/hwinfo` 与 `/v1/power`（仅真实 ack 且 `reboot:true`、`dry_run:false` 时），不调用 `/v1/exec`/`/v1/fs/write`，不嵌 debugd/桥接 token；更新包字节不通过 HTTP 传输，始终留在 Mac。
+- **桥接会重放写盘**：收到合法 ack 并检测 ColorOS ADB、设备型号、root 与电量后，以固定命令运行 `install --mode next --confirm-write --force-install`；仍有 BL、p17 `0700`、preflight、本地 dry-run、p17 备份、6/6 冷读与回读。`--force-install` 仅跳过“已安装跳过”，不绕过其余门禁；`--allow-reapply` 才允许对已应用的同包重放。
+- **失败/超时/已应用需重启桥接**：`failed`/`timeout`/`applied`（未加 `--allow-reapply`）阶段的新 ack 返回 409；`timeout` 表示未写盘。修正后重启桥接开始新会话；重复 ack 不会启动第二次写入。
+- **仍需人工**：真实写盘后必须长按音量上+电源选择 `iPadOS 27 → NEXT`；App 不自更新；首次 p16/p17、`INIT`/`STABLE` 首次启动、BL 解锁与 p16 创建仍按原流程；AppSyncProbe 保持独立。真实链未验证前不要把它当作日常无人值守更新手段。第一次输入 URL 时可用键盘工具栏的“完成”收起键盘，再点“保存并检查”；首次连接需允许“本地网络”并再次点按检查。
+- **异常恢复未演练**：断电、ADB 掉线、ColorOS 写入失败、桥接进程中断等未做实机演练；回退按 [INSTALL_FROM_ZERO.md §7.4](../INSTALL_FROM_ZERO.md#74-回滚) 选 Stable 或写回 p17 备份，不要清空 Data。
+
+**证据边界**：真机 `--no-apply` 演练已在维护者设备实测通过（2026-12-31）；**真实写盘整链保持“未实机验证”**。测试数量与主机证据见 [tablet-updater.md](tablet-updater.md#验证与边界) 与 Release 说明。
 
 ## 商店购买与下载（已通过）
 

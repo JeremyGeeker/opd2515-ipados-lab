@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: MIT
+// OPDUpdate — refuses HTTP redirects so a bridge token in the URL is never forwarded elsewhere.
+#import <Foundation/Foundation.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+@interface OPDNoRedirectDelegate : NSObject <NSURLSessionTaskDelegate>
+@end
+
+NS_ASSUME_NONNULL_END

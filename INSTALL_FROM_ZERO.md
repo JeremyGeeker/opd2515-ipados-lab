@@ -1,11 +1,11 @@
 # OPD2515 iPadOS 27 从 0 到 1 安装指南（Agent / 维护者执行版）
 
-> 版本：**v0.1.5**（2026-12-30；一键安装 Agent Skill + 微信 8.0.81 补丁自动应用 + 外部设备复测修复；内核二进制仍为 v0.1.1 的 172 补丁版本）
+> 版本：**v0.1.6**（2026-12-31；OPD 更新 iPadOS App + Mac 安全桥接；内核二进制仍为 v0.1.1 的 172 补丁版本，v0.1.5 的一键安装 skill、微信 `0004` 自动化与 issue #7 修复保持不变）
 > 目标设备：**OPPO Pad Mini（OPD2515 / OP6548L1，SM8845P，256 GB / 512 GB）**  
 > 目标系统：**iPadOS 27.0.1（24A446）**  
 > 目标结果：从原厂设备出发，完成解锁/Root/GBL、p16/p17 双系统、**本地组装**的 172 补丁内核与 AppleAuthStore 运行层，在 **Next 槽持久启动**，打通原生 App Store 登录、获取/购买、下载与安装。
 
-> **发布状态说明（2026-12-30 晚）**：v0.1.5 为**一键安装 Agent Skill + 微信补丁自动化 + 外部设备复测修复**。新增 [一键安装 skill](docs/oneclick-install.md)（`skills/opd2515-ipados27-install/`）与独立 skill zip；新增 `patches/0004-wechat-8.0.81-text-fixups.patch`。Skill 每次构建自动把两条 `WeChat` 规则写入 iPadOS profile 的 `payload.text_fixups`，并在 `build` 阶段检查 ADT，缺失即中止；Next 更新包从 5 文件扩展为 **6 文件（含本次本地提取的 `kernel-next.macho.vroot`）**。同时修复外部设备复测（#7）的干净 base addon 缺 launchd 缓存、`daemons` 目录顺序、跨工具链 CDHash 说明与首次 Data 上 0061 标记前置的流程问题（0061 内核逻辑未改）。内核二进制（`02486c97…`，172 补丁，构建号 `a37fbc5a-wakeindex02`）与 219eddb 运行层字节仍与 v0.1.1 相同；维护者设备仍运行 v0.1.1 + 219eddb + 微信修复 ADT（p17 `7ec6ac0d…`），v0.1.5 未写入设备。公开发布包仍不包含 ADT、运行层、vroot 或 p17/p16 镜像；本版 skill 尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证。
+> **发布状态说明（2026-12-31 凌晨）**：v0.1.6 为**平板更新交付**：新增原生 iPadOS App **OPD 更新**（`OPDUpdate-0.1.6.ipa`，`org.unixnu.opdupdate`，0.1.6 build 1；源码 `tools/ios/OPDUpdate/`）与 Mac 安全桥接 `skills/opd2515-ipados27-install/scripts/opd_bridge.py`，详见 [docs/tablet-updater.md](docs/tablet-updater.md)。App 只验签 ECDSA P-256 清单（首次 TOFU 核对指纹）、确认后经 `opd-debugd` `/v1/power` 重启到 ColorOS；**不写 p17、不接收更新包字节**。Mac 桥接在收到合法 ack 并核对 ColorOS ADB/型号/root/电量后，以 `install --mode next --confirm-write --force-install` 重放 one-click 引擎：备份 p17 → 写 NEXT → 6/6 冷读 → 回读；支持 `--check`、`--no-apply`、`--allow-reapply`。**主机已验证**：App 共享逻辑自测 **143 项**、桥接离线测试 **68 项**、IPA 构建/静态检查 **25 项**、`--force-install`/one-click **25 项**，全量主机测试 **230 项通过**；真实 6 文件 demo 包通过上游 `atomic_upgrade_p17.py --slot next --dry-run`（`ok=true`，6 文件）；`opd_bridge.py --check` 与签名 HTTP feed 验证通过。**真机 `--no-apply` 演练已通过（2026-12-31 维护者设备实测；签名 feed/TOFU 指纹/hwinfo/`dry_run` 状态，未重启、未写 p17）；真实 ack → 重启 → 自动写盘整链尚未实机验证**。内核二进制（`02486c97…`，172 补丁，构建号 `a37fbc5a-wakeindex02`）、6 文件 Next 包、219eddb 运行层与维护者 p17 均未改变（v0.1.6 未写入 p17，仅安装 App 做 `--no-apply` 演练；仍为 v0.1.1 + 219eddb + 微信修复 ADT，p17 `7ec6ac0d…`）。v0.1.5 的一键 skill、微信 `0004` 自动应用与 issue #7 修复继续有效（首次启动菜单默认 `STABLE`、写新 SHNGROOT 时手动选 `INIT` 一次；0061 内核逻辑未改）；公开发布包仍不包含 ADT、运行层、vroot 或 p17/p16 镜像。本版 skill 尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证。
 
 > **本指南直接包含 BL 解锁后的安装过程**：只有 **BL 解锁本身**（降级、部署 GBL、解锁 Bootloader、KernelSU Root 方法）需要参考原项目 `GuangYiDing/OPPO-Pad-Mini-macOS-Release` 的解锁教程；解锁/Root/GBL 就绪之后，从 GBL/Root 核验（§3.2）、p16 分区创建（§3.3）、iPadOS 资产与 SHNGROOT v2（§4）、172 补丁内核（§5）、AppleAuthStore 运行层（§6）到 Next 更新（§7）与验收（§8）**全部直接写在本指南内**，无需再跳转原项目。参考项目与作者致谢见 [§12](#12-参考项目与致谢)。
 
@@ -19,17 +19,19 @@
 
 ## 0. 交付边界：什么是公开的，什么必须本地组装
 
-### 0.1 v0.1.5 发布包含
+### 0.1 v0.1.6 发布包含
 
 | 内容 | 位置 | 说明 |
 |---|---|---|
 | 重建并主机校验的内核 | `kernel/kernel-next.macho` | 172 补丁，构建号 `a37fbc5a-wakeindex02`，SHA-256 `02486c97…`；与 v0.1.1 相同；**不能单独刷入**；v0.1.1 二进制已在维护者设备 NEXT 实机启动 |
 | 项目总览、Agent 指南与本指南 | `README.md`、`AGENT_README.md`、`INSTALL_FROM_ZERO.md` | 概览与导航、执行约束/Step 0–7、完整安装流程 |
 | 版本、贡献与安全文档 | `CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md` | 发布历史、贡献与证据标准、安全与隐私边界 |
-| 一键安装 Agent Skill | `skills/opd2515-ipados27-install/`（独立资产 `opd2515-ipados27-install-skill-0.1.5.zip`） | 交给 Agent 执行的 0→1 流程：`SKILL.md`、一键引擎、补丁应用器、AppleAuthStore 构建辅助、安全/排障参考；详见 [docs/oneclick-install.md](docs/oneclick-install.md) |
-| 文档索引与实测文档 | `docs/README.md`、`docs/` | 阅读路径、当前状态快照；`oneclick-install.md`、`wechat-8.0.81.md`、`store-phase2.md`、`p17-persist.md`、`wakeroll02-verification.md` 等 |
+| 一键安装 Agent Skill | `skills/opd2515-ipados27-install/`（独立资产 `opd2515-ipados27-install-skill-0.1.6.zip`，含桥接） | 交给 Agent 执行的 0→1 流程：`SKILL.md`、一键引擎、补丁应用器、AppleAuthStore 构建辅助、安全/排障参考；详见 [docs/oneclick-install.md](docs/oneclick-install.md) |
+| **OPD 更新 iPadOS App**（v0.1.6） | Release 独立资产 `OPDUpdate-0.1.6.ipa`；包内 `dist/OPDUpdate-0.1.6.ipa`；源码 `tools/ios/OPDUpdate/` | 原生 App（`org.unixnu.opdupdate`，显示名 `OPD 更新`，版本 0.1.6 build 1，ad-hoc 4 KiB 页签名）：显示本机状态、拉取并验签清单（ECDSA P-256 + TOFU）、确认后通知 Mac 并调用 `opd-debugd` `/v1/power` 重启到 ColorOS；**不写 p17、不嵌 token、不收更新包字节**；详见 [docs/tablet-updater.md](docs/tablet-updater.md) |
+| **Mac 安全桥接**（v0.1.6） | `skills/opd2515-ipados27-install/scripts/opd_bridge.py` | 校验本地 6 文件 `esp-update`；仅提供签名清单/状态/确认三个 JSON 路由；收到合法 ack 并检测 ColorOS ADB/型号/root/电量后，调用 one-click 引擎 `install --mode next --confirm-write --force-install` 备份 p17、写 NEXT、6/6 冷读与回读；`--check`/`--no-apply`/`--allow-reapply`；真实写盘整链未实机验证 |
+| 文档索引与实测文档 | `docs/README.md`、`docs/` | 阅读路径、当前状态快照；`tablet-updater.md`、`oneclick-install.md`、`wechat-8.0.81.md`、`store-phase2.md`、`p17-persist.md`、`wakeroll02-verification.md` 等 |
 | 源码补丁 | `patches/0001…0004`、`patches/xnu/0056…0061`、`patches/xnu/KeyStoreProbe-bootargs.diff` | 项目补丁、**微信 8.0.81 `text_fixups`（0004）**、XNU 增量补丁与构建期 boot args 修改 |
-| 测试与全部公开工具 | `tests/`、`tools/` | 主机回归测试（含文档检查）、离线校验、文档检查、运行层合并与只读检查工具 |
+| 测试与全部公开工具 | `tests/`、`tools/`（含 `tools/ios/OPDUpdate/`） | 主机回归测试（含桥接、IPA 静态检查与文档检查）、离线校验、文档检查、运行层合并、只读检查工具与 App 源码/构建脚本 |
 | 启动菜单参考 | `reference/unixnu.toml` | 已验证的 OPD2515 p17 菜单；不要直接套用到其他设备 |
 | GitHub 模板与 CI | `.github/` | Issue 表单、PR 模板与 Host regression 工作流 |
 | 来源与许可 | `UPSTREAM.md`、`upstreams.json`、`LICENSE` | 固定上游提交与许可 |
@@ -57,7 +59,7 @@ python3 tools/check_docs.py
 
 > **关于 iPadOS 源码**：本仓库的公开补丁只覆盖本项目增量（显示唤醒、应用索引、AppleAuthStore 注入/挂载/csops/vmm-hide/JetPackCache 等）。完整的 166 补丁基线、XNU/UniXNU 源码树、Apple 24A446 镜像与私有组件都必须由 Agent 在本地通过上游项目重建。这部分**不会出现在发布包中，也不应被上传**。
 
-### 0.3 关键版本与哈希（v0.1.5 一键 skill / v0.1.1 内核 + 微信修复 ADT）
+### 0.3 关键版本与哈希（v0.1.6 平板更新 / v0.1.1 内核 + 微信修复 ADT）
 
 | 项 | 值 |
 |---|---|
@@ -69,10 +71,12 @@ python3 tools/check_docs.py
 | 已验证 p17（当前设备，v0.1.1 + 微信修复 ADT） | `7ec6ac0d869ffedf4f1e3a79bba6f4de2aa2ad29d2eb5923f74eca3eaecb0d52` |
 | 回滚备份 p17（v0.1.1 旧 ADT） | `deb6abb1df44bfc0db0388833e47505e8a54ea352a1fe3448dbde64609ec6969`（`artifacts/p17-v011-before-video2.img`；仅维护者设备） |
 | 启动菜单参考 | `reference/unixnu.toml`，SHA-256 `47478ce34a2f5d86c2fc378efc2f6087c3650dff9ac1a81a0ba3ab19df3bef01` |
+| **OPD 更新 IPA（v0.1.6）** | Release 资产 `OPDUpdate-0.1.6.ipa`（包内 `dist/OPDUpdate-0.1.6.ipa`）；343,982 B；SHA-256 `1740a5024999c08c397edbf2bbacaa67689e74766d1a0ba7201b47b720ecb3ff`；CDHash `fe0609a3ce80af95a2d9fc7337b59ccb3e03668c`；`arm64e`、ad-hoc、`Page size=4096`、entitlements ORGUNIXNU + `get-task-allow`；`codesign --verify --strict --deep` 通过；不含 token/私钥/ADT/更新包字节 |
+| **桥接脚本（v0.1.6）** | `skills/opd2515-ipados27-install/scripts/opd_bridge.py`（SHA-256 见 `manifest.json`）；运行时在 `<state-dir>/bridge/` 生成 token 与 P-256 密钥，均只留在本机、不随发布 |
 
-> 这些 p17 整盘哈希只适用于维护者这台设备。其他设备的 `IDENTITY.BIN`、数据卷与 FAT 元数据不同，整盘哈希必然不同；不要把哈希套用到别的设备或从本发布重建整盘 p17。
+> 这些 p17 整盘哈希只适用于维护者这台设备。其他设备的 `IDENTITY.BIN`、数据卷与 FAT 元数据不同，整盘哈希必然不同；不要把哈希套用到别的设备或从本发布重建整盘 p17。v0.1.6 没有写入维护者设备的 p17（仅安装 App 做 `--no-apply` 演练），以上内核/ADT/addon/trust/vroot/p17 哈希与 v0.1.5 相同。
 
-### 0.4 一键安装 Agent Skill（v0.1.5 新增，推荐）
+### 0.4 一键安装 Agent Skill 与平板更新桥接（v0.1.5 新增 skill；v0.1.6 扩展）
 
 把 [skills/opd2515-ipados27-install/SKILL.md](skills/opd2515-ipados27-install/SKILL.md) 交给 Agent，即可按下面的单命令入口执行。Skill 把本指南 §4–§8 的宿主侧构建与 p17 写入整理为可续跑阶段：
 
@@ -89,7 +93,29 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
 - **微信修复自动进入构建**：`patches/0004-wechat-8.0.81-text-fixups.patch` 由 `apply_lab_patches.py` 幂等应用；`build` 阶段从 `payload.img` 提取 ADT 并断言两条规则，缺失即失败。手工执行 §5.5 仍可用，但不再是唯一途径。
 - **机器与状态**：默认工作区 `~/opd2515-work`，状态/日志/备份/独立 release 缓存 `~/opd2515-oneclick/`，可用 `--work` / `--state-dir` 覆盖。日志在 `logs/`，p17 备份在 `backups/`。
 - **仍未自动化的前置**：BL 解锁与 p16 分区创建（§3.3）仍须按原项目/本指南人工完成；p16 缺失时 `prepare` 会明确停止，建好后重跑即可。详见 [docs/oneclick-install.md](docs/oneclick-install.md) 与 [references/first-time-p16.md](skills/opd2515-ipados27-install/references/first-time-p16.md)。
-- **独立 skill zip**：Release 资产 `opd2515-ipados27-install-skill-0.1.5.zip` 可单独下载交给 Agent；其 `release.json` 固定匹配 release tarball 的 URL 与 SHA-256。
+- **独立 skill zip**：Release 资产 `opd2515-ipados27-install-skill-0.1.6.zip` 可单独下载交给 Agent（含 `opd_bridge.py`）；其 `release.json` 固定匹配 release tarball 的 URL 与 SHA-256，并含 `tablet_updater` 元数据。
+
+#### OPD 更新 App + Mac 安全桥接（v0.1.6，可选）
+
+适用于**已有 p17、已完成首次启动**的设备。App 只负责验签、确认与通知重启；写盘仍由 Mac 上的同一套 one-click 引擎完成（`install --mode next --confirm-write --force-install`）。完整说明、安全模型与排障见 [docs/tablet-updater.md](docs/tablet-updater.md)。
+
+```sh
+# 1) 只构建/校验 6 文件包，不写设备（不要加 --confirm-write）
+python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run \
+  --ipsw /path/to/iPadOS_27.0.1_24A446_Restore.ipsw
+
+# 2) 只读预检（不启动 HTTP、不写盘）
+python3 skills/opd2515-ipados27-install/scripts/opd_bridge.py --check
+
+# 3) 演练：ack 返回 dry_run=true / reboot=false；不调用 ADB、不写盘、不重启
+python3 skills/opd2515-ipados27-install/scripts/opd_bridge.py --no-apply
+
+# 4) 真实模式（首次真实运行须机主在场监督；先读验证表与边界）
+python3 skills/opd2515-ipados27-install/scripts/opd_bridge.py
+```
+
+- **iPad 端**：安装 `OPDUpdate-0.1.6.ipa`（AppSync / `unixnu-appinst`），打开 **OPD 更新** 并允许本地网络（首次局域网请求会触发系统权限；允许后如检查未继续再点“保存并检查”）；粘贴桥接打印的 feed URL（含 token，**勿分享**）；“保存并检查” → 首次核对 `XXXX-XXXX-XXXX-XXXX` 指纹 → 信任；“一键拉取并更新”（演练模式为“演练：模拟拉取”）。
+- **边界**：桥接是受信任家庭局域网 HTTP（无 TLS）；更新包字节始终留在 Mac；App **不写 p17**，只调用 `/v1/hwinfo` 与 `/v1/power`；**真机 `--no-apply` 演练已通过（未写盘、未重启）；真实 ack → 重启 → 自动写盘整链尚未实机验证**；Mac 写入后必须**手动**在启动菜单选 `iPadOS 27 → NEXT`；App 不自更新、不替代 AppSyncProbe；首次 p16/p17 安装与 `INIT`/`STABLE` 首次启动仍按本指南人工完成；`failed`/`timeout`/`applied` 后需重启桥接开始新会话（`--allow-reapply` 才允许重放已应用的同包）。
 
 ---
 
@@ -110,7 +136,7 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
 [S7] 启动 Next，验收 App Store、登录、下载/安装与两项修复（§8）
 ```
 
-> **想少敲命令？** v0.1.5 起推荐直接把 [一键安装 skill](docs/oneclick-install.md) 交给 Agent；它按上表自动执行 S2–S7（首次 p17 会先做基线 S2/S3 再升级），并强制校验微信 0004。下面各节仍是完整、可手工复核的权威步骤。
+> **想少敲命令？** v0.1.5 起推荐直接把 [一键安装 skill](docs/oneclick-install.md) 交给 Agent；它按上表自动执行 S2–S7（首次 p17 会先做基线 S2/S3 再升级），并强制校验微信 0004。已有 p17 且首次启动完成的设备，还可在 [OPD 更新 App + Mac 安全桥接](docs/tablet-updater.md) 中由 iPad 确认更新（真机 `--no-apply` 演练已通过；真实写盘整链尚未实机验证，先 `--no-apply` 演练）。下面各节仍是完整、可手工复核的权威步骤。
 
 ### 路线选择
 
@@ -121,6 +147,7 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
 | 已装好 p17 基线与 Stable 回退（例如本仓库此前设备） | **S4 → S7**；跳过重分区，只更新 Next。 |
 | 已运行 v0.1.0 内核（`07d7eb09…`） | **S4 → S7**；v0.1.0 内核丢失了唤醒与索引修复，应升级到 v0.1.1。 |
 | 想交给 Agent 从空宿主机自动跑通 | **直接使用 [一键安装 skill](docs/oneclick-install.md)**；BL 解锁与 p16 创建仍人工，其余由 skill 执行。 |
+| 已有 p17，想在 iPad 上确认更新 NEXT（v0.1.6） | 先用 skill 构建/校验 6 文件包（不加 `--confirm-write`）→ `opd_bridge.py --check` → `--no-apply` 演练 → 真实模式 + OPD 更新 App；真机 `--no-apply` 演练已通过（未写盘/未重启）；**真实 ack → 重启 → 自动写盘整链尚未实机验证**，详见 [docs/tablet-updater.md](docs/tablet-updater.md)。 |
 
 > **推荐安全配置**：先安装上游 Build #51.7 基线到 p17 的两个槽，保留 Stable 为基线回退；再用本指南把 **Next** 升级为 172 补丁内核 + AppleAuthStore 运行层。**不要**把未经测试的二进制写进 Stable，也不要修改 GPT/loader/p16 根与数据卷头/ColorOS。
 
@@ -856,6 +883,8 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 
 **v0.1.5 新增边界**：一键 skill 的主机测试、补丁应用/幂等、微信规则检查、构建配置切换、打包 dry-run 与发布校验已覆盖；底层构建/写入命令和微信 ADT 来自既有实机验证流程。**尚未**在第二台干净设备 + 新 IPSW 上完成一次从零到桌面（含微信）的 skill 端到端硬件验证；首次使用应保留 p17 备份与完整日志。PR #8 外部设备复测（#7）的 4 类问题已进入 skill/文档，但外部设备对新流程的复测仍待确认。
 
+**v0.1.6 新增边界**：平板更新 App 的共享签名/清单/TOFU/电量门禁自测（143 项）、桥接离线测试（68 项）、IPA 构建/静态检查（25 项）、`--force-install` 单测（25 项）、全量主机测试（230 项）、真实 6 文件 demo 包上游 `atomic_upgrade_p17.py --slot next --dry-run`（`ok=true`，6 文件）、`opd_bridge.py --check` 与签名 HTTP feed 验证均已通过；**真机 `--no-apply` 演练已通过（2026-12-31 维护者设备实测；未写盘、未重启），真实 ack → 重启 → 自动写盘整链尚未实机验证**。桥接为受信任家庭局域网 HTTP（无 TLS）；App 不写 p17、不嵌 token、不接收更新包字节；写入后需人工在启动菜单选 `iPadOS 27 → NEXT`；App 不自更新、不替代 AppSyncProbe；长期/异常恢复未实机演练。详见 [docs/tablet-updater.md](docs/tablet-updater.md#验证与边界) 与 [known-issues.md · 平板更新](docs/known-issues.md#平板更新与安全桥接v016)。
+
 仍未验证/已知问题：重启后的新 App Store 下载/安装；应用更新与收据持久化（部分安装 `Code=5002`）；长期多轮重启与未登录浏览；付费购买/订阅/内购；抖音卡首帧（[#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)）、QQ 飞车下载提示“设备不兼容”、自带 Music 无法正常播放（均为应用/系统兼容问题，非商店链路；微信 #4 与哔哩哔哩 #5 已修复关闭）；应用索引旧缓存失效根因；唤醒的连续十次/整夜/低电量/全亮度范围。详见 `docs/known-issues.md` 与 `docs/store-phase2.md`。
 
 ---
@@ -876,6 +905,9 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 | 商店/FairPlay 报错 | 确认 3 个 daemon 已启动、`/health` 正常、运行层 addon/trust 与内核匹配；先回滚 Stable 排查。 |
 | 启动黑屏/无法进入 | 菜单选 Stable；或 ColorOS 下写回 `p17.before.img`；不要清数据卷试探。 |
 | 首次启动 `disk2 not ready` / 黑屏 | 检查 p16 SHNGROOT v2、SHNGDATA 种子；写新 SHNGROOT 后需在菜单手动选择一次 `INIT`（`data-reset=1`），默认 STABLE 不会自动重置；参考上游 troubleshooting。 |
+| OPD 更新 App 无法连接桥接 / 首次指纹不一致 | 见 [tablet-updater.md 故障排查](docs/tablet-updater.md#故障排查)：确认桥接仍在运行、iPad 与 Mac 同一 Wi-Fi、URL 以 `/feed.json` 结尾、Mac 防火墙、App 已允许“本地网络”；指纹不一致时不要信任，核对后“重置配对”。 |
+| 桥接提示“已应用” / 等待 ColorOS 超时 / 写入失败 | “已应用”：重建包或桥接加 `--allow-reapply`；超时：未写盘，修复 ADB 后**重启桥接**（`failed`/`timeout`/`applied` 后新 ack 返回 409）；失败：看终端与 `<state-dir>/bridge/apply-*.log`、`backups/`，按 §7.4 回滚。真实写盘整链尚未实机验证。 |
+| 桥接拒绝 state/包 | 运行 `opd_bridge.py --check`；确认 `package` done、6 文件 + `SHA256SUMS.txt` 无额外/改动、首次启动已完成（`first_boot_done`）；详见 [tablet-updater.md](docs/tablet-updater.md#故障排查)。 |
 
 硬性边界：不碰 Stable（除非明确回滚）、不改 GPT/loader/p16 头/ColorOS；不在 iPadOS 运行中写 p17；不公开 token/账号/镜像/运行层/完整日志；只使用本人 Apple ID 与有权应用。
 
@@ -888,23 +920,25 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 - [ ] 本地组装：上游 flasher 固定提交 + 6 个锁定仓库 + 自己设备的固件 + 官方 24A446 IPSW；产物未进入公开仓库。
 - [ ] 基线 Build #51.7 内核/运行层/启动镜像构建成功；p17 基线安装成功并首启验证。
 - [ ] 应用 `patches/0001`、XNU `0056–0061`（写入 `series`）、`KeyStoreProbe-bootargs.diff`；重建 172 补丁内核；标记检查全部通过（含 `.opd-ls02-`、`[opd-index]`、`[dpu] wake bl fallback`）。
-- [ ] 使用 v0.1.5 skill 时：确认 `patches/0004-wechat-8.0.81-text-fixups.patch` 已应用、`build` 阶段 ADT 含两条 `WeChat` 规则、`esp-update` 含本次 `kernel-next.macho.vroot`（6 文件）。
+- [ ] 使用 v0.1.5/v0.1.6 skill 时：确认 `patches/0004-wechat-8.0.81-text-fixups.patch` 已应用、`build` 阶段 ADT 含两条 `WeChat` 规则、`esp-update` 含本次 `kernel-next.macho.vroot`（6 文件）。
 - [ ] AppleAuthStore `opd2515-phase2` 4 KiB 产物构建；4 个 CDHash 与已验证值一致；主机测试通过。
 - [ ] `tools/build_auth_runtime.py` 合并成功；addon/trust 生成且 CDHash 已追加（维护者当前 219eddb 基准下应为 `849b5af1…` / `cf109d3f…`；旧 v0.1.0 基准为 `2174b0e0…` / `fd4dfc5f…`）。
 - [ ] 微信 8.0.81：v0.1.5 skill 会自动应用 0004 并校验 ADT；若手工构建，按 §5.5 加入两条 `WeChat` 规则并重建 ADT；启动后串口确认两条 `text-fixup: WeChat+…` 并验证微信到登录页。
 - [ ] `atomic_upgrade_p17.py --slot next --dry-run` 通过（6 文件）；p17 全盘备份完成；Next 升级并冷读/回读校验通过；`IDENTITY.BIN` 未变；Stable 未动。
 - [ ] Next 启动检验：`build_id=a37fbc5a-wakeindex02`、Data 干净挂载、App Store 登录/获取/下载/安装、两项内核修复日志、微信修复（如已加入）、主屏/搜索/锁屏唤醒。
+- [ ] 使用 v0.1.6 平板更新时：已构建/校验 6 文件包（未加 `--confirm-write`）；`opd_bridge.py --check` 与 `--no-apply` 演练通过（真机演练 2026-12-31 已确认；首次可能需允许“本地网络”权限后重试检查）；首次连接核对指纹；**真实 ack → 重启 → 自动写盘整链尚未实机验证**，首次真实运行须机主在场监督、保留 p17 备份与 `bridge/apply-*.log`；写入后手动选 `iPadOS 27 → NEXT`。
 - [ ] 交接记录只写脱敏摘要；回滚路径可用；公开文档不含任何设备秘密或 Apple 源码/二进制。
 
 ---
 
 ## 11. 来源与许可
 
-- 项目仓库与发布：<https://github.com/JeremyGeeker/opd2515-ipados-lab> · <https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.5>
+- 项目仓库与发布：<https://github.com/JeremyGeeker/opd2515-ipados-lab> · <https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6>
 - 上游 iPadOS 刷机项目（Build #51.7，commit `f87ae55a…`）：<https://github.com/aigogogo123/opd2515-ipados27-flasher>
 - 上游基础项目（解锁/分区/源码基线，commit `a37fbc5a…`）：<https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release>
 - AppleAuthStore：<https://github.com/UniXNU/AppleAuthStore> · 本机 fork 分支：<https://github.com/JeremyGeeker/AppleAuthStore/tree/opd2515-phase2>
 - 本项目原创工具/文档/补丁：BSD-2-Clause-Patent（`LICENSE`）；上游组件与补丁保留各自许可（`UPSTREAM.md`、`upstreams.json`、`patches/xnu/README.md`）。
+- v0.1.6 的 `OPD 更新` App 源码/IPA 与 `opd_bridge.py` 为本仓库原创交付；IPA 为 ad-hoc 签名，桥接 P-256 密钥由用户本机生成；不包含第三方私有二进制或设备绑定密钥。
 - 本发布不包含 Apple、OPPO、Qualcomm 或其他厂商的专有固件、Apple iPadOS 源码/IPSW/OS 镜像、运行层 addon/trust、p17 镜像/备份、`IDENTITY.BIN`、账号数据或 token。AppleAuthStore 及其依赖的原作者与许可证见上游仓库。
 - 这是非官方社区实验，与 Apple、OPPO、Qualcomm、Google 无隶属或认可关系。
 

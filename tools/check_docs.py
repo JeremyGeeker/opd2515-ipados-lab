@@ -231,8 +231,11 @@ def check_version_sync(root: Path) -> list[str]:
         ("CHANGELOG.md", f"v{version}"),
         ("docs/README.md", f"v{version}"),
         ("docs/oneclick-install.md", f"v{version}"),
+        ("docs/tablet-updater.md", f"v{version}"),
         ("skills/opd2515-ipados27-install/SKILL.md", f"v{version}"),
         ("skills/opd2515-ipados27-install/release.json", f'"version": "{version}"'),
+        ("skills/opd2515-ipados27-install/scripts/opd_bridge.py", f'BRIDGE_VERSION = "{version}"'),
+        ("tools/ios/OPDUpdate/OPDFeed.m", f'OPDAppVersion = @"{version}"'),
         ("tools/verify_release.py", f'EXPECTED_VERSION = "{version}"'),
     ]
     for rel, needle in checks:

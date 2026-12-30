@@ -8,17 +8,53 @@ from __future__ import annotations
 
 import hashlib
 import json
+import plistlib
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
+import zipfile
 from pathlib import Path
 
-EXPECTED_VERSION = "0.1.5"
-EXPECTED_TAG = "v0.1.5"
-EXPECTED_RELEASE_KIND = "oneclick_install_skill_and_wechat_patch"
+EXPECTED_VERSION = "0.1.6"
+EXPECTED_TAG = "v0.1.6"
+EXPECTED_RELEASE_KIND = "tablet_update_bridge_and_ipados_app"
 EXPECTED_KERNEL_RELEASE = "v0.1.1"
 KERNEL_PATH = "kernel/kernel-next.macho"
 KERNEL_SHA256 = "02486c9729ad78137c278e7cfe71fbede8cf7aead54997471995baf3cf5ff5c1"
 KERNEL_SIZE = 97271808
+IPA_PATH = f"dist/OPDUpdate-{EXPECTED_VERSION}.ipa"
+IPA_ASSET_NAME = f"OPDUpdate-{EXPECTED_VERSION}.ipa"
+IPA_SHA256 = "1740a5024999c08c397edbf2bbacaa67689e74766d1a0ba7201b47b720ecb3ff"
+IPA_BYTES = 343982
+IPA_CDHASH = "fe0609a3ce80af95a2d9fc7337b59ccb3e03668c"
+APP_SOURCES = [
+    "tools/ios/OPDUpdate/main.m",
+    "tools/ios/OPDUpdate/OPDAppDelegate.h",
+    "tools/ios/OPDUpdate/OPDAppDelegate.m",
+    "tools/ios/OPDUpdate/OPDUpdateViewController.h",
+    "tools/ios/OPDUpdate/OPDUpdateViewController.m",
+    "tools/ios/OPDUpdate/OPDUIComponents.h",
+    "tools/ios/OPDUpdate/OPDUIComponents.m",
+    "tools/ios/OPDUpdate/OPDCrypto.h",
+    "tools/ios/OPDUpdate/OPDCrypto.m",
+    "tools/ios/OPDUpdate/OPDFeed.h",
+    "tools/ios/OPDUpdate/OPDFeed.m",
+    "tools/ios/OPDUpdate/OPDHwInfo.h",
+    "tools/ios/OPDUpdate/OPDHwInfo.m",
+    "tools/ios/OPDUpdate/OPDPinStore.h",
+    "tools/ios/OPDUpdate/OPDPinStore.m",
+    "tools/ios/OPDUpdate/OPDDebugdClient.h",
+    "tools/ios/OPDUpdate/OPDDebugdClient.m",
+    "tools/ios/OPDUpdate/OPDBridgeClient.h",
+    "tools/ios/OPDUpdate/OPDBridgeClient.m",
+    "tools/ios/OPDUpdate/OPDNoRedirectDelegate.h",
+    "tools/ios/OPDUpdate/OPDNoRedirectDelegate.m",
+    "tools/ios/OPDUpdate/HostSelfTest.m",
+    "tools/ios/OPDUpdate/build_ipa.py",
+    "tools/ios/OPDUpdate/run_crypto_selftest.py",
+]
 WECHAT_RULES = [
     "WeChat,16484000,cc2300d18c1140d1fe030daa8d0140f9,cc2300d18c0540d1fe030daa8d0140f9",
     "WeChat,16484010,ebff9f926b3140918c010b8a,8c7fff101f2003d51f2003d5",
@@ -50,12 +86,20 @@ FORBIDDEN_SUFFIXES = (
     ".bin",
     ".ips",
     ".log",
+    ".adt",
+    ".vroot",
+    ".pem",
+    ".key",
 )
 FORBIDDEN_NAMES = {
     "IDENTITY.BIN",
     "opd-debugd",
     "runtime-appsync-addon.bin",
     "appsync-owner-trust.bundle",
+    "state.json",
+    "token",
+    "ecdsa-p256.pem",
+    "apply.lock",
 }
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -87,6 +131,254 @@ def parse_sums(path: Path) -> dict[str, str]:
             raise ValueError(f"SHA256SUMS:{lineno}: duplicate path: {rel!r}")
         entries[rel] = digest
     return entries
+
+
+EXPECTED_HOST_TESTS = 230
+EXPECTED_BRIDGE_TESTS = 68
+EXPECTED_IPA_TESTS = 25
+
+
+def verify_tablet_updater(manifest: dict) -> tuple[list[str], list[str]]:
+    """Verify the v0.1.6 OPD Update IPA + Mac bridge metadata and artifacts."""
+    errors: list[str] = []
+    notes: list[str] = []
+
+    def check(cond: bool, msg: str) -> None:
+        if not cond:
+            errors.append(msg)
+
+    tu = manifest.get("tablet_updater") or {}
+    check(isinstance(tu, dict) and bool(tu), "manifest.tablet_updater missing")
+    if not isinstance(tu, dict):
+        return errors, notes
+    check(tu.get("doc") == "docs/tablet-updater.md", "tablet_updater.doc missing/wrong")
+    app = tu.get("app") or {}
+    bridge = tu.get("bridge") or {}
+    security = tu.get("security") or {}
+    verification = tu.get("verification") or {}
+    check(app.get("bundle_id") == "org.unixnu.opdupdate", "tablet_updater.app.bundle_id wrong")
+    check(app.get("display_name") == "OPD 更新", "tablet_updater.app.display_name wrong")
+    check(app.get("version") == EXPECTED_VERSION, "tablet_updater.app.version wrong")
+    check(str(app.get("build")) == "1", "tablet_updater.app.build wrong")
+    check(app.get("ipa_path") == IPA_PATH, "tablet_updater.app.ipa_path wrong")
+    check(app.get("ipa_sha256") == IPA_SHA256, "tablet_updater.app.ipa_sha256 wrong")
+    check(app.get("ipa_bytes") == IPA_BYTES, "tablet_updater.app.ipa_bytes wrong")
+    check(app.get("cdhash") == IPA_CDHASH, "tablet_updater.app.cdhash wrong")
+    check(app.get("minimum_ios") == "17.0", "tablet_updater.app.minimum_ios wrong")
+    check(app.get("target") == "arm64e-apple-ios27.0", "tablet_updater.app.target wrong")
+
+    bridge_script = ROOT / "skills/opd2515-ipados27-install/scripts/opd_bridge.py"
+    check(bridge.get("script") == "skills/opd2515-ipados27-install/scripts/opd_bridge.py",
+          "tablet_updater.bridge.script wrong")
+    if bridge_script.is_file():
+        check(bridge.get("script_sha256") == sha256_file(bridge_script),
+              "tablet_updater.bridge.script_sha256 mismatch")
+    check(bridge.get("manifest_alg") == "ecdsa-p256-sha256-der",
+          "tablet_updater.bridge.manifest_alg wrong")
+    check(bridge.get("dry_run_flag") == "--no-apply", "tablet_updater.bridge.dry_run_flag wrong")
+    check(bridge.get("apply_command") ==
+          "opd2515_oneclick_install.py install --mode next --confirm-write --force-install",
+          "tablet_updater.bridge.apply_command wrong")
+    routes = bridge.get("routes") or []
+    for route in ("GET /u/<token>/feed.json", "POST /u/<token>/ack", "GET /u/<token>/status"):
+        check(route in routes, f"tablet_updater.bridge.routes missing {route!r}")
+
+    check(security.get("bundle_bytes_transferred") is False,
+          "tablet_updater.security.bundle_bytes_transferred must be false")
+    check(security.get("secret_files_served") is False,
+          "tablet_updater.security.secret_files_served must be false")
+    check(security.get("app_writes_partitions") is False,
+          "tablet_updater.security.app_writes_partitions must be false")
+    check(security.get("app_embeds_tokens") is False,
+          "tablet_updater.security.app_embeds_tokens must be false")
+    check(security.get("server_has_no_static_file_route") is True,
+          "tablet_updater.security.server_has_no_static_file_route must be true")
+    check(set(security.get("app_debugd_routes") or []) == {
+        "/v1/hwinfo (read-only)", "/v1/power (mode=android, only after real ack reboot=true)"
+    }, "tablet_updater.security.app_debugd_routes unexpected")
+
+    check(verification.get("host_tests_total") == EXPECTED_HOST_TESTS,
+          f"tablet_updater.verification.host_tests_total != {EXPECTED_HOST_TESTS}")
+    check(verification.get("bridge_tests") == EXPECTED_BRIDGE_TESTS,
+          f"tablet_updater.verification.bridge_tests != {EXPECTED_BRIDGE_TESTS}")
+    check(verification.get("ipa_tests") == EXPECTED_IPA_TESTS,
+          f"tablet_updater.verification.ipa_tests != {EXPECTED_IPA_TESTS}")
+    check(verification.get("host_verified") is True,
+          "tablet_updater.verification.host_verified must be true")
+    check(verification.get("ipa_codesign_verified") is True,
+          "tablet_updater.verification.ipa_codesign_verified must be true")
+    check(verification.get("real_apply_verified") is False,
+          "tablet_updater.verification.real_apply_verified must be false (not hardware-verified)")
+    dev = verification.get("device_dry_run") or {}
+    check(dev.get("dry_run_verified") is True,
+          "tablet_updater.verification.device_dry_run.dry_run_verified must be true")
+    check(dev.get("real_apply_verified") is False,
+          "tablet_updater.verification.device_dry_run.real_apply_verified must be false")
+
+    # release.json metadata must agree with the manifest.
+    skill_release = ROOT / "skills/opd2515-ipados27-install/release.json"
+    if skill_release.is_file():
+        try:
+            meta = json.loads(skill_release.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"skill release.json invalid: {exc}")
+            meta = {}
+        rtu = meta.get("tablet_updater") if isinstance(meta, dict) else None
+        check(isinstance(rtu, dict), "skill release.json missing tablet_updater metadata")
+        if isinstance(rtu, dict):
+            check(rtu.get("protocol_schema") == 1,
+                  "skill release.json tablet_updater.protocol_schema != 1")
+            rapp = rtu.get("app") or {}
+            check(rapp.get("bundle_id") == app.get("bundle_id"),
+                  "skill release.json tablet_updater.app.bundle_id mismatch")
+            check(rapp.get("version") == EXPECTED_VERSION,
+                  "skill release.json tablet_updater.app.version mismatch")
+            check(rapp.get("ipa_asset") == IPA_ASSET_NAME,
+                  "skill release.json tablet_updater.app.ipa_asset mismatch")
+            check(rapp.get("ipa_path") == IPA_PATH,
+                  "skill release.json tablet_updater.app.ipa_path mismatch")
+            check(rtu.get("bridge_script") == bridge.get("script"),
+                  "skill release.json tablet_updater.bridge_script mismatch")
+            check(rtu.get("doc") == "docs/tablet-updater.md",
+                  "skill release.json tablet_updater.doc mismatch")
+            check(rtu.get("real_apply_verified") is False,
+                  "skill release.json tablet_updater.real_apply_verified must be false")
+
+    # Public documentation and skill must expose the updater safely.
+    updater_doc = ROOT / "docs/tablet-updater.md"
+    if updater_doc.is_file():
+        text = updater_doc.read_text(encoding="utf-8")
+        for needle in (IPA_ASSET_NAME, "opd_bridge.py", "--no-apply", "--allow-reapply",
+                       "TOFU", "Stable", "opd-debugd"):
+            check(needle in text, f"docs/tablet-updater.md missing required topic {needle!r}")
+        check("未" in text and ("真实" in text or "硬件" in text),
+              "docs/tablet-updater.md must state the real-write verification boundary")
+    skill_md = ROOT / "skills/opd2515-ipados27-install/SKILL.md"
+    if skill_md.is_file():
+        check("opd_bridge.py" in skill_md.read_text(encoding="utf-8"),
+              "SKILL.md must reference opd_bridge.py")
+    bridge_text = bridge_script.read_text(encoding="utf-8") if bridge_script.is_file() else ""
+    for needle in ('BRIDGE_VERSION = "0.1.6"',
+                   'if route not in ("feed.json", "ack", "status"):',
+                   "/u/{token}/feed.json",
+                   "--force-install", "MAX_BODY_BYTES"):
+        check(needle in bridge_text, f"opd_bridge.py missing expected marker {needle!r}")
+
+    # Shipped app source guardrails: no tokens, private keys or privileged debugd routes.
+    shipped_sources = [rel for rel in APP_SOURCES
+                       if rel.endswith((".m", ".h")) and not rel.endswith("HostSelfTest.m")]
+    forbidden_source_markers = (
+        "X-OPD-Token", "opd2515-dev-token", "/v1/exec", "/v1/fs/write", "/v1/run-bin",
+        "/v1/reboot", "/v1/usb-otg", "-----BEGIN",
+    )
+    for rel in shipped_sources:
+        path = ROOT / rel
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for marker in forbidden_source_markers:
+            check(marker not in text, f"{rel} contains forbidden app-source marker {marker!r}")
+
+    # IPA artifact: hash, size, structure, Info.plist, secrets, optional codesign.
+    ipa = ROOT / IPA_PATH
+    if not ipa.is_file():
+        errors.append(f"IPA missing: {IPA_PATH}")
+        return errors, notes
+    actual_size = ipa.stat().st_size
+    actual_sha = sha256_file(ipa)
+    check(actual_size == IPA_BYTES, f"IPA size {actual_size} != {IPA_BYTES}")
+    check(actual_sha == IPA_SHA256, f"IPA sha256 {actual_sha} != {IPA_SHA256}")
+    try:
+        with zipfile.ZipFile(ipa) as zf:
+            names = zf.namelist()
+            info_names = [n for n in names if n == "Payload/OPDUpdate.app/Info.plist"]
+            check(len(info_names) == 1, "IPA must contain exactly one Payload/OPDUpdate.app/Info.plist")
+            check("Payload/OPDUpdate.app/OPDUpdate" in names,
+                  "IPA missing Payload/OPDUpdate.app/OPDUpdate")
+            for name in names:
+                base = Path(name).name
+                lower = base.lower()
+                if name.endswith("/"):
+                    continue
+                if base in FORBIDDEN_NAMES or lower.endswith(FORBIDDEN_SUFFIXES):
+                    errors.append(f"forbidden file inside IPA: {name}")
+                if "hostselftest" in lower or "bridge-demo" in lower or "/bridge/" in lower:
+                    errors.append(f"sensitive/host-only file inside IPA: {name}")
+                data = zf.read(name)
+                for marker in (b"-----BEGIN", b"X-OPD-Token", b"opd2515-dev-token"):
+                    if marker in data:
+                        errors.append(f"forbidden secret marker {marker!r} inside IPA entry {name}")
+            total_uncompressed = sum(zf.getinfo(n).file_size for n in names)
+            check(total_uncompressed < 5 * 1024 * 1024,
+                  f"IPA uncompressed size {total_uncompressed} looks too large for the metadata-only app")
+            if info_names:
+                info = plistlib.loads(zf.read(info_names[0]))
+                check(info.get("CFBundleIdentifier") == "org.unixnu.opdupdate",
+                      "IPA CFBundleIdentifier wrong")
+                check(info.get("CFBundleDisplayName") == "OPD 更新",
+                      "IPA CFBundleDisplayName wrong")
+                check(info.get("CFBundleExecutable") == "OPDUpdate",
+                      "IPA CFBundleExecutable wrong")
+                check(info.get("CFBundleShortVersionString") == EXPECTED_VERSION,
+                      "IPA CFBundleShortVersionString wrong")
+                check(str(info.get("CFBundleVersion")) == "1", "IPA CFBundleVersion wrong")
+                check(info.get("MinimumOSVersion") == "17.0", "IPA MinimumOSVersion wrong")
+                check(info.get("UIDeviceFamily") == [1, 2], "IPA UIDeviceFamily wrong")
+                check(isinstance(info.get("NSLocalNetworkUsageDescription"), str)
+                      and bool(info.get("NSLocalNetworkUsageDescription")),
+                      "IPA NSLocalNetworkUsageDescription missing")
+                check(info.get("NSAppTransportSecurity") == {"NSAllowsLocalNetworking": True},
+                      "IPA ATS must be local-networking only")
+    except (zipfile.BadZipFile, KeyError, plistlib.InvalidFileException) as exc:  # noqa: PERF203
+        errors.append(f"IPA is not a valid package: {exc}")
+
+    # Strict codesign verification is only possible on macOS; the hash/plist checks always run.
+    if sys.platform == "darwin" and shutil.which("codesign"):
+        with tempfile.TemporaryDirectory(prefix="opd-ipa-verify-") as td:
+            work = Path(td)
+            with zipfile.ZipFile(ipa) as zf:
+                zf.extractall(work)
+            app = work / "Payload/OPDUpdate.app"
+            proc = subprocess.run(["codesign", "--verify", "--strict", "--deep", str(app)],
+                                  capture_output=True, text=True, timeout=120)
+            check(proc.returncode == 0,
+                  f"codesign --verify --strict --deep failed: {(proc.stderr or proc.stdout).strip()[:300]}")
+            sig = subprocess.run(["codesign", "--display", "--verbose=4", str(app)],
+                                 capture_output=True, text=True, timeout=60)
+            out = (sig.stderr or "") + (sig.stdout or "")
+            fields = {}
+            for line in out.splitlines():
+                for key in ("Identifier", "Format", "CDHash", "Page size", "Signature"):
+                    if line.startswith(key + "="):
+                        fields[key] = line.split("=", 1)[1].strip()
+            check(fields.get("Identifier") == "org.unixnu.opdupdate", "IPA codesign Identifier wrong")
+            check("arm64e" in fields.get("Format", ""), "IPA codesign Format is not arm64e")
+            check(fields.get("Page size") == "4096", "IPA Page size is not 4096")
+            check(fields.get("Signature") == "adhoc", "IPA Signature is not adhoc")
+            check(fields.get("CDHash") == IPA_CDHASH,
+                  f"IPA CDHash {fields.get('CDHash')!r} != {IPA_CDHASH}")
+            ent_proc = subprocess.run(["codesign", "-d", "--entitlements", ":-", "--xml", str(app)],
+                                      capture_output=True, timeout=60)
+            ent_data = ent_proc.stdout or b""
+            start = ent_data.find(b"<?xml")
+            if start < 0:
+                start = ent_data.find(b"<plist")
+            try:
+                ent = plistlib.loads(ent_data[start:]) if start >= 0 else {}
+            except Exception:  # noqa: BLE001
+                ent = {}
+            check(ent.get("application-identifier") == "ORGUNIXNU.org.unixnu.opdupdate",
+                  "IPA entitlement application-identifier wrong")
+            check(ent.get("com.apple.developer.team-identifier") == "ORGUNIXNU",
+                  "IPA entitlement team-identifier wrong")
+            check(ent.get("get-task-allow") is True, "IPA entitlement get-task-allow missing")
+            check(set(ent) == {"application-identifier", "com.apple.developer.team-identifier",
+                               "get-task-allow"},
+                  f"IPA has unexpected entitlements: {sorted(ent)}")
+            notes.append(f"IPA codesign verified: {IPA_BYTES} B, CDHash {IPA_CDHASH}, 4 KiB pages, adhoc")
+    else:
+        notes.append("IPA codesign structural checks skipped (codesign not available on this host)")
+    return errors, notes
 
 
 def main() -> int:
@@ -256,6 +548,7 @@ def main() -> int:
         "patches/xnu/README.md",
         "docs/README.md",
         "docs/oneclick-install.md",
+        "docs/tablet-updater.md",
         "docs/wechat-8.0.81.md",
         "docs/store-phase2.md",
         "docs/store-phase2-evidence.md",
@@ -277,6 +570,7 @@ def main() -> int:
         "skills/opd2515-ipados27-install/references/troubleshooting.md",
         "skills/opd2515-ipados27-install/references/first-time-p16.md",
         "skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py",
+        "skills/opd2515-ipados27-install/scripts/opd_bridge.py",
         "skills/opd2515-ipados27-install/scripts/apply_lab_patches.py",
         "skills/opd2515-ipados27-install/scripts/auth_runtime.py",
         "tests/test_apps.py",
@@ -284,6 +578,8 @@ def main() -> int:
         "tests/test_auth_runtime.py",
         "tests/test_docs.py",
         "tests/test_oneclick_install.py",
+        "tests/test_opd_bridge.py",
+        "tests/test_opd_update_ipa.py",
         "tests/test_probe.py",
         "tests/test_store.py",
         "tests/test_store_seed.py",
@@ -293,7 +589,8 @@ def main() -> int:
         ".github/ISSUE_TEMPLATE/bug_report.yml",
         ".github/ISSUE_TEMPLATE/app_compat.yml",
         ".github/ISSUE_TEMPLATE/config.yml",
-    ] + [f"patches/xnu/{name}" for name in (
+        IPA_PATH,
+    ] + APP_SOURCES + [f"patches/xnu/{name}" for name in (
         "0056-opd2515-apple-auth-store-inject.patch",
         "0057-opd2515-csops-entitlements-teamid.patch",
         "0058-opd2515-vmm-hide-expand.patch",
@@ -322,6 +619,8 @@ def main() -> int:
         ("docs/README.md", docs_index),
         ("docs/oneclick-install.md", (ROOT / "docs/oneclick-install.md").read_text(encoding="utf-8")
          if (ROOT / "docs/oneclick-install.md").is_file() else ""),
+        ("docs/tablet-updater.md", (ROOT / "docs/tablet-updater.md").read_text(encoding="utf-8")
+         if (ROOT / "docs/tablet-updater.md").is_file() else ""),
         ("skills/opd2515-ipados27-install/SKILL.md",
          (ROOT / "skills/opd2515-ipados27-install/SKILL.md").read_text(encoding="utf-8")
          if (ROOT / "skills/opd2515-ipados27-install/SKILL.md").is_file() else ""),
@@ -340,6 +639,10 @@ def main() -> int:
           "manifest.oneclick_install.auto_wechat_fix must be true")
     check(skill_manifest.get("standalone_asset") == f"opd2515-ipados27-install-skill-{EXPECTED_VERSION}.zip",
           "manifest.oneclick_install.standalone_asset missing/wrong")
+    check(skill_manifest.get("bridge_script") == "skills/opd2515-ipados27-install/scripts/opd_bridge.py",
+          "manifest.oneclick_install.bridge_script missing/wrong")
+    check(skill_manifest.get("tablet_updater_doc") == "docs/tablet-updater.md",
+          "manifest.oneclick_install.tablet_updater_doc missing/wrong")
     skill_dir = ROOT / "skills/opd2515-ipados27-install"
     if (skill_dir / "release.json").is_file():
         try:
@@ -405,6 +708,11 @@ def main() -> int:
     check(bool(manifest.get("verified")), "manifest.verified must not be empty")
     check(bool(manifest.get("unverified")), "manifest.unverified must not be empty")
 
+    # --- v0.1.6 OPD Update app + Mac safe bridge -----------------------------------
+    tu_errors, tu_notes = verify_tablet_updater(manifest)
+    errors.extend(tu_errors)
+    notes.extend(tu_notes)
+
     # --- Result ---------------------------------------------------------------------
     for note in notes:
         print(f"INFO: {note}")
@@ -415,7 +723,8 @@ def main() -> int:
         return 1
     print(f"PASS: release {EXPECTED_VERSION} verified ({len(actual_files)} files; "
           f"kernel {actual_kernel_size} bytes sha256 {actual_kernel_sha}; "
-          f"markers {len(REQUIRED_MARKERS)}/{len(REQUIRED_MARKERS)})")
+          f"markers {len(REQUIRED_MARKERS)}/{len(REQUIRED_MARKERS)}; "
+          f"IPA {IPA_BYTES} bytes sha256 {IPA_SHA256} cdhash {IPA_CDHASH})")
     print("NOTE: kernel is NOT standalone; matching runtime addon + owner trust are required "
           "and intentionally excluded from this public release.")
     return 0
