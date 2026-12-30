@@ -1,11 +1,11 @@
 # OPD2515 iPadOS 27 从 0 到 1 安装指南（Agent / 维护者执行版）
 
-> 版本：**v0.1.4**（2026-12-30；微信 8.0.81 启动闪退修复 + 状态文档更新，内核二进制仍为 v0.1.1 的 172 补丁版本）
+> 版本：**v0.1.5**（2026-12-30；一键安装 Agent Skill + 微信 8.0.81 补丁自动应用 + 外部设备复测修复；内核二进制仍为 v0.1.1 的 172 补丁版本）
 > 目标设备：**OPPO Pad Mini（OPD2515 / OP6548L1，SM8845P，256 GB / 512 GB）**  
 > 目标系统：**iPadOS 27.0.1（24A446）**  
 > 目标结果：从原厂设备出发，完成解锁/Root/GBL、p16/p17 双系统、**本地组装**的 172 补丁内核与 AppleAuthStore 运行层，在 **Next 槽持久启动**，打通原生 App Store 登录、获取/购买、下载与安装。
 
-> **发布状态说明（2026-12-30 晚）**：v0.1.4 为**微信兼容性与文档更新**。新增 [微信 8.0.81 启动崩溃修复](docs/wechat-8.0.81.md)：在 iPadOS profile 的 `payload.text_fixups` 增加两条 `WeChat` 规则并重建 ADT；内核二进制（`02486c97…`，172 补丁，构建号 `a37fbc5a-wakeindex02`）仍与 v0.1.1 相同，运行层（219eddb）的 MTLB 2.2 解析补丁 `0100` 已包含、无需重建。维护者设备已在 2026-12-30 写入 p17 Next 并实机启动：v0.1.1 内核 + 219eddb 运行层 + 微信修复 ADT（p17 整盘 `7ec6ac0d…`，ADT `82df2c4c…`）；微信启动至扫码登录页、机主确认修复成功；App Store、QQ、王者荣耀、英雄联盟手游、B 站 HD/通用版均正常。v0.1.2/v0.1.3 的文档与打包结构、BL 解锁后的完整安装流程继续有效。公开发布包不包含 ADT、运行层、vroot 或 p17/p16 镜像。
+> **发布状态说明（2026-12-30 晚）**：v0.1.5 为**一键安装 Agent Skill + 微信补丁自动化 + 外部设备复测修复**。新增 [一键安装 skill](docs/oneclick-install.md)（`skills/opd2515-ipados27-install/`）与独立 skill zip；新增 `patches/0004-wechat-8.0.81-text-fixups.patch`。Skill 每次构建自动把两条 `WeChat` 规则写入 iPadOS profile 的 `payload.text_fixups`，并在 `build` 阶段检查 ADT，缺失即中止；Next 更新包从 5 文件扩展为 **6 文件（含本次本地提取的 `kernel-next.macho.vroot`）**。同时修复外部设备复测（#7）的干净 base addon 缺 launchd 缓存、`daemons` 目录顺序、跨工具链 CDHash 说明与首次 Data 上 0061 标记前置的流程问题（0061 内核逻辑未改）。内核二进制（`02486c97…`，172 补丁，构建号 `a37fbc5a-wakeindex02`）与 219eddb 运行层字节仍与 v0.1.1 相同；维护者设备仍运行 v0.1.1 + 219eddb + 微信修复 ADT（p17 `7ec6ac0d…`），v0.1.5 未写入设备。公开发布包仍不包含 ADT、运行层、vroot 或 p17/p16 镜像；本版 skill 尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证。
 
 > **本指南直接包含 BL 解锁后的安装过程**：只有 **BL 解锁本身**（降级、部署 GBL、解锁 Bootloader、KernelSU Root 方法）需要参考原项目 `GuangYiDing/OPPO-Pad-Mini-macOS-Release` 的解锁教程；解锁/Root/GBL 就绪之后，从 GBL/Root 核验（§3.2）、p16 分区创建（§3.3）、iPadOS 资产与 SHNGROOT v2（§4）、172 补丁内核（§5）、AppleAuthStore 运行层（§6）到 Next 更新（§7）与验收（§8）**全部直接写在本指南内**，无需再跳转原项目。参考项目与作者致谢见 [§12](#12-参考项目与致谢)。
 
@@ -19,15 +19,16 @@
 
 ## 0. 交付边界：什么是公开的，什么必须本地组装
 
-### 0.1 v0.1.4 发布包含
+### 0.1 v0.1.5 发布包含
 
 | 内容 | 位置 | 说明 |
 |---|---|---|
 | 重建并主机校验的内核 | `kernel/kernel-next.macho` | 172 补丁，构建号 `a37fbc5a-wakeindex02`，SHA-256 `02486c97…`；与 v0.1.1 相同；**不能单独刷入**；v0.1.1 二进制已在维护者设备 NEXT 实机启动 |
 | 项目总览、Agent 指南与本指南 | `README.md`、`AGENT_README.md`、`INSTALL_FROM_ZERO.md` | 概览与导航、执行约束/Step 0–7、完整安装流程 |
 | 版本、贡献与安全文档 | `CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md` | 发布历史、贡献与证据标准、安全与隐私边界 |
-| 文档索引与实测文档 | `docs/README.md`、`docs/` | 阅读路径、当前状态快照；`wechat-8.0.81.md`、`store-phase2.md`、`p17-persist.md`、`wakeroll02-verification.md` 等 |
-| 源码补丁 | `patches/0001…0003`、`patches/xnu/0056…0061`、`patches/xnu/KeyStoreProbe-bootargs.diff` | 项目补丁、XNU 增量补丁与构建期 boot args 修改 |
+| 一键安装 Agent Skill | `skills/opd2515-ipados27-install/`（独立资产 `opd2515-ipados27-install-skill-0.1.5.zip`） | 交给 Agent 执行的 0→1 流程：`SKILL.md`、一键引擎、补丁应用器、AppleAuthStore 构建辅助、安全/排障参考；详见 [docs/oneclick-install.md](docs/oneclick-install.md) |
+| 文档索引与实测文档 | `docs/README.md`、`docs/` | 阅读路径、当前状态快照；`oneclick-install.md`、`wechat-8.0.81.md`、`store-phase2.md`、`p17-persist.md`、`wakeroll02-verification.md` 等 |
+| 源码补丁 | `patches/0001…0004`、`patches/xnu/0056…0061`、`patches/xnu/KeyStoreProbe-bootargs.diff` | 项目补丁、**微信 8.0.81 `text_fixups`（0004）**、XNU 增量补丁与构建期 boot args 修改 |
 | 测试与全部公开工具 | `tests/`、`tools/` | 主机回归测试（含文档检查）、离线校验、文档检查、运行层合并与只读检查工具 |
 | 启动菜单参考 | `reference/unixnu.toml` | 已验证的 OPD2515 p17 菜单；不要直接套用到其他设备 |
 | GitHub 模板与 CI | `.github/` | Issue 表单、PR 模板与 Host regression 工作流 |
@@ -56,7 +57,7 @@ python3 tools/check_docs.py
 
 > **关于 iPadOS 源码**：本仓库的公开补丁只覆盖本项目增量（显示唤醒、应用索引、AppleAuthStore 注入/挂载/csops/vmm-hide/JetPackCache 等）。完整的 166 补丁基线、XNU/UniXNU 源码树、Apple 24A446 镜像与私有组件都必须由 Agent 在本地通过上游项目重建。这部分**不会出现在发布包中，也不应被上传**。
 
-### 0.3 关键版本与哈希（v0.1.4 微信修复 / v0.1.1 内核）
+### 0.3 关键版本与哈希（v0.1.5 一键 skill / v0.1.1 内核 + 微信修复 ADT）
 
 | 项 | 值 |
 |---|---|
@@ -71,6 +72,25 @@ python3 tools/check_docs.py
 
 > 这些 p17 整盘哈希只适用于维护者这台设备。其他设备的 `IDENTITY.BIN`、数据卷与 FAT 元数据不同，整盘哈希必然不同；不要把哈希套用到别的设备或从本发布重建整盘 p17。
 
+### 0.4 一键安装 Agent Skill（v0.1.5 新增，推荐）
+
+把 [skills/opd2515-ipados27-install/SKILL.md](skills/opd2515-ipados27-install/SKILL.md) 交给 Agent，即可按下面的单命令入口执行。Skill 把本指南 §4–§8 的宿主侧构建与 p17 写入整理为可续跑阶段：
+
+```sh
+python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py doctor --device
+python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run \
+  --ipsw /path/to/iPadOS_27.0.1_24A446_Restore.ipsw \
+  --confirm-write
+```
+
+- **已有 p17**：`run --confirm-write` 自动完成 bootstrap → prepare → runtime → patches（含 0004）→ build（172 补丁内核 + ADT/vroot）→ auth（AppleAuthStore 4K）→ package（6 文件）→ 备份 p17 → Next 原子升级 → 本地/回读校验；Stable 不动。
+- **首次安装（p16 已存在、无 p17）**：加 `--allow-p16-write --confirm-write`。Skill 先用 Build #51.7 基线安装 p17（Stable/Next 均基线）；首次启动菜单**默认 STABLE**、不默认 NEXT；写新 SHNGROOT 时另含一次性 `INIT` 条目，用户需手动选择 INIT 一次，避免无人值守重启反复触发 `data-reset=1`。完成首次启动并回 ColorOS 后运行 `run --first-boot-done --confirm-write`，才升级 Next。
+- **不写设备**：去掉 `--confirm-write` 即只做宿主构建与包校验。`--until <stage>` 可停在任何阶段；`status --json` 显示状态与下一步。
+- **微信修复自动进入构建**：`patches/0004-wechat-8.0.81-text-fixups.patch` 由 `apply_lab_patches.py` 幂等应用；`build` 阶段从 `payload.img` 提取 ADT 并断言两条规则，缺失即失败。手工执行 §5.5 仍可用，但不再是唯一途径。
+- **机器与状态**：默认工作区 `~/opd2515-work`，状态/日志/备份/独立 release 缓存 `~/opd2515-oneclick/`，可用 `--work` / `--state-dir` 覆盖。日志在 `logs/`，p17 备份在 `backups/`。
+- **仍未自动化的前置**：BL 解锁与 p16 分区创建（§3.3）仍须按原项目/本指南人工完成；p16 缺失时 `prepare` 会明确停止，建好后重跑即可。详见 [docs/oneclick-install.md](docs/oneclick-install.md) 与 [references/first-time-p16.md](skills/opd2515-ipados27-install/references/first-time-p16.md)。
+- **独立 skill zip**：Release 资产 `opd2515-ipados27-install-skill-0.1.5.zip` 可单独下载交给 Agent；其 `release.json` 固定匹配 release tarball 的 URL 与 SHA-256。
+
 ---
 
 ## 1. 全流程总览与路线选择
@@ -84,11 +104,13 @@ python3 tools/check_docs.py
       └─ iPadOS SHNGROOT v2 + Data 种子：直接写在 §4.5（本地从官方 24A446 IPSW 组装）
 [S2] 本地构建 Build #51.7 基线内核/运行层/启动镜像（§4）
 [S3] 安装 p17（Stable + Next 均基线），首启初始化数据卷（§4.6）
-[S4] 应用本项目补丁（0001 + XNU 0056–0061 + KeyStoreProbe），重建 172 补丁内核（§5）
+[S4] 应用本项目补丁（0001 + 0002 + XNU 0056–0061 + KeyStoreProbe + 微信 0004），重建 172 补丁内核（§5）
 [S5] 本地构建 AppleAuthStore 4 KiB 产物并合并运行层/trust（§6）
-[S6] 组装 5 文件 Next 更新包，用原子升级写入 p17 Next（Stable 不动）（§7）
+[S6] 组装 6 文件 Next 更新包（含 vroot），用原子升级写入 p17 Next（Stable 不动）（§7）
 [S7] 启动 Next，验收 App Store、登录、下载/安装与两项修复（§8）
 ```
+
+> **想少敲命令？** v0.1.5 起推荐直接把 [一键安装 skill](docs/oneclick-install.md) 交给 Agent；它按上表自动执行 S2–S7（首次 p17 会先做基线 S2/S3 再升级），并强制校验微信 0004。下面各节仍是完整、可手工复核的权威步骤。
 
 ### 路线选择
 
@@ -98,6 +120,7 @@ python3 tools/check_docs.py
 | 已解锁/Root/GBL，已有 p16 `unixnu`（含足够空间）但未装 p17 | **S1（SHNGROOT/数据种子）→ S7** |
 | 已装好 p17 基线与 Stable 回退（例如本仓库此前设备） | **S4 → S7**；跳过重分区，只更新 Next。 |
 | 已运行 v0.1.0 内核（`07d7eb09…`） | **S4 → S7**；v0.1.0 内核丢失了唤醒与索引修复，应升级到 v0.1.1。 |
+| 想交给 Agent 从空宿主机自动跑通 | **直接使用 [一键安装 skill](docs/oneclick-install.md)**；BL 解锁与 p16 创建仍人工，其余由 skill 执行。 |
 
 > **推荐安全配置**：先安装上游 Build #51.7 基线到 p17 的两个槽，保留 Stable 为基线回退；再用本指南把 **Next** 升级为 172 补丁内核 + AppleAuthStore 运行层。**不要**把未经测试的二进制写进 Stable，也不要修改 GPT/loader/p16 根与数据卷头/ColorOS。
 
@@ -192,7 +215,7 @@ fastboot getvar product    # 必须是 canoe
 
 不满足以上任一条件：停止，回 §3.1 原项目完成 BL 解锁/GBL/Root。
 
-### 3.3 创建 p16 `unixnu` 分区（仅当不存在时，高危）
+### 3.3 创建 p16 unixnu 分区（仅当不存在时，高危）
 
 > 若 `sgdisk --info=16 /dev/block/sda` 已存在名为 `unixnu` 的分区且容量达标（见下表），**跳过 §3.3**，直接做 §3.4 与 §4。  
 > 本节会修改 LUN0 GPT、在线缩小 Android `userdata`，属高危操作；必须先完整备份个人数据、电量 ≥ 50%、使用稳定数据线。流程与命令参考原项目 `FIRST_TIME_INSTALL.md` 第 2 步及 UniXNU `scripts/dual_sys/{gpt.py,f2fs-shrink.c}`；`gpt.py`/`f2fs-shrink.c` 可从 §4.2 的 `<WORK>/work/UniXNU/scripts/dual_sys/` 取得，亦可先完成 §4.1–4.2 再回来执行本节。
@@ -499,6 +522,8 @@ python3 "$S/setup_dualboot_p17.py" --backup-dir ./opd2515-backup \
 - 首次在全新空白 p16 上启动时，按上游 SKILL Workflow 2：需一次 `data-reset=1` 初始化 `SHNGDATA`（临时加一个一次性菜单项或临时参数，**只启动一次**，之后移除）。已经初始化过的数据卷不要加 `data-reset=1`。
 - 完成后重启验证基线 Stable/Next 能进入 iPadOS；此时先不要安装账号或重要数据。
 
+> **v0.1.5 first-time skill 流程**：`opd2515_oneclick_install.py` 会自动执行本节：生成 `unixnu-first-boot.toml`，**默认 `STABLE - iPadOS 27`**（绝不默认 NEXT）；写新 SHNGROOT 时另加入一次性 `INIT - iPadOS 27 (one-time data-reset=1)` 条目，由用户手动选择一次（不设为默认，避免无人值守重启重复 `data-reset=1`）；首次启动完成并回到 ColorOS 后才允许升级 Next。手工执行本节时也请保持这个顺序：先手动选择 INIT（仅当写入新 SHNGROOT）一次，再以 Stable（`appsync=0`）启动一次，产生 Data 与 `ls-store-rebuilt-4` 标记，再切 Next。否则可能在全新 Data 上触发 `0061` 的 `skipped precheck` / SpringBoard 循环（#7）。详见 [docs/oneclick-install.md](docs/oneclick-install.md)。
+
 ---
 
 ## 5. 应用本项目补丁并构建 172 补丁内核
@@ -562,7 +587,8 @@ export OPD_BUILD_ID=a37fbc5a-wakeindex02   # 可用自己的唯一后缀；不�
 ./unixnu payload
 ```
 
-- 发布参考内核构建号 `a37fbc5a-wakeindex02`，172 补丁，SHA-256 `02486c97…`。在另一台主机上因 build id、工具链路径等不同，重建产物哈希可以不同；应验证语义标记与功能，而不是强求字节相同。要使用发布内核，直接取 `kernel/kernel-next.macho`。
+- 发布参考内核构建号 `a37fbc5a-wakeindex02`，172 补丁，SHA-256 `02486c97…`。在另一台主机上因 build id、工具链路径等不同，重建产物哈希可以不同；应验证语义标记与功能，而不是强求字节相同。**不要在其他设备上直接刷入发布包里的预编译 `kernel/kernel-next.macho`**：构建流程会把源机独有的 `CONFIG_XNU_OWNER_DATA_VOLUME_UUID` 与 `unique_chip_id` 编进内核，跨机启动会报 `Failed to mount root device @IOKitBSDInit.cpp:1001`（#7）；请用你自己的 `unique_chip_id` / UUID 本地重编，并同时使用本地构建的 ADT 与 vroot。
+- **补丁 `0061` 的启动前标记（全新 Data 尤其注意）**：`0061` 会先检查 `/private/var/ngpu/ls-store-rebuilt-4`；缺失时会打印 `[opd-index] skipped precheck` / `ls_status=-3`，跳过旧 `.csstore` 清理，在部分已有 Data 卷上会导致 SpringBoard 连续 `NSException` 崩溃并回 UniXNU（#7）。首次使用 Next 前，先用 **Build #51.7 基线 Stable（`appsync=0`）** 启动一次，让该标记产生，再切 Next；v0.1.5 的 [一键安装 skill](docs/oneclick-install.md) 已把这一顺序固化为首次流程。不要为绕过它而随意清空 Data 卷。
 - 检查构建日志确认 172 个 patch 全部应用，特别是 `0061-opd2515-launchservices-index-rebuild.patch`。
 - 对新内核做标记检查（应全部命中）：
 
@@ -585,9 +611,11 @@ assert not missing
 PY
 ```
 
-- 同时确认 `payload/payload.json` 中的 `kernel_sha256` 与本机内核一致，并记录新的 `adt_sha256`（v0.1.1 旧 ADT 为 `ef84e2bc…`；v0.1.4 微信修复后的维护者 ADT 为 `82df2c4c…`，每次构建的 `random-seed` 不同，哈希以本次 `payload.json` 为准）。`vroot` 仍为 `73d974be…`。
+- 同时确认 `payload/payload.json` 中的 `kernel_sha256` 与本机内核一致，并记录新的 `adt_sha256`（v0.1.1 旧 ADT 为 `ef84e2bc…`；v0.1.4/v0.1.5 微信修复后的维护者 ADT 为 `82df2c4c…`，每次构建的 `random-seed` 不同，哈希以本次 `payload.json` 为准）。维护者设备的 `vroot` 仍为 `73d974be…`；**其他设备/重新构建时应从本次 `payload.img` 提取 `kernel-next.macho.vroot` 并随 Next 包一起写入**（§7.1），不要再假设 vroot 跨机相同。
 
-### 5.5 微信 8.0.81 兼容性修复（v0.1.4 新增）
+### 5.5 微信 8.0.81 兼容性修复（v0.1.4 新增；v0.1.5 自动化）
+
+> **v0.1.5 推荐路径**：使用 [一键安装 skill](docs/oneclick-install.md) 时，`patches/0004-wechat-8.0.81-text-fixups.patch` 会自动应用；`build` 阶段从 `payload.img` 提取 ADT 并断言两条规则，缺失即失败。手工执行本节的命令仍然有效，适合复核或自定义构建。`apply_lab_patches.py` 也可单独完成补丁应用与 `--check` 校验。
 
 若目标设备要运行微信 8.0.81，需在 **iPadOS profile 的 `payload.text_fixups`** 中加入两条规则。原因、二进制定位与完整验证见 [微信 8.0.81 修复记录](docs/wechat-8.0.81.md)。
 
@@ -614,7 +642,7 @@ PY
    ```
 
    应看到两条 `WeChat,16484000/16484010` 规则；维护者构建的 `text-fixups` 表为 1222 B（21 条），ADT 为 `82df2c4c…`（你的 `unique-chip-id` / `random-seed` 不同，ADT 哈希会不同）。
-3. 在 §7.1 的 5 文件包中，用新 ADT 替换 `kernel-next.macho.adt` 并重算 `SHA256SUMS.txt`；内核与运行层文件保持不变。
+3. 在 §7.1 的 Next 包中，用新 ADT 替换 `kernel-next.macho.adt` 并重算 `SHA256SUMS.txt`；内核、vroot 与运行层文件按 §7.1 的 6 文件清单配套。
 4. 写入并启动 NEXT 后验证：`/chosen/text-fixups` 为 1222 B；串口出现
    `text-fixup: WeChat+0x16484000 (16 bytes) applied` 与 `text-fixup: WeChat+0x16484010 (12 bytes) applied`；
    微信 8.0.81 启动到扫码登录页且无新崩溃报告。第二阶段 Flutter MTLB 2.2 需要运行层已含
@@ -649,10 +677,13 @@ python3 scripts/build-anisetted.py --output build/runtime-stage/bin/unixnu-anise
 python3 nacd/scripts/build-nacd.py --output build/runtime-stage/bin/unixnu-nacd --pagesize 4096 --sign
 python3 sapd/scripts/build-sapd.py --output build/runtime-stage/bin/unixnu-sapd --pagesize 4096 --sign
 
+mkdir -p build/runtime-stage/daemons
 cp anisetted/org.unixnu.anisetted.plist build/runtime-stage/daemons/
 cp nacd/org.unixnu.nacd.plist build/runtime-stage/daemons/
 cp sapd/org.unixnu.sapd.plist build/runtime-stage/daemons/
 ```
+
+> `build-compat.py` 会重建 `build/runtime-stage`，因此 `daemons/` 目录必须在四个 `build-*.py` 之后、复制 plist 之前创建（#7 复现要点 3）。v0.1.5 的 `skills/opd2515-ipados27-install/scripts/auth_runtime.py` 已按此顺序自动执行。
 
 拉取 FairPlay 引擎（本地缓存/本地构建，不公开分发）：
 
@@ -692,7 +723,7 @@ clang++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined tests/test_apns_ze
 | `bin/unixnu-nacd` | `36e715380f4f8fa121b479ac0f94e346a1519318` |
 | `bin/unixnu-sapd` | `5426e012a9973069df54d7146237cf4af3763d59` |
 
-若不一致，检查分支 commit、`--pagesize 4096` 与源码是否被改动；不要将不一致的产物当成已验证组合。
+若不一致，先检查分支 commit、`--pagesize 4096` 与源码是否被改动。**跨工具链（例如不同 Xcode/macOS 版本）重建的 4 KiB 产物 CDHash 可能不同**；外部设备复测（#7）在 GitHub Actions `macos-26` / Xcode 26.6 下得到不同 CDHash，但 `codesign --verify --strict` 与 `Page size=4096` 通过、实机运行正常。确认签名与页大小后，可不加 `--require-verified-cdhashes` 合并；v0.1.5 的 `auth_runtime.py` 默认记录差异并验证签名/页大小，`--strict-cdhashes` 仅强制四个 AppleAuthStore 参考 CDHash。**launchd 合并缓存 CDHash 会随 base addon 的 launchd job 数变化**（纯净 base 715 jobs + 3 = 718，维护者含 `opd-debugd` 为 716 + 3 = 719），因此不纳入 strict 失败，只做记录。
 
 ### 6.3 准备基准运行层
 
@@ -720,6 +751,12 @@ python3 tools/build_auth_runtime.py \
 工具会：向基准 launchd 缓存加入 3 个 AppleAuthStore daemon 并 4 KiB 签名；把 `lib/`、`bin/`、FP 引擎、`GKCentralCache.momd` 叠加到基准 addon；把 5 个 CDHash 追加为 1 个 owner trust 模块。产物在 `./auth-runtime/appsync-addon.bin` 与 `./auth-runtime/appsync-owner-trust.bundle`，元数据在 `build_auth_runtime.json`。
 
 - 使用维护者当前已验证的 219eddb 基准运行时，输出应为 `849b5af1…` / `cf109d3f…`；旧 v0.1.0 基准为 `2174b0e0…` / `fd4dfc5f…`。使用不同的基准运行时（例如没有 `opd-debugd`）时，输出 addon/trust 哈希会不同，这是预期的。只要 4 个 AppleAuthStore CDHash 与 launchd 新缓存 CDHash 正确加入 trust，即可用于你自己的设备。
+- **纯净 Build #51.7 基准 addon 的 launchd 缓存（#7 复现要点 4）**：若 `--base-addon` 来自纯净上游缓存的 `appsync-addon.bin`，可能不含 `xpc/launchd.plist` / `xpc/launchd.plist.sig`，直接运行 `build_auth_runtime.py` 会报 `base addon has no xpc/launchd.plist(.sig)`。先从本机解密的 `24A446` `OS.dmg`（只读挂载）提取 `/System/Library/xpc/launchd.plist`，执行：
+  ```sh
+  codesign --force --sign - --pagesize 4096 --digest-algorithm sha256 \
+    --identifier org.unixnu.wifi.launchd-cache --detached launchd.plist.sig launchd.plist
+  ```
+  再经 `<WORK>/work/UniXNU/scripts/addon-add-dir.py` 把 `xpc/`（`launchd.plist` + `.sig`）打包进临时 base addon，然后把该临时 addon 作为 `--base-addon` 传入。`auth_runtime.py` 已自动完成提取、签名、打包与清理，手工流程仅用于复核。
 - 启动时 `lsof`/日志会显示 `store alignment mode=0x1 guid_len=12`（六个商店/账号进程）。
 
 ---
@@ -728,7 +765,7 @@ python3 tools/build_auth_runtime.py \
 
 > 只在 **ColorOS Root ADB** 下写 p17。**Stable 槽不动**。先备份当前 p17（512 MiB），再写入，最后做全盘回读。
 
-### 7.1 准备 `esp-update`（5 文件）
+### 7.1 准备 `esp-update`（6 文件，含 vroot）
 
 使用 §5 的内核与 ADT、§6 的合并运行层、发布参考菜单：
 
@@ -737,14 +774,15 @@ mkdir -p ./esp-update
 T="<WORK>/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27"
 cp "$T/kernel/kernel.macho" ./esp-update/kernel-next.macho
 mtype -i "$T/payload/payload.img" ::/EFI/UniXNU/Payloads/kernel.macho.adt > ./esp-update/kernel-next.macho.adt
+mtype -i "$T/payload/payload.img" ::/EFI/UniXNU/Payloads/kernel.macho.vroot > ./esp-update/kernel-next.macho.vroot
 cp ./auth-runtime/appsync-addon.bin ./esp-update/kernel-next.macho.gpuaddon
 cp ./auth-runtime/appsync-owner-trust.bundle ./esp-update/kernel-next.macho.trustcache
 cp "<release>/reference/unixnu.toml" ./esp-update/unixnu.toml
-(cd ./esp-update && shasum -a 256 kernel-next.macho kernel-next.macho.adt \
+(cd ./esp-update && shasum -a 256 kernel-next.macho kernel-next.macho.adt kernel-next.macho.vroot \
   kernel-next.macho.gpuaddon kernel-next.macho.trustcache unixnu.toml > SHA256SUMS.txt)
 ```
 
-> 只有当你重建的 `.vroot` 与设备现有 Next 槽不同时才需要额外包含 `kernel-next.macho.vroot`（并在 `SHA256SUMS.txt` 中列出）。v0.1.1 构建的 vroot 仍为 `73d974be…`，无需更改。
+> **v0.1.5 起固定包含 `kernel-next.macho.vroot`**，与 kernel/ADT/addon/trust 一起做 6/6 冷读。外部设备复测（#7）表明，重建内核时若 `unique_chip_id` / 数据卷 UUID 与源机不同，vroot 也可能不同；发布包不再假设 vroot 跨机一致。维护者设备自己的 vroot 仍为 `73d974be…`，但 skill 对任何设备都从本次 payload 提取并写入，避免跨机根卷不匹配。
 >
 > 不要用 `--rotate-to-next`：它会把 Stable 复制到 Next；本流程只需要更新 Next。`unixnu.toml` 使用 `reference/unixnu.toml`：Stable `appsync=0`、Next `appsync=1`、默认 Next。
 
@@ -771,7 +809,7 @@ shasum -a 256 ./p17.before.img
 python3 "$S/atomic_upgrade_p17.py" --upgrade-dir ./esp-update --slot next
 ```
 
-脚本会验证设备型号、解锁 BL、root、p17 type `0700`；把文件推到设备并逐项校验 SHA-256；在 p17 上以 `.tmp → sync → mv` 写入 5 个文件（Next 内核、ADT、gpuaddon、trustcache、解除菜单）；重新挂载只读后冷读校验 5/5，并确认 `IDENTITY.BIN` 哈希未变。
+脚本会验证设备型号、解锁 BL、root、p17 type `0700`；把文件推到设备并逐项校验 SHA-256；在 p17 上以 `.tmp → sync → mv` 写入 6 个文件（Next 内核、ADT、vroot、gpuaddon、trustcache、菜单）；重新挂载只读后冷读校验 6/6，并确认 `IDENTITY.BIN` 哈希未变。
 
 建议追加全盘回读（脚本本身只冷读写入文件，不是整盘回读）：
 
@@ -805,16 +843,18 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 - App Store 可打开；使用设备所有者本人 Apple ID 登录（含双重认证）；购买历史加载；免费应用获取/购买 → 下载 → 安装成功。
 - 设置 `store_align.txt` 默认为 `guid`（或不存在即默认）；不要改为 `guid,dt,ua` 除非明确需要并接受 iOS-only 应用 `OsIncompatible` 风险。
 
-### 8.3 内核修复与微信修复的验收（v0.1.1 + v0.1.4）
+### 8.3 内核修复与微信修复的验收（v0.1.1 + v0.1.5）
 
 - 应用索引：串口应出现 `[opd-files] present=0xffff`、`[opd-apps] union_stage=5 union_status=0 ls_status=-4`、`[opd-index] scanned=… matched=1 saved=1 failed=0 ignored=0 errno=0 roll=1`；缓存目录出现 `.opd-ls02-…bak`；主屏/搜索可打开预装应用（相机、Safari 等）。
 - 亮屏：锁屏后短按电源应恢复画面并解锁；串口可观察 `[dpu] wake bl fallback`（若系统已自行恢复亮度，该日志可以没有）。长时间、低电量与不同亮度仍需自行复测。
-- 微信 8.0.81：`/chosen/text-fixups` 为 1222 B（按 §5.5 加入两条 `WeChat` 规则后重建 ADT）；启动微信后串口出现 `text-fixup: WeChat+0x16484000 (16 bytes) applied` 与 `text-fixup: WeChat+0x16484010 (12 bytes) applied`；微信进入扫码登录页、无新崩溃报告。详见 [微信修复记录](docs/wechat-8.0.81.md)。
+- 微信 8.0.81：`/chosen/text-fixups` 为 1222 B（v0.1.5 skill 已自动应用 0004；手工流程见 §5.5）；启动微信后串口出现 `text-fixup: WeChat+0x16484000 (16 bytes) applied` 与 `text-fixup: WeChat+0x16484010 (12 bytes) applied`；微信进入扫码登录页、无新崩溃报告。用 skill 安装时可运行 `verify --serial-log <boot.log>` 自动核对；详见 [微信修复记录](docs/wechat-8.0.81.md)。
 - 参考：[wakeroll02 实机验证](docs/wakeroll02-verification.md)、[唤醒记录](docs/display-wake.md)、[应用索引](docs/app-index.md)。
 
 ### 8.4 验收边界（不要过度声称）
 
 已验证：免费应用登录/获取/下载/安装、王者荣耀 120 FPS、QQ/英雄联盟手游运行未发现异常、p17 Next 已升级 v0.1.1 + 219eddb 运行层 + 微信修复 ADT 并实机启动、wakeroll02 两项修复（三次启动、两次全程拔线）、B 站 HD 3.75.2/通用版 9.25.1 播放正常、微信 8.0.81 启动至扫码登录页（机主确认修复成功）。
+
+**v0.1.5 新增边界**：一键 skill 的主机测试、补丁应用/幂等、微信规则检查、构建配置切换、打包 dry-run 与发布校验已覆盖；底层构建/写入命令和微信 ADT 来自既有实机验证流程。**尚未**在第二台干净设备 + 新 IPSW 上完成一次从零到桌面（含微信）的 skill 端到端硬件验证；首次使用应保留 p17 备份与完整日志。PR #8 外部设备复测（#7）的 4 类问题已进入 skill/文档，但外部设备对新流程的复测仍待确认。
 
 仍未验证/已知问题：重启后的新 App Store 下载/安装；应用更新与收据持久化（部分安装 `Code=5002`）；长期多轮重启与未登录浏览；付费购买/订阅/内购；抖音卡首帧（[#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)）、QQ 飞车下载提示“设备不兼容”、自带 Music 无法正常播放（均为应用/系统兼容问题，非商店链路；微信 #4 与哔哩哔哩 #5 已修复关闭）；应用索引旧缓存失效根因；唤醒的连续十次/整夜/低电量/全亮度范围。详见 `docs/known-issues.md` 与 `docs/store-phase2.md`。
 
@@ -829,10 +869,13 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 | `setup_dualboot_p17.py` 提示 `BLKRRPART EBUSY` | 正常的两阶段：重启 ColorOS 后用 `--skip-partition --format-p17` 继续。 |
 | 内核构建缺 `strstr` 隐式声明 | 0060 之前的 0056 已把 `strstr` 换成内联 `strncmp`；确认补丁版本正确。 |
 | 内核重建后索引/唤醒失效 | 检查 `0001` 是否应用、`0061` 是否在 `series`；`./unixnu kernel` 会重建 XNU，未进 `series` 的本地修改会丢失。 |
-| AppleAuth CDHash 不一致 | 检查 fork commit `808f303`、`--pagesize 4096`、4 个构建脚本；不要混用 16 KiB 产物。 |
+| 全新 Data 上 `[opd-index] skipped precheck` / `ls_status=-3`，SpringBoard 循环重启 | 先用基线 Stable（`appsync=0`）启动一次创建 `/private/var/ngpu/ls-store-rebuilt-4`，再切 Next；v0.1.5 skill 的 first-time 流程已固化该顺序。不要为绕过而清空 Data 卷。 |
+| `base addon has no xpc/launchd.plist(.sig)` | 纯净 Build #51.7 base addon 缺 launchd 缓存；用 `auth_runtime.py` 自动提取/签名/合并，或按 §6.4 手工处理。 |
+| AppleAuth CDHash 不一致 | 检查 fork commit `808f303`、`--pagesize 4096`、4 个构建脚本；不要混用 16 KiB 产物。不同 Xcode/macOS 工具链可能产生不同 CDHash（#7 已实机验证），确认签名与 4096 页后可不加 `--require-verified-cdhashes` 合并。 |
+| 微信 ADT 提取后没有 `WeChat,16484…` 规则 | 规则必须位于 iPadOS profile 的 `payload.text_fixups`（不是顶层）；用 `apply_lab_patches.py` 应用 0004 后重跑 `build`。Skill 的 `build` 阶段会直接拒绝缺少规则的 ADT。 |
 | 商店/FairPlay 报错 | 确认 3 个 daemon 已启动、`/health` 正常、运行层 addon/trust 与内核匹配；先回滚 Stable 排查。 |
 | 启动黑屏/无法进入 | 菜单选 Stable；或 ColorOS 下写回 `p17.before.img`；不要清数据卷试探。 |
-| 首次启动 `disk2 not ready` / 黑屏 | 检查 p16 SHNGROOT v2、SHNGDATA 种子与首启 `data-reset=1`（仅首次）；参考上游 troubleshooting。 |
+| 首次启动 `disk2 not ready` / 黑屏 | 检查 p16 SHNGROOT v2、SHNGDATA 种子；写新 SHNGROOT 后需在菜单手动选择一次 `INIT`（`data-reset=1`），默认 STABLE 不会自动重置；参考上游 troubleshooting。 |
 
 硬性边界：不碰 Stable（除非明确回滚）、不改 GPT/loader/p16 头/ColorOS；不在 iPadOS 运行中写 p17；不公开 token/账号/镜像/运行层/完整日志；只使用本人 Apple ID 与有权应用。
 
@@ -845,10 +888,11 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 - [ ] 本地组装：上游 flasher 固定提交 + 6 个锁定仓库 + 自己设备的固件 + 官方 24A446 IPSW；产物未进入公开仓库。
 - [ ] 基线 Build #51.7 内核/运行层/启动镜像构建成功；p17 基线安装成功并首启验证。
 - [ ] 应用 `patches/0001`、XNU `0056–0061`（写入 `series`）、`KeyStoreProbe-bootargs.diff`；重建 172 补丁内核；标记检查全部通过（含 `.opd-ls02-`、`[opd-index]`、`[dpu] wake bl fallback`）。
+- [ ] 使用 v0.1.5 skill 时：确认 `patches/0004-wechat-8.0.81-text-fixups.patch` 已应用、`build` 阶段 ADT 含两条 `WeChat` 规则、`esp-update` 含本次 `kernel-next.macho.vroot`（6 文件）。
 - [ ] AppleAuthStore `opd2515-phase2` 4 KiB 产物构建；4 个 CDHash 与已验证值一致；主机测试通过。
 - [ ] `tools/build_auth_runtime.py` 合并成功；addon/trust 生成且 CDHash 已追加（维护者当前 219eddb 基准下应为 `849b5af1…` / `cf109d3f…`；旧 v0.1.0 基准为 `2174b0e0…` / `fd4dfc5f…`）。
-- [ ] 如需微信 8.0.81：按 §5.5 在 iPadOS profile 的 `payload.text_fixups` 加入两条 `WeChat` 规则并重建 ADT；Next 包中只替换 ADT；启动后串口确认两条 `text-fixup: WeChat+…` 并验证微信到登录页。
-- [ ] `atomic_upgrade_p17.py --slot next --dry-run` 通过；p17 全盘备份完成；Next 升级并冷读/回读校验通过；`IDENTITY.BIN` 未变；Stable 未动。
+- [ ] 微信 8.0.81：v0.1.5 skill 会自动应用 0004 并校验 ADT；若手工构建，按 §5.5 加入两条 `WeChat` 规则并重建 ADT；启动后串口确认两条 `text-fixup: WeChat+…` 并验证微信到登录页。
+- [ ] `atomic_upgrade_p17.py --slot next --dry-run` 通过（6 文件）；p17 全盘备份完成；Next 升级并冷读/回读校验通过；`IDENTITY.BIN` 未变；Stable 未动。
 - [ ] Next 启动检验：`build_id=a37fbc5a-wakeindex02`、Data 干净挂载、App Store 登录/获取/下载/安装、两项内核修复日志、微信修复（如已加入）、主屏/搜索/锁屏唤醒。
 - [ ] 交接记录只写脱敏摘要；回滚路径可用；公开文档不含任何设备秘密或 Apple 源码/二进制。
 
@@ -856,7 +900,7 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 
 ## 11. 来源与许可
 
-- 项目仓库与发布：<https://github.com/JeremyGeeker/opd2515-ipados-lab> · <https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.4>
+- 项目仓库与发布：<https://github.com/JeremyGeeker/opd2515-ipados-lab> · <https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.5>
 - 上游 iPadOS 刷机项目（Build #51.7，commit `f87ae55a…`）：<https://github.com/aigogogo123/opd2515-ipados27-flasher>
 - 上游基础项目（解锁/分区/源码基线，commit `a37fbc5a…`）：<https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release>
 - AppleAuthStore：<https://github.com/UniXNU/AppleAuthStore> · 本机 fork 分支：<https://github.com/JeremyGeeker/AppleAuthStore/tree/opd2515-phase2>

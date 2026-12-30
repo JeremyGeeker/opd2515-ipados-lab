@@ -19,6 +19,12 @@
 
 显示唤醒修复（issue #1）是板级源码补丁 [patches/0001-display-wake.patch](../0001-display-wake.patch)，修改 `board/opd2515/package/Opd2515DpuProbe.cpp`，同样在 v0.1.1 内核中。
 
+## 0061 的 `ls-store-rebuilt-4` 前置（#7）与 v0.1.5 skill
+
+0061 在重建索引前要求 `/private/var/ngpu/ls-store-rebuilt-4` 已存在；在从未以 `appsync=0` 启动过的全新 Data 卷上，首次直接启动 172 补丁 Next 可能打印 `[opd-index] skipped precheck` / `ls_status=-3`，随后 SpringBoard 因旧 `.csstore` 循环崩溃（issue #7）。**先在同一个 Data 卷上用 Build #51.7 基线 Stable（`appsync=0`）启动一次**，再切 Next，即可产生该标记。v0.1.5 的一键 skill 将这一顺序固化为 first-time 流程：首次启动菜单默认 `INIT`（写新 SHNGROOT 时）或 `STABLE`，完成首次启动后才允许升级 Next；`verify` 会检查日志中的 `skipped precheck` / `ls_status=-3`。0061 的内核逻辑本身未放宽，仍保留标记前置。
+
+README 与 `INSTALL_FROM_ZERO.md` 的 §5 说明如何在 `series` 中保留 0056–0061；v0.1.5 的 `skills/opd2515-ipados27-install/scripts/apply_lab_patches.py` 会幂等复制这些补丁、追加 `series` 并校验顺序。
+
 ## 重要依赖
 
 **内核不能单独启动。** 0056 会向 `akd`、`accountsd`、`appstored`、`installd` 等进程注入 `/usr/lib/libunixnu_apple_auth_store.dylib`，0059 会挂载 `/private/var/ngpu/lib` 与 `/private/var/ngpu/bin`。如果 Next 槽运行层 addon / owner trust 不包含对应的 AppleAuthStore 兼容库、daemon 与信任哈希，相关进程可能无法启动。请与匹配的运行层一起使用；不要只替换 `kernel-next.macho`。运行层的本地构建与合并见 [INSTALL_FROM_ZERO.md](../../INSTALL_FROM_ZERO.md) §6。

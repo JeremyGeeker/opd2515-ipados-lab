@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "skill": "opd2515-ipados27-install",
+  "version": "0.1.5",
+  "tag": "v0.1.5",
+  "release_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.5",
+  "repository": "https://github.com/JeremyGeeker/opd2515-ipados-lab",
+  "release_tarball_asset": "opd2515-ipados-lab-0.1.5.tar.gz",
+  "tarball_name": "opd2515-ipados-lab-0.1.5.tar.gz",
+  "tarball_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.5/opd2515-ipados-lab-0.1.5.tar.gz",
+  "tarball_sha256": "",
+  "tarball_bytes": 0,
+  "bundled": true,
+  "flasher": {
+    "repo": "https://github.com/aigogogo123/opd2515-ipados27-flasher.git",
+    "commit": "f87ae55a6fc3d476d13d2828f30e204149156407",
+    "manifest_sha256": "5222859446fbb0f8e2ca1dbbbe0be1e6a7009f85911e1d9791433304f38a5b0c",
+    "apply_build50_patches_sha256": "736cb0fe14ff8290425a557e5c461a2c799426363ee510035064f5ccb6f63904"
+  },
+  "wechat_fixups": [
+    "WeChat,16484000,cc2300d18c1140d1fe030daa8d0140f9,cc2300d18c0540d1fe030daa8d0140f9",
+    "WeChat,16484010,ebff9f926b3140918c010b8a,8c7fff101f2003d51f2003d5"
+  ],
+  "wechat_patch": "patches/0004-wechat-8.0.81-text-fixups.patch",
+  "entrypoint": "scripts/opd2515_oneclick_install.py",
+  "notes": "Standalone release builds replace tarball_sha256/tarball_bytes and set bundled=false; the copy inside the release tarball keeps bundled=true."
+}

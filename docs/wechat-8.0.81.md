@@ -2,6 +2,7 @@
 
 > 日期：2026-12-30 晚 · 设备：OPPO Pad Mini（OPD2515，SM8845P）· iPadOS 27.0.1（24A446）  
 > 状态：**已修复并实机验证**（v0.1.1 内核 + 新 ADT；issue [#4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) 已关闭）  
+> v0.1.5：修复不再只是文档——[一键安装 Agent Skill](oneclick-install.md) 通过 [`patches/0004-wechat-8.0.81-text-fixups.patch`](../patches/0004-wechat-8.0.81-text-fixups.patch) 在每次构建自动应用到 iPadOS profile 的 `payload.text_fixups`（19→21 条），并从 `payload.img` 提取 ADT 断言两条规则存在，缺失即失败。维护者设备组合不变（v0.1.1 内核 + 219eddb 运行层 + 微信修复 ADT），**v0.1.5 未写入设备**。
 > 适用应用：微信 8.0.81（8.0.81.35，`com.tencent.xin`，主程序 Mach-O UUID `4594C25C-3EB2-3723-BC39-BDE00C472847`）
 
 ## 结论
@@ -21,8 +22,15 @@ OPD2515 iPadOS 27 内核的 `vm_page_size` 为 4096，而微信模板按 16 KiB 
 
 修复后维护者设备上微信启动到登录页并保持运行；串口确认两条 fixup 已应用。机主确认微信修复成功。
 
-> 公开 Release **不包含** ADT（设备树包含设备专属 `unique-chip-id`）。本修复需要在你自己的
-> `board.toml` 中加入上面两条并重建 payload/ADT，详见[复现步骤](#复现步骤)。
+> 公开 Release **不包含** ADT（设备树包含设备专属 `unique-chip-id`）。**v0.1.5 起推荐直接使用[一键安装 Agent Skill](oneclick-install.md)**：`0004` 会自动把上面两条写入你自己的 `board.toml`（iPadOS profile 的 `payload.text_fixups`），并在 `build` 阶段断言 ADT 含两条规则；缺失时在写设备前失败。手工加入两条并重建 payload/ADT 的路径仍保留，详见[复现步骤](#复现步骤)。
+
+## v0.1.5：自动应用与校验（推荐）
+
+- **补丁**：[`patches/0004-wechat-8.0.81-text-fixups.patch`](../patches/0004-wechat-8.0.81-text-fixups.patch) 只修改 `board/opd2515/board.toml` 中 iPadOS profile 的 `payload.text_fixups`，把规则数从 19 条增加到 21 条，并在旁边保留 4 KiB 布局的说明注释；不改顶层数组、内核或运行层。
+- **应用**：skill 的 `patches` 阶段调用 [`scripts/apply_lab_patches.py`](../skills/opd2515-ipados27-install/scripts/apply_lab_patches.py) 幂等应用 `0001`、`0002`、XNU `0056`–`0061`、`KeyStoreProbe` 与 `0004`；若规则已存在则不重复添加，遇到半应用或重复规则会拒绝继续。
+- **校验**：`build` 阶段先 `./unixnu kernel`（172 补丁）与 `./unixnu payload`，再从 `payload.img` 提取 ADT，检查其与 `payload.json` 一致，并用 `strings` 断言 `WeChat,16484000…` 与 `WeChat,16484010…` 两条规则存在；**任一条缺失即构建失败，不会进入 `package`/`install`，也不会写设备**。
+- **Next 包**：v0.1.5 的 `esp-update` 为 **6 文件**（内核、ADT、从本次 `payload.img` 提取的 `kernel-next.macho.vroot`、addon、trustcache、`unixnu.toml`），`atomic_upgrade_p17.py --slot next` 冷读 **6/6**；v0.1.4 手工写入时的 5 文件/5/5 记录保留为历史。
+- **边界**：skill 整体尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证；本页的两条规则、ADT 校验与实机启动结果来自已完成的 v0.1.4 验证。BL 解锁与 p16 创建仍人工；详见 [oneclick-install.md](oneclick-install.md) 与 [known-issues · issue #7](known-issues.md#外部设备安装问题issue-7v015-已修复)。
 
 ## 崩溃现场
 
@@ -66,7 +74,7 @@ OPD2515 iPadOS 27 内核的 `vm_page_size` 为 4096，而微信模板按 16 KiB 
 
 ### 实机
 
-- 维护者设备：`p17 Next` 写入 5 文件升级包（仅 ADT 变化），5/5 冷读通过、`IDENTITY.BIN` 未动。
+- 维护者设备（v0.1.4）：`p17 Next` 写入 5 文件升级包（仅 ADT 变化），5/5 冷读通过、`IDENTITY.BIN` 未动。v0.1.5 的 skill 改用 6 文件包（含本次 payload 提取的 vroot）并做 6/6 冷读；**v0.1.5 未写入维护者设备**。
 - 启动 NEXT 后，`[opd-id] build_id=a37fbc5a-wakeindex02`，Data 正常挂载；设备树
   `/chosen/text-fixups` 为 1222 字节（与含 21 条规则的 ADT 一致）。
 - 启动微信 8.0.81 后串口出现：
@@ -89,6 +97,8 @@ bitcode SHA-256 全部通过。**运行层未改动，实机未出现 Impeller �
 
 ## 复现步骤
 
+> **v0.1.5 推荐路径**：直接使用[一键安装 Agent Skill](oneclick-install.md)，无需手工执行本节；skill 会自动应用 `0004` 并在 `build` 阶段校验 ADT 中两条 WeChat 规则。以下手工步骤保留用于复核、自定义构建或无法使用 skill 的场景。
+
 1. 在本地 `board.toml` 的 `os_overrides."ipados-27.0.1-24A446".payload.text_fixups` 中加入上面两条。
    注意：顶层 `/payload` 数组被 profiles 的 iPadOS overrides 整表替换，**不要只加到顶层数组**。
 2. 用本机原有 Data seed、运行层与 `unique-chip-id` 重新生成 payload/ADT（不重编内核二进制）：
@@ -100,10 +110,11 @@ bitcode SHA-256 全部通过。**运行层未改动，实机未出现 Impeller �
 
    实际参数按你的构建记录填写；构建输出 `payload/payload.img` 与 `payload/payload.json`。
    记录新的 `adt_sha256`。
-3. 从 `payload/payload.img` 取出 `EFI/UniXNU/Payloads/kernel.macho.adt`，替换 p17 Next 五文件包中的
+3. 从 `payload/payload.img` 取出 `EFI/UniXNU/Payloads/kernel.macho.adt`，替换 p17 Next 更新包中的
    `kernel-next.macho.adt`，重算 `SHA256SUMS.txt`；`kernel-next.macho` 与运行层文件保持原样。
+   v0.1.5 的 Next 包为 6 文件，还需从本次 `payload.img` 提取 `kernel-next.macho.vroot` 一并写入（跨机/重编后不得复用旧 vroot）；v0.1.4 的 5 文件包是历史记录。
 4. 先 `atomic_upgrade_p17.py --upgrade-dir ... --slot next --dry-run`；在 ColorOS root ADB 下先备份
-   p17，再 `--slot next` 冷读写入，确认 `IDENTITY.BIN` 未动、5/5 冷读通过。
+   p17，再 `--slot next` 冷读写入，确认 `IDENTITY.BIN` 未动、6/6 冷读通过（v0.1.4 的 5 文件写入为 5/5）。
 5. 启动 NEXT，串口确认两条 `text-fixup: WeChat+0x16484000/0x16484010` 日志，打开微信确认进入登录页。
    回滚路径：恢复写入前的 p17 备份，或 Boot Menu 选 `STABLE - iPadOS 27`。
 
@@ -114,5 +125,6 @@ bitcode SHA-256 全部通过。**运行层未改动，实机未出现 Impeller �
 
 - 登录后的聊天、支付、音视频通话与长期稳定性未在公开记录中展开；本页结论限于“启动不再崩溃并到达登录页”，
   机主已确认微信修复成功。
+- v0.1.5 的 skill 整体（含自动应用 `0004`、ADT 断言、6 文件 Next 包）尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证；微信规则与 ADT 的实机证据来自维护者设备上的 v0.1.4 验证。BL 解锁与 p16 创建仍人工，详见 [oneclick-install.md](oneclick-install.md)。
 - 抖音卡首帧（[#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)）、QQ 飞车下载“设备不兼容”、
   自带 Music 无法正常播放与微信修复相互独立，仍按各自 issue/文档跟踪。

@@ -18,6 +18,14 @@
 !/patches/xnu/*.patch
 !/patches/xnu/*.diff
 !/patches/xnu/*.md
+!/skills/
+!/skills/*/
+!/skills/*/SKILL.md
+!/skills/*/release.json
+!/skills/*/references/
+!/skills/*/references/*.md
+!/skills/*/scripts/
+!/skills/*/scripts/*.py
 !/tools/
 !/tools/*.py
 !/tests/

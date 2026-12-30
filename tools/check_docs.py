@@ -230,6 +230,9 @@ def check_version_sync(root: Path) -> list[str]:
         ("INSTALL_FROM_ZERO.md", f"v{version}"),
         ("CHANGELOG.md", f"v{version}"),
         ("docs/README.md", f"v{version}"),
+        ("docs/oneclick-install.md", f"v{version}"),
+        ("skills/opd2515-ipados27-install/SKILL.md", f"v{version}"),
+        ("skills/opd2515-ipados27-install/release.json", f'"version": "{version}"'),
         ("tools/verify_release.py", f'EXPECTED_VERSION = "{version}"'),
     ]
     for rel, needle in checks:

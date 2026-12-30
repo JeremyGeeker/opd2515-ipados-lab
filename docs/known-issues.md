@@ -1,7 +1,9 @@
 # OPD2515 当前问题与验收方法
 
-适用于 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。当前维护者设备运行 p17 Next = **v0.1.1 内核**（`a37fbc5a-wakeindex02`）+ **219eddb 运行层** + **微信修复 ADT**（p17 整盘 `7ec6ac0d…`），v0.1.1 已在本机实机启动并验证。下列观察来自同一台设备。P0 优先处理，P1 保留独立验证路径。
+适用于 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。当前维护者设备运行 p17 Next = **v0.1.1 内核**（`a37fbc5a-wakeindex02`）+ **219eddb 运行层** + **微信修复 ADT**（p17 整盘 `7ec6ac0d…`），v0.1.1 已在本机实机启动并验证；**v0.1.5 未写入设备**，组合与哈希不变。下列观察来自同一台设备。P0 优先处理，P1 保留独立验证路径。
 
+> 2026-12-30 晚更新（v0.1.5）：新增 [一键安装 Agent Skill](oneclick-install.md) 与 `patches/0004-wechat-8.0.81-text-fixups.patch`，微信 8.0.81 修复改由 skill 每次构建自动应用并在 ADT 中校验。**issue [#7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7) 的四类外部设备问题已在 v0.1.5 的 skill 中修复**：全新 Data 的 `0061` 标记前置改为 first-time 流程（默认 STABLE、不默认 NEXT；写新 SHNGROOT 时手动选 INIT 一次，再基线 STABLE 首次启动，之后才升级 Next；**0061 内核逻辑未改，标记前置保留**）、跨机 kernel/UUID/vroot（始终本地重编 + 6 文件 `esp-update` 含本次 vroot）、`daemons` 目录顺序、干净 base addon 缺 `xpc/launchd.plist(.sig)`（从本机解密 24A446 OS 镜像提取并 4 KiB detached 签名；跨工具链 CDHash 默认记录差异，`--strict-cdhashes` 仅强制四个 AppleAuthStore 参考 CDHash，launchd 缓存因 job 数不同只记录）。**边界：v0.1.5 尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证；BL 解锁与 p16 创建（§3.3）仍人工；维护者设备未写入 v0.1.5。** 详见[外部设备安装问题（issue #7）](#外部设备安装问题issue-7v015-已修复)与 [oneclick-install.md](oneclick-install.md)。
+>
 > 2026-12-30 晚更新（v0.1.4）：维护者设备已升级 p17 Next 到 v0.1.1 内核 + AppleAuthStore 219eddb 运行层 + 微信修复 ADT（`82df2c4c…`）；**#4 微信 8.0.81 启动崩溃已修复并关闭**，**#5 哔哩哔哩视频播放已解决并关闭**；剩余已知问题为 **#6 抖音卡首帧**、**QQ 飞车下载提示“设备不兼容”**、**自带 Music 无法正常播放**。微信修复细节见 [wechat-8.0.81.md](wechat-8.0.81.md)。
 >
 > 此前记录（保留）：AppleAuthStore Phase 2 已打通原生 App Store 的登录、购买、下载、安装与启动；机主实测王者荣耀 **120 FPS** 流畅运行；Phase 2 运行层已写入 p17 Next 槽并完成持久启动验证（登录会话与已安装应用保留）。最新结果与配置见 [商店 Phase 2 实测](store-phase2.md) 与 [p17 持久化记录](p17-persist.md)。下方「商店连接与登录」保留此前失败记录。
@@ -17,6 +19,9 @@
 | 已完成 | [#4 微信 8.0.81 启动崩溃](#4-微信-8081-启动崩溃) | 16 KiB 回调跳板模板与 4 KiB 页内核不兼容；加入两条 `WeChat` `text_fixups` 并重建 ADT 后启动到登录页、无新崩溃 | 机主确认修复成功；[微信修复记录](wechat-8.0.81.md) |
 | 已完成 | [#5 哔哩哔哩 9.25.1 视频无法播放](#5-哔哩哔哩-9251-视频无法播放) | renderer=0 补丁包（AVSampleBufferDisplayLayer/系统合成）在 B 站 HD 3.75.2 与通用版 9.25.1 播放正常 | 机主确认；issue #5 已关闭 |
 | 跟踪中 | [#6 抖音 41.7.0 卡首帧](#6-抖音-4170-卡首帧) | 41.7.0；声音正常、首帧可见但画面停住；冻结时 spindump 显示首帧后 TTVideoEngine 未继续提交新帧，`render-pipeline-label` 实验无效并已回滚 | 见 [issue #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)；下一步覆盖全部 commit/present、VideoToolbox 回调与解码/送显区分 |
+| 已修复（skill，端到端待验证） | [外部设备安装问题（#7）](#外部设备安装问题issue-7v015-已修复) | v0.1.5 修复四类外部设备问题：首次 Data 的 0061 标记前置流程、跨机 kernel/UUID/vroot、`daemons` 目录顺序、干净 base addon 的 launchd 缓存与跨工具链 CDHash；**尚未**在第二台干净设备 + 新 IPSW 上端到端验证 | 见该节与 [issue #7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7) |
+| 跟踪中 | [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10) | 社区反馈，仍 open；本页与 v0.1.5 未展开处理 | 见 issue #10 |
+| 跟踪中 | [#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) | 社区反馈，仍 open；本页与 v0.1.5 未展开处理 | 见 issue #11 |
 | 已知问题 | QQ 飞车 / 自带 Music | QQ 飞车无法下载并提示“设备不兼容”；自带 Music 无法正常播放；暂未单独立 issue | 待复现/定位 |
 | P0 | [界面流畅度](#界面流畅度) | 内屏约 120 Hz。切页与连续滚动的帧间隔分布不同；王者荣耀可 120 FPS 运行。视频无画面问题单列在应用兼容 #6 | 在同一套操作下对比响应时间和帧间隔，复测功耗与温度；视频路径按 issue 定位 |
 | P1 | [相机不能变焦](#相机与变焦) | 前后摄通过虚拟 UVC 接入，已找到对焦和曝光处理，未见变焦控制 | 后摄可调数码变焦，预览和成片取景一致，恢复 1× 正常 |
@@ -31,6 +36,7 @@
 - **根因（已确认）**：WeChat 的 16 KiB 回调跳板模板（文件偏移 `0x16484000`，与社区 8.0.80.34 模板逐字节一致）按 16 KiB 页布局计算数据页地址；OPD2515 内核 `vm_page_size=4096`，真实分配器把数据页与代码页放在相邻 4 KiB。9 份崩溃均为同一故障指令/槽位（`ldr x13,[x12]`，PC `0x121bb500c`、FAR `0x121bb10b8`、slot `+0xb8`）。
 - **修复**：在 iPadOS profile 的 `payload.text_fixups` 增加两条 `WeChat` 规则，把 slot 距离 `0x4000` 改为 `0x1000`，并以 `adr x12,#-0x1010; nop; nop` 取代 16 KiB mask；`./unixnu payload` 重建 ADT 后写入 Next。
 - **实机验证**：串口出现 `text-fixup: WeChat+0x16484000 (16 bytes) applied` 与 `+0x16484010 (12 bytes) applied`；微信启动至扫码登录页并保持运行，无新崩溃；机主确认修复成功。第二阶段 Flutter MTLB 2.2 由 219eddb 运行层的 `0100` 补丁覆盖，未改运行层。
+- **v0.1.5 自动化**：[`patches/0004-wechat-8.0.81-text-fixups.patch`](../patches/0004-wechat-8.0.81-text-fixups.patch) 只改 iPadOS profile 的 `payload.text_fixups`（19→21 条）；[一键安装 skill](oneclick-install.md) 每次构建自动应用，`build` 阶段从 `payload.img` 提取 ADT 并断言两条规则，缺失即失败并在写设备前中止。手工步骤仍保留在 [INSTALL_FROM_ZERO §5.5](../INSTALL_FROM_ZERO.md#55-微信-8081-兼容性修复v014-新增v015-自动化) 与 [wechat-8.0.81.md](wechat-8.0.81.md)。
 
 ### #5 哔哩哔哩 9.25.1 视频无法播放
 
@@ -55,6 +61,29 @@
 ### 自带 Music 无法正常播放
 
 - 现象：自带 Music 无法正常播放。未另开 issue；需采集播放失败时的日志与具体表现，区分解码、音频输出或渲染路径。
+
+## 外部设备安装问题（issue #7，v0.1.5 已修复）
+
+2026-12-30 在另一台干净设备 + 新 IPSW 上复测时暴露四类“下一位用户”问题，记录于 [issue #7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7)。v0.1.5 把修复固化进 [一键安装 Agent Skill](oneclick-install.md)（[`SKILL.md`](../skills/opd2515-ipados27-install/SKILL.md)）。**主机测试与包校验通过，但尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证。**
+
+1. **全新 Data 缺 `ls-store-rebuilt-4` 标记（#7 第 1 点）**
+   - `0061` 启动时先检查 `/private/var/ngpu/ls-store-rebuilt-4`；缺失会打印 `[opd-index] skipped precheck` / `ls_status=-3`，跳过旧 `.csstore` 清理，在部分 Data 卷上导致 SpringBoard 连续 `NSException` 崩溃并回 UniXNU。**0061 内核逻辑本身未改，标记前置保留。**
+   - v0.1.5 first-time 流程：先构建/安装 **Build #51.7 基线** Stable/Next；首次启动菜单默认 `STABLE`、不默认 NEXT；写新 SHNGROOT 时另含一次性 `INIT` 条目（需手动选择一次，避免无人值守重启重复 `data-reset=1`）；首次启动确认（`--first-boot-done`）前拒绝升级 Next；`verify` 检测 `skipped precheck`/`ls_status=-3` 并提示先启动 Stable 一次。
+   - 验收：全新 Data 先手动选择 `INIT`（如需）并启动基线 `STABLE` 一次，再切 NEXT；串口无 `[opd-index] skipped precheck` 与 `ls_status=-3`，主屏应用正常。详见 [SKILL §3](../skills/opd2515-ipados27-install/SKILL.md#3-first-time-device-no-p17-yet) 与 [`troubleshooting.md`](../skills/opd2515-ipados27-install/references/troubleshooting.md)。
+
+2. **跨机 kernel / UUID / vroot 不匹配（#7 第 2 点）**
+   - 内核绑定源机的 `unique_chip_id` 与卷 UUID；跨机直接使用发布包预编译内核会报 `Failed to mount root device @IOKitBSDInit.cpp:1001`。
+   - v0.1.5：skill 始终用本机随机 `unique_chip_id` 本地重编内核；`package` 固定包含从本次 `payload.img` 提取的 `kernel-next.macho.vroot`，`esp-update` 为 **6 文件**（内核、ADT、vroot、addon、trustcache、`unixnu.toml`），`atomic_upgrade_p17.py --slot next` 冷读 **6/6**。不要复用发布包预编译内核、他人 ADT 或 vroot。
+
+3. **`auth` 构建的 `daemons` 目录顺序（#7 第 3 点）**
+   - 干净 AppleAuthStore 构建在复制 daemon plist 时失败，因为 `build/runtime-stage/daemons` 尚未创建。
+   - v0.1.5 的 [`scripts/auth_runtime.py`](../skills/opd2515-ipados27-install/scripts/auth_runtime.py) 在四个 build 脚本之后、复制 plist 之前创建该目录。
+
+4. **干净 Build #51.7 base addon 缺 launchd 缓存；跨工具链 CDHash 差异（#7 第 4 点）**
+   - 纯净 base addon 可能缺 `xpc/launchd.plist` / `xpc/launchd.plist.sig`。
+   - v0.1.5：`auth_runtime.py` 从本机解密的 `24A446` OS 镜像只读提取 `/System/Library/xpc/launchd.plist`，以 `org.unixnu.wifi.launchd-cache`、4096 页做 detached 签名，并打包进临时 base addon 后再合并。默认校验签名与 4096 页、记录跨工具链 CDHash 差异但不失败（`verified_auth_cdhashes_match=false`）；`--strict-cdhashes` 仅强制四个 AppleAuthStore 参考 CDHash；launchd 缓存 CDHash 因 base addon 的 job 数不同（clean base 718 vs 维护者 719）只记录、不作为 strict 失败条件。
+
+**证据边界**：以上修复的底层命令来自 v0.1.1/v0.1.4 已验证流程，微信 `0004`/ADT 已实机验证；skill 整体（含上述 #7 修复）**尚未**在第二台干净设备 + 新 IPSW 上完成一次从零到桌面（含微信）的端到端硬件验证。**BL 解锁与 p16 分区创建（[INSTALL_FROM_ZERO §3.3](../INSTALL_FROM_ZERO.md#33-创建-p16-unixnu-分区仅当不存在时高危)）仍人工**，skill 在 p16 缺失时干净停止；需用户自备官方 24A446 IPSW；首次启动需人在场。v0.1.5 **未写入维护者设备**，维护者设备组合与 p17 哈希不变。首次真实运行应按受控维护操作，保留 p17 备份与完整日志。
 
 ## 商店购买与下载（已通过）
 

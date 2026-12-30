@@ -1,0 +1,23 @@
+diff --git a/board/opd2515/board.toml b/board/opd2515/board.toml
+index d10e039..eb94a8b 100644
+--- a/board/opd2515/board.toml
++++ b/board/opd2515/board.toml
+@@ -518,6 +518,18 @@ text_fixups = [
+   "dyld_shared_cache_arm64e.03,774b9f8,0000000000788940,0000000000688a40",
+   "dyld_shared_cache_arm64e.01,62112e0,0000000000788940,0000000000688a40",
+   "dyld_shared_cache_arm64e.03,774b9e8,0000000000207040,0000000000607340",
++  # WeChat 8.0.81 (Mach-O UUID 4594C25C-3EB2-3723-BC39-BDE00C472847) callback trampolines:
++  # the 16 KiB template at +0x16484000 assumes a 16 KiB page layout, but the runtime allocator
++  # follows vm_page_size (4 KiB on OPD2515).  Keep the 16 KiB slot reservation and the real
++  # allocator layout, and make the shared header compute the data page at code-0x1000 instead:
++  #   1) +0x16484000: sub x12,x12,#4,lsl #12 -> sub x12,x12,#1,lsl #12 (slot distance 0x1000).
++  #   2) +0x16484010: mov x11,#-0x10000 / add x11,x11,#0xc,lsl #12 / and x12,x12,x11
++  #      -> adr x12,#-0x1010 ; nop ; nop (x12 = data page base, then ldr/br).
++  # Verified on the 8.0.81 binary against the 8.0.80 template (byte-identical 0x4000 template)
++  # with Unicorn 4K-layout emulation (507 slots x 4 alignment phases), and in the kernel by
++  # vnode name "WeChat" through /chosen/text-fixups.
++  "WeChat,16484000,cc2300d18c1140d1fe030daa8d0140f9,cc2300d18c0540d1fe030daa8d0140f9",
++  "WeChat,16484010,ebff9f926b3140918c010b8a,8c7fff101f2003d51f2003d5",
+ ]
+ kernel_args = [
+   "cpus=8",

@@ -8,16 +8,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
-EXPECTED_VERSION = "0.1.4"
-EXPECTED_TAG = "v0.1.4"
-EXPECTED_RELEASE_KIND = "wechat_compatibility_and_docs_update"
+EXPECTED_VERSION = "0.1.5"
+EXPECTED_TAG = "v0.1.5"
+EXPECTED_RELEASE_KIND = "oneclick_install_skill_and_wechat_patch"
 EXPECTED_KERNEL_RELEASE = "v0.1.1"
 KERNEL_PATH = "kernel/kernel-next.macho"
 KERNEL_SHA256 = "02486c9729ad78137c278e7cfe71fbede8cf7aead54997471995baf3cf5ff5c1"
 KERNEL_SIZE = 97271808
+WECHAT_RULES = [
+    "WeChat,16484000,cc2300d18c1140d1fe030daa8d0140f9,cc2300d18c0540d1fe030daa8d0140f9",
+    "WeChat,16484010,ebff9f926b3140918c010b8a,8c7fff101f2003d51f2003d5",
+]
 REQUIRED_MARKERS = [
     "_csops_extract_teamid_from_blob",
     "_csops_extract_xml_entitlement_string",
@@ -250,6 +255,7 @@ def main() -> int:
         "tools/make_app_probe.py",
         "patches/xnu/README.md",
         "docs/README.md",
+        "docs/oneclick-install.md",
         "docs/wechat-8.0.81.md",
         "docs/store-phase2.md",
         "docs/store-phase2-evidence.md",
@@ -264,8 +270,20 @@ def main() -> int:
         "patches/0001-display-wake.patch",
         "patches/0002-store-seed-parents.patch",
         "patches/0003-apple-auth-store-guid-align.patch",
+        "patches/0004-wechat-8.0.81-text-fixups.patch",
+        "skills/opd2515-ipados27-install/SKILL.md",
+        "skills/opd2515-ipados27-install/release.json",
+        "skills/opd2515-ipados27-install/references/safety-redlines.md",
+        "skills/opd2515-ipados27-install/references/troubleshooting.md",
+        "skills/opd2515-ipados27-install/references/first-time-p16.md",
+        "skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py",
+        "skills/opd2515-ipados27-install/scripts/apply_lab_patches.py",
+        "skills/opd2515-ipados27-install/scripts/auth_runtime.py",
         "tests/test_apps.py",
+        "tests/test_apply_lab_patches.py",
+        "tests/test_auth_runtime.py",
         "tests/test_docs.py",
+        "tests/test_oneclick_install.py",
         "tests/test_probe.py",
         "tests/test_store.py",
         "tests/test_store_seed.py",
@@ -302,9 +320,74 @@ def main() -> int:
         ("INSTALL_FROM_ZERO.md", install),
         ("CHANGELOG.md", changelog),
         ("docs/README.md", docs_index),
+        ("docs/oneclick-install.md", (ROOT / "docs/oneclick-install.md").read_text(encoding="utf-8")
+         if (ROOT / "docs/oneclick-install.md").is_file() else ""),
+        ("skills/opd2515-ipados27-install/SKILL.md",
+         (ROOT / "skills/opd2515-ipados27-install/SKILL.md").read_text(encoding="utf-8")
+         if (ROOT / "skills/opd2515-ipados27-install/SKILL.md").is_file() else ""),
+        ("skills/opd2515-ipados27-install/release.json",
+         (ROOT / "skills/opd2515-ipados27-install/release.json").read_text(encoding="utf-8")
+         if (ROOT / "skills/opd2515-ipados27-install/release.json").is_file() else ""),
     ):
         check(f"v{EXPECTED_VERSION}" in text, f"{rel} does not mention v{EXPECTED_VERSION}")
     check(f"releases/tag/{EXPECTED_TAG}" in readme, f"README.md does not link release {EXPECTED_TAG}")
+
+    # --- v0.1.5 one-click skill and automatic WeChat fixup -------------------------
+    skill_manifest = manifest.get("oneclick_install") or {}
+    check(skill_manifest.get("skill_path") == "skills/opd2515-ipados27-install/SKILL.md",
+          "manifest.oneclick_install.skill_path missing/wrong")
+    check(skill_manifest.get("auto_wechat_fix") is True,
+          "manifest.oneclick_install.auto_wechat_fix must be true")
+    check(skill_manifest.get("standalone_asset") == f"opd2515-ipados27-install-skill-{EXPECTED_VERSION}.zip",
+          "manifest.oneclick_install.standalone_asset missing/wrong")
+    skill_dir = ROOT / "skills/opd2515-ipados27-install"
+    if (skill_dir / "release.json").is_file():
+        try:
+            skill_release = json.loads((skill_dir / "release.json").read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            skill_release = {}
+            errors.append(f"skill release.json invalid: {exc}")
+        check(skill_release.get("version") == EXPECTED_VERSION,
+              f"skill release.json version={skill_release.get('version')!r}")
+        check(skill_release.get("tag") == EXPECTED_TAG,
+              f"skill release.json tag={skill_release.get('tag')!r}")
+        check(skill_release.get("skill") == "opd2515-ipados27-install",
+              "skill release.json skill name wrong")
+        check(skill_release.get("wechat_fixups") == WECHAT_RULES,
+              "skill release.json WeChat rules wrong")
+        flasher = skill_release.get("flasher") or {}
+        check(flasher.get("commit") == "f87ae55a6fc3d476d13d2828f30e204149156407",
+              "skill release.json flasher commit wrong")
+        check(flasher.get("manifest_sha256") == "5222859446fbb0f8e2ca1dbbbe0be1e6a7009f85911e1d9791433304f38a5b0c",
+              "skill release.json flasher manifest hash wrong")
+        if skill_release.get("bundled") is True:
+            check(skill_release.get("tarball_sha256") in ("", None),
+                  "bundled release.json must not pin a self-referential tarball hash")
+        else:
+            check(bool(re.fullmatch(r"[0-9a-f]{64}", str(skill_release.get("tarball_sha256", "")))),
+                  "standalone skill release.json must pin tarball_sha256")
+    patch_path = ROOT / "patches/0004-wechat-8.0.81-text-fixups.patch"
+    if patch_path.is_file():
+        patch_text = patch_path.read_text(encoding="utf-8")
+        for rule in WECHAT_RULES:
+            check(rule in patch_text, f"0004 patch missing WeChat rule: {rule[:32]}...")
+        diff_headers = [line for line in patch_text.splitlines() if line.startswith("diff --git ")]
+        check(diff_headers == ["diff --git a/board/opd2515/board.toml b/board/opd2515/board.toml"],
+              f"0004 patch must only touch board.toml (got {diff_headers})")
+    apply_path = skill_dir / "scripts/apply_lab_patches.py"
+    if apply_path.is_file():
+        apply_text = apply_path.read_text(encoding="utf-8")
+        for rule in WECHAT_RULES:
+            check(rule in apply_text, "apply_lab_patches.py missing WeChat rule constant")
+    skill_text = (skill_dir / "SKILL.md").read_text(encoding="utf-8") if (skill_dir / "SKILL.md").is_file() else ""
+    check("0004-wechat-8.0.81-text-fixups.patch" in skill_text,
+          "SKILL.md must reference patches/0004-wechat-8.0.81-text-fixups.patch")
+    check("p16" in skill_text and "Bootloader unlock" in skill_text,
+          "SKILL.md must state the BL-unlock/p16 boundary")
+    install_text = install
+    check("0004-wechat-8.0.81-text-fixups.patch" in install_text or "0004" in install_text,
+          "INSTALL_FROM_ZERO.md must mention the automatic WeChat patch 0004")
+    check("vroot" in install_text, "INSTALL_FROM_ZERO.md must mention the 6-file / vroot bundle")
 
     # --- Runtime dependency disclosure --------------------------------------------
     runtime = manifest.get("runtime_requirements") or {}
