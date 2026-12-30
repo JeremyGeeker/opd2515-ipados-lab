@@ -6,29 +6,29 @@
 ![设备](https://img.shields.io/badge/device-OPD2515%20%7C%20iPadOS%2027.0.1%20(24A446)-1f6feb)
 [![App Store](https://img.shields.io/badge/App%20Store-working-brightgreen)](docs/store-phase2.md)
 [![Honor of Kings](https://img.shields.io/badge/Honor%20of%20Kings-120%20FPS-brightgreen)](docs/store-phase2.md)
-[![Agent guide](https://img.shields.io/badge/agent-guide%200.1.3-blue)](AGENT_README.md)
+[![Agent guide](https://img.shields.io/badge/agent-guide%200.1.4-blue)](AGENT_README.md)
 [![Install 0→1](https://img.shields.io/badge/install-0%E2%86%921-blue)](INSTALL_FROM_ZERO.md)
 
 **OPPO Pad Mini（OPD2515，SM8845P）iPadOS 27 社区移植的增量补丁、主机回归测试与实机记录。**
 
-> **当前快照（2026-12-30）**：原生 App Store 登录、获取/购买、下载、安装已打通；王者荣耀实机 **120 FPS**；QQ 音乐完整可用；显示唤醒与索引修复已纳入 172 补丁内核。**维护者设备仍运行 v0.1.0**（v0.1.1 的 Next 更新已构建、dry-run 通过，待机主写入）。应用兼容 [#4 微信启动崩溃](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)、[#5 哔哩哔哩视频无法播放](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)、[#6 抖音只有声音没有画面](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) 仍 open。最新发布 **[v0.1.3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.3)**（文档与打包更新；内核与 v0.1.1 相同）。
+> **当前快照（2026-12-30 晚）**：原生 App Store 登录、获取/购买、下载、安装已打通；王者荣耀实机 **120 FPS**；QQ 音乐完整可用；B 站 HD 3.75.2 / 通用版 9.25.1 正常；**微信 8.0.81 启动闪退已修复**（两条 WeChat `text_fixups` + 重建 ADT，启动到扫码登录页）。维护者设备已运行 **v0.1.1 内核 + 219eddb 运行层 + 微信修复 ADT**（p17 Next `7ec6ac0d…`）；显示唤醒与索引修复已随 v0.1.1 实机启动验证。当前已知问题：[#6 抖音 41.7.0 卡首帧](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)、QQ 飞车下载提示设备不兼容、自带 Music 无法正常播放。最新发布 **[v0.1.4](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.4)**（微信修复 + 文档更新；内核二进制与 v0.1.1 相同）。
 
 ## 从这里开始
 
 | 我想…… | 推荐路径 |
 |---|---|
-| 安装 / 升级设备 | [v0.1.3 发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.3) → [从 0 到 1 安装指南](INSTALL_FROM_ZERO.md) → [Agent 执行指南](AGENT_README.md) |
+| 安装 / 升级设备 | [v0.1.4 发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.4) → [从 0 到 1 安装指南](INSTALL_FROM_ZERO.md) → [Agent 执行指南](AGENT_README.md) |
 | 判断当前状态与证据 | [实机状态](#实机状态) → [文档索引](docs/README.md) → [已知问题](docs/known-issues.md) |
 | 复现 / 贡献 / 了解发布流程 | [CHANGELOG](CHANGELOG.md) → [CONTRIBUTING](CONTRIBUTING.md) → [SECURITY](SECURITY.md) |
 | 查来源、许可与致谢 | [UPSTREAM](UPSTREAM.md) → [INSTALL §12 参考项目与致谢](INSTALL_FROM_ZERO.md#12-参考项目与致谢) |
 
-## 下载与 Agent 执行包（v0.1.3）
+## 下载与 Agent 执行包（v0.1.4）
 
-**[v0.1.3 Release](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.3)** · **[从 0 到 1 安装指南](INSTALL_FROM_ZERO.md)** · **[Agent / 维护者执行指南](AGENT_README.md)** · **[内核说明与披露](AGENT_README.md#3-硬性约束必须遵守)**
+**[v0.1.4 Release](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.4)** · **[从 0 到 1 安装指南](INSTALL_FROM_ZERO.md)** · **[Agent / 维护者执行指南](AGENT_README.md)** · **[内核说明与披露](AGENT_README.md#3-硬性约束必须遵守)**
 
-> **v0.1.3 是文档与打包更新**：发布包改为**镜像公开仓库结构**，首次包含 `tests/`、全部公开 `tools/`、文档索引、CHANGELOG、CONTRIBUTING、SECURITY 与 GitHub 模板；解压后即可离线做完整性校验、单元测试与文档检查。内核二进制（`02486c97…`）、ADT、运行层哈希与设备状态均沿用 v0.1.1，不涉及新的设备写入。v0.1.1/v0.1.2 保留供审计。
+> **v0.1.4 是微信兼容性与文档更新**：新增 [微信 8.0.81 启动崩溃修复](docs/wechat-8.0.81.md) 的两条 `WeChat` `text-fixups` 说明与实机证据；同步最新设备状态（v0.1.1 内核 + 219eddb 运行层 + 微信修复 ADT）、B 站/微信已解决与剩余已知问题。**内核二进制（`02486c97…`）与内核版本仍与 v0.1.1 相同；ADT 与运行层不随公开包发布**，微信修复需按文档在你自己的 `board.toml` 中加入两条规则并重建 ADT。v0.1.1–v0.1.3 保留供审计。
 
-发布附件提供可直接交给其他 Agent 执行的成品包 `opd2515-ipados-lab-0.1.3.tar.gz`，以及独立内核、总览、Agent 指南、安装指南和校验文件：
+发布附件提供可直接交给其他 Agent 执行的成品包 `opd2515-ipados-lab-0.1.4.tar.gz`，以及独立内核、总览、Agent 指南、安装指南和校验文件：
 
 - `kernel/kernel-next.macho` — 172 补丁内核（AppleAuthStore + 唤醒修正 + LaunchServices 索引重建；构建号 `a37fbc5a-wakeindex02`，97,271,808 B，SHA-256 `02486c9729ad78137c278e7cfe71fbede8cf7aead54997471995baf3cf5ff5c1`）
 - `INSTALL_FROM_ZERO.md` — 详细 0→1 安装指南：BL 解锁前置仅参考原项目；解锁后 GBL/Root 核验、p16 分区、SHNGROOT、本地组装 iPadOS 源码/资产、172 补丁内核、AppleAuthStore 运行层、Next 更新、验收与回滚全部直接收录（参考项目与作者致谢见 §12）
@@ -58,28 +58,30 @@ python3 tools/check_docs.py
 | 能力 | 状态 | 证据 / 说明 |
 |---|---|---|
 | App Store 登录、购买、下载、安装 | ✅ 已实测 | Apple ID 登录与双重认证、免费应用获取/下载/安装；默认 `guid` 模式；[Phase 2 实测](docs/store-phase2.md) |
-| p17 Next 槽持久启动 | ✅ v0.1.0 已验证 / v0.1.1 内核待写入（v0.1.3 同） | v0.1.0：`boot=esp`、内核 `a37fbc5a-8c066d76`，重启后登录会话与已安装应用保留；[p17 持久化记录](docs/p17-persist.md)。v0.1.1 内核 `a37fbc5a-wakeindex02`（172 补丁）已构建并通过主机校验，Next 更新包 dry-run 通过，机主暂缓写入；v0.1.2/v0.1.3 未改变内核 |
+| p17 Next 槽持久启动 | ✅ 已写入并实机验证 | v0.1.1 内核 `a37fbc5a-wakeindex02`（172 补丁）+ 219eddb 运行层 + 微信修复 ADT（p17 `7ec6ac0d…`）；重启后登录会话、已安装应用与微信修复保留；[p17 持久化记录](docs/p17-persist.md) · [微信修复](docs/wechat-8.0.81.md) |
 | 王者荣耀 `com.tencent.smoba` | ✅ 120 FPS | 安装成功；机主实测 120 帧流畅运行；进程运行中，无 smoba 崩溃报告 |
 | QQ 音乐 `com.tencent.QQMusic` | ✅ 完整可用 | 购买 → 下载 → 安装 → 打开/播放正常（MacAppStore 明文 IPA 路径，`guid,dt,ua` 模式） |
-| 抖音 `com.ss.iphone.ugc.Aweme` | ⚠️ 只有声音没有画面 | 41.7.0；启动与音频正常，自研 TTVideoEngine/渲染链无画面；[issue #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) |
-| 微信 `com.tencent.xin` | ⚠️ 安装成功 / 启动崩溃 | 8.0.81；购买、下载、安装及 `WeChat.sinf` 成功；主线程进入匿名 RWX 动态代码后访问 4K 页边界外地址（SIGSEGV）；[issue #4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) |
-| 哔哩哔哩 `tv.danmaku.bilianime` | ⚠️ 视频无法播放 | 9.25.1；AV1 硬解 401/74/83/386 帧（dropped 0）且 Metal 编译成功，但自研播放器渲染无画面；[issue #5](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5) |
-| 锁屏唤醒 OLED | ✅ 已修复并实机验证 | wakeroll02 三次启动（两次全程拔线）通过；v0.1.1 内核已重新包含（v0.1.2/v0.1.3 同；当前设备 p17 待写入）；[验证记录](docs/wakeroll02-verification.md) · [补丁 0001](patches/0001-display-wake.patch) |
-| 重启后主屏应用索引 | ✅ 已修复并三轮验证 | 三次启动均 8 应用/16 项文件通过、索引备份成功；v0.1.1 内核已重新包含 XNU 0061（v0.1.2/v0.1.3 同；当前设备 p17 待写入）；根因仍在追踪，[诊断与修复](docs/app-index.md) |
+| QQ / 英雄联盟手游 | ✅ 运行未发现异常 | 机主确认；未单独采集日志 |
+| 抖音 `com.ss.iphone.ugc.Aweme` | ⚠️ 卡首帧 | 41.7.0；有声音、首帧可见但画面停住；[issue #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) |
+| 微信 `com.tencent.xin` | ✅ 启动闪退已修复 | 8.0.81；两条 WeChat `text_fixups` + 重建 ADT 后启动到扫码登录页，无新崩溃；机主确认修复成功；[issue #4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) · [修复记录](docs/wechat-8.0.81.md) |
+| 哔哩哔哩 `tv.danmaku.bilianime` / HD | ✅ 视频播放正常 | HD 3.75.2 与通用版 9.25.1 使用 renderer=0 补丁包，冷启动与播放正常；[issue #5](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)（已关闭） |
+| QQ 飞车 / 自带 Music | ⚠️ 已知问题 | QQ 飞车下载提示“设备不兼容”；自带 Music 无法正常播放；待复现/定位 |
+| 锁屏唤醒 OLED | ✅ 已修复并实机验证 | wakeroll02 三次启动通过；v0.1.1 内核已在本机 NEXT 实机启动验证；[验证记录](docs/wakeroll02-verification.md) · [补丁 0001](patches/0001-display-wake.patch) |
+| 重启后主屏应用索引 | ✅ 已修复并三轮验证 | 三次启动均 8 应用/16 项文件通过、索引备份成功；v0.1.1 内核已重新包含 XNU 0061 并实机启动；根因仍在追踪，[诊断与修复](docs/app-index.md) |
 | 相机数码变焦 | ⏳ 待实现 | [当前问题与验收方法](docs/known-issues.md#相机与变焦) |
 
 > 上述应用均为正常授权的免费应用；账号、密码、验证码、令牌、设备身份与完整串口日志不会写入仓库。  
-> 2026-12-30 已将 Phase 2 运行层写入 p17 Next 槽并持久启动验证：登录会话与已安装应用保留；Stable 保持原版回退。v0.1.1 进一步把 v0.1.0 重建时丢失的唤醒与索引修复合并回内核；v0.1.2/v0.1.3 未改变内核。候选 p17 相对当前 `930f40c5…` 只改 Next 槽的 kernel 与 ADT，已通过上游 dry-run，但机主选择暂不写入，当前设备仍运行 v0.1.0 内核。重启后新下载/安装与长期多轮重启稳定性待补测。
+> 2026-12-30 已将 p17 Next 升级到 v0.1.1 内核 + 219eddb 运行层 + 微信修复 ADT，并完成重启验收；Stable 保持原版回退。微信修复只改 ADT 中的 `text_fixups`（内核/运行层字节不变）。重启后新下载/安装与长期多轮重启稳定性待补测。
 
-### 应用兼容问题（open issues）
+### 应用兼容问题（当前状态）
 
 | Issue | 现象 | 已确认原因 / 证据 |
 |---|---|---|
-| [#4 微信启动崩溃](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) | 8.0.81 启动即闪退 | 4 份 `.ips` 模式一致：主线程经 `-[UINavigationController initWithRootViewController:]` 进入匿名 RWX 动态代码，FAR 恒为 4K 映射页末端 +0xb8，触发 SIGSEGV；指向 WeChat 动态代码/JIT/反篡改与 4K 页布局兼容性，非安装/商店链路 |
-| [#5 哔哩哔哩视频无法播放](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5) | 9.25.1 打开视频无画面 | `videocodecd` 显示 AV1 硬解成功（401/74/83/386 帧，dropped 0）、Metal 编译成功；系统 AVPlayer H.264 显示正常；问题在 Bilibili 自研 IJK 播放器渲染/呈现链 |
-| [#6 抖音只有声音没有画面](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) | 41.7.0 有声音无画面 | 排除安装、音频、通用 GPU 与解码器缺失（VT 探测 H.264/HEVC/AV1=1）；问题定位在 TTVideoEngine/AWEDemaciaPlayer 自研视频渲染链；具体解码/渲染失败点待解锁复现日志确认 |
+| [#4 微信启动崩溃](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) | ✅ 已修复并关闭 | 16 KiB 回调跳板模板与 4 KiB 页布局不兼容；两条 WeChat `text_fixups` 后启动到登录页、无新崩溃；[修复记录](docs/wechat-8.0.81.md) |
+| [#5 哔哩哔哩视频无法播放](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5) | ✅ 已解决并关闭 | renderer=0（AVSampleBufferDisplayLayer/系统合成）补丁包使 HD 3.75.2 与通用版 9.25.1 正常播放 |
+| [#6 抖音只有声音没有画面](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) | ⚠️ 仍 open：有声音、首帧可见但停在首帧 | 受控 spindump：首帧后 TTVideoEngine 未再向 Metal 前端提交新帧；`render-pipeline-label` 实验无效并已回滚 |
 
-完整日志证据与验收项见 [known-issues.md · 应用兼容问题](docs/known-issues.md#应用兼容问题2026-12-30open) 与各 issue。
+完整日志证据与验收项见 [known-issues.md · 应用兼容问题](docs/known-issues.md#应用兼容问题2026-12-30最新状态) 与各 issue。
 
 ## 为什么能打通 App Store
 
@@ -113,7 +115,7 @@ flowchart LR
 |---|---|
 | [文档索引与阅读路径](docs/README.md) | 当前状态快照、按身份阅读路径、全部文档的性质与“是否代表最新结论”、文档约定 |
 | [从 0 到 1 安装指南](INSTALL_FROM_ZERO.md) | 完整安装流程：BL 解锁前置仅参考原项目；解锁后 GBL/Root 核验、p16 分区、SHNGROOT、本地组装 iPadOS 源码/资产、172 补丁内核、AppleAuthStore 运行层、Next 更新、验收与回滚直接收录；§12 参考项目与致谢 |
-| [Agent / 维护者执行指南](AGENT_README.md) | v0.1.3 成品包说明、校验值、硬性约束、Step 0–7 执行流程、回滚与交接清单 |
+| [Agent / 维护者执行指南](AGENT_README.md) | v0.1.4 成品包说明、校验值、硬性约束、Step 0–7 执行流程、回滚与交接清单 |
 | [变更日志](CHANGELOG.md) | 各版本新增/变更/未改变项与发布链接 |
 | [贡献指南](CONTRIBUTING.md) · [安全与隐私策略](SECURITY.md) | 可贡献内容、证据标准、测试与发布流程、敏感信息边界与漏洞报告 |
 | [唤醒与索引实机验证](docs/wakeroll02-verification.md) | wakeroll02 三次启动（两次全程拔线）的亮屏、应用索引与数据记录；v0.1.0 回归与 v0.1.1 恢复说明 |
@@ -121,6 +123,7 @@ flowchart LR
 | [p17 持久化记录](docs/p17-persist.md) | p17 Next 槽写入信息、全盘回读与持久启动验证 |
 | [商店 Phase 2 脱敏证据](docs/store-phase2-evidence.md) | 可机读的脱敏状态记录 |
 | [当前问题与验收方法](docs/known-issues.md) | P0/P1 问题、复现记录与证据边界 |
+| [微信 8.0.81 修复记录](docs/wechat-8.0.81.md) | 启动闪退根因、两条 `text_fixups`、主机/实机验证与复现步骤 |
 | [App Store 移植评估](docs/store-port.md) | 与小米 13、iDroid 等对照，以及历史排查 |
 | [锁屏唤醒记录](docs/display-wake.md) | 显示唤醒修复与实机验证 |
 | [应用索引诊断](docs/app-index.md) | 重启后主屏应用可见性检查 |
@@ -129,6 +132,7 @@ flowchart LR
 
 ## 近期更新
 
+- **2026-12-30** — 发布 **[v0.1.4](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.4)**（微信修复 + 文档更新）：新增 [微信 8.0.81 启动崩溃修复](docs/wechat-8.0.81.md) 记录与两条 `WeChat` `text_fixups`；维护者设备已升级 v0.1.1 + 219eddb + 微信修复 ADT；B 站与微信问题已解决关闭，已知问题更新为抖音卡首帧、QQ 飞车下载不兼容、自带 Music 无法播放。内核二进制仍与 v0.1.1 相同。
 - **2026-12-30** — 发布 **[v0.1.3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.3)**（文档与打包更新）：发布包改为镜像公开仓库结构，首次包含 `tests/`、全部 `tools/`、`docs/README.md`、CHANGELOG/CONTRIBUTING/SECURITY 与 GitHub 模板；新增 `tools/check_docs.py`、`tests/test_docs.py` 并接入 CI；README 英文概览修正应用状态、新增“从这里开始”导航；独立指南附件改用仓库同名 `AGENT_README.md`。内核、ADT、运行层哈希与设备状态均与 v0.1.1 相同。
 - **2026-12-30** — 发布 **[v0.1.2](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.2)**（文档更新）：将 **BL 解锁后的完整安装过程直接写入 [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md)**——GBL/Root 核验、p16 分区（GPT/F2FS 在线缩容命令）、SHNGROOT v2/Data 种子、基线 p17、172 补丁内核、AppleAuthStore、Next 更新与验收全部在本项目内；仅 BL 解锁前置声明参考原项目，并在 §12 向参考项目与上游作者致谢。同步新增应用兼容 issues：[#4 微信启动崩溃](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)、[#5 哔哩哔哩视频无法播放](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)、[#6 抖音只有声音没有画面](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)。内核二进制、ADT 与运行层哈希与 v0.1.1 相同；设备仍运行 v0.1.0，Next 更新仍待机主写入。
 - **2026-12-30** — 发布 **[v0.1.1](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.1)**：新增初版 [从 0 到 1 安装指南](INSTALL_FROM_ZERO.md)（当时的指南仅把 BL 解锁前置交由原项目；v0.1.2 已直接收录 BL 解锁后的完整流程）；恢复 v0.1.0 内核丢失的唤醒 0001 与索引 0061 修复，重建 172 补丁内核（`02486c97…`）；新增可复现运行层合并工具 `tools/build_auth_runtime.py`、XNU 0061 与 `KeyStoreProbe-bootargs.diff`；关闭 issue #1/#2。v0.1.0 保留但内核已被取代。
@@ -156,7 +160,7 @@ python3 tools/check_wake.py --fetch
 - `docs/README.md` — 文档索引、当前状态快照、阅读路径与文档约定
 - `patches/` — 增量补丁（显示唤醒、商店种子父目录、AppleAuthStore GUID 对齐）；`patches/xnu/` 收录 6 个 XNU 增量补丁、`KeyStoreProbe-bootargs.diff` 与说明
 - `tests/`、`tools/` — 主机回归测试（含文档检查）、只读检查工具、发布包离线校验器 `verify_release.py` 与本地运行层合并工具 `build_auth_runtime.py`
-- `AGENT_README.md` — 面向其他 Agent 与维护者的 v0.1.3 执行指南（发布包内同名；`README.md` 为项目总览）
+- `AGENT_README.md` — 面向其他 Agent 与维护者的 v0.1.4 执行指南（发布包内同名；`README.md` 为项目总览）
 - `INSTALL_FROM_ZERO.md` — 详细 0→1 安装指南
 - `CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md`、`.github/` — 版本历史、贡献规范、安全与隐私策略、issue/PR 模板与 CI
 - `UPSTREAM.md`、`upstreams.json`、`LICENSE` — 构建来源、提交号与许可
@@ -172,13 +176,13 @@ python3 tools/check_wake.py --fetch
 
 Community bring-up of iPadOS 27.0.1 (24A446) on the OPPO Pad Mini (OPD2515, SM8845P).
 
-**Current snapshot (2026-12-30).** Native App Store sign-in, free-app purchase, download and installation work; Honor of Kings runs at 120 FPS; QQ Music works end to end. The store fix aligns `AMSDevice` / `SSDevice` GUIDs with the persistent 12-hex `store_guid` (upstream [UniXNU/AppleAuthStore #13](https://github.com/UniXNU/AppleAuthStore/pull/13)). The Phase 2 runtime has been written to the p17 Next slot and verified on a persistent `boot=esp` boot (login session and installed apps retained; Stable remains the original fallback). **The maintainer tablet still runs v0.1.0**: the v0.1.1 Next update (172-patch kernel, build `a37fbc5a-wakeindex02`, SHA-256 `02486c97…`) is built and host-verified but was not written by the owner. Display wake (`0001`) and LaunchServices index rebuild (`0061`) were hardware-verified on wakeroll02 and are merged into that 172-patch kernel.
+**Current snapshot (2026-12-30 evening).** Native App Store sign-in, free-app purchase, download and installation work; Honor of Kings runs at 120 FPS; QQ Music works end to end; Bilibili HD 3.75.2 and universal 9.25.1 play video with the renderer=0 patched IPAs; **WeChat 8.0.81 no longer crashes at launch** after two WeChat `text_fixups` and an ADT rebuild (reaches the QR login screen). The maintainer tablet runs v0.1.1 (172-patch kernel, build `a37fbc5a-wakeindex02`, SHA-256 `02486c97…`) + the 219eddb runtime + the WeChat-fix ADT (p17 Next `7ec6ac0d…`); Stable remains the fallback. Display wake (`0001`) and LaunchServices index rebuild (`0061`) are merged into that kernel and were verified on the maintainer device.
 
-**Open app-compatibility issues.** [#4 WeChat 8.0.81 launch crash](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4): four consistent crash reports show a main-thread SIGSEGV in anonymous RWX dynamic code just past a 4K mapped page boundary, pointing to dynamic-code/JIT/anti-tamper compatibility with the 4K layout. [#5 Bilibili 9.25.1 playback](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5): AV1 hardware decode (401/74/83/386 frames, 0 dropped) and Metal compilation succeed, and system AVPlayer H.264 displays, localizing the failure to Bilibili's custom IJK/render path. [#6 Douyin 41.7.0 audio-only](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6): custom TTVideoEngine/ByteVC/Metal stack; installation, audio, general GPU and decoder availability are ruled out, while the exact decode-vs-render failure point awaits a failure-instant log (the device was locked). None of the three is a store purchase/download/install or AppleAuthStore issue.
+**Known issues.** [#6 Douyin 41.7.0](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) shows audio and the first video frame but freezes on that frame (TTVideoEngine stops submitting new frames after the first frame; the `render-pipeline-label` experiment was reverted). QQ Speed cannot download (“device incompatible”) and the built-in Music app does not play properly. [#4 WeChat launch crash](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) and [#5 Bilibili playback](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5) are fixed and closed; see [docs/wechat-8.0.81.md](docs/wechat-8.0.81.md).
 
-**Releases.** **v0.1.3** is a documentation and packaging refresh: it ships the same v0.1.1 172-patch kernel, ADT, runtime hashes and vroot unchanged. The release package now mirrors the public repository layout and adds `README.md`, `AGENT_README.md`, `docs/README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, `tests/`, all public `tools/` and `.github/` templates, so it is self-contained for offline verification, host tests and document checks. **v0.1.2** made the post-BL-unlock installation flow direct: only bootloader unlock itself references the original project (`GuangYiDing/OPPO-Pad-Mini-macOS-Release`), and everything after BL unlock — GBL/root verification, p16 partitioning, SHNGROOT v2, Data seed, local iPadOS assembly, patched kernel, AppleAuthStore runtime, baseline p17, Next update and rollback — is written in `INSTALL_FROM_ZERO.md` (§3.2–§8), with reference projects and authors credited in §12. **v0.1.1** restored the wake and index fixes that v0.1.0 had lost during its rebuild. v0.1.0 is retained for audit; its kernel is superseded.
+**Releases.** **v0.1.4** is a WeChat-compatibility and documentation update: it ships the same v0.1.1 172-patch kernel binary (`02486c97…`), records the two WeChat `text_fixups`, the rebuilt ADT and the verified maintainer-device state, and keeps the public package layout (docs, tests, public tools, patches and `.github/` templates). The ADT and runtime addon/trust remain device-specific and are not shipped; users must add the two `text_fixups` to their own `board.toml` and rebuild the ADT. **v0.1.3** was a documentation and packaging refresh; **v0.1.2** made the post-BL-unlock installation flow direct; **v0.1.1** restored the wake and index fixes that v0.1.0 had lost during its rebuild. v0.1.0 is retained for audit; its kernel is superseded.
 
-**Boundaries.** The kernel is **not standalone**: the matching device-specific runtime addon and owner trust are intentionally excluded because they contain the `opd-debugd` token; build or merge them locally as described in the guide. **iPadOS source, IPSW/OS images, vendor firmware and runtime binaries are not included and must be assembled locally.** The candidate host-side p17 image (`e6efc902…`) is not a device-verified hash, since the owner deferred the Next write. No device images, credentials, tokens, p17 backups or complete serial logs are published. The kernel binary embeds local build-machine source paths (`/Users/...`, 2,449 occurrences); no token, account identifier or device identity was found in it. Start with the [documentation index](docs/README.md) for Chinese reading paths; key entry points and [AGENT_README.md](AGENT_README.md) include English summaries.
+**Boundaries.** The kernel is **not standalone**: the matching device-specific runtime addon and owner trust are intentionally excluded because they contain the `opd-debugd` token; build or merge them locally as described in the guide. **iPadOS source, IPSW/OS images, vendor firmware and runtime binaries are not included and must be assembled locally.** The maintainer device is on v0.1.1 + the 219eddb runtime + the WeChat-fix ADT; its p17 (`7ec6ac0d…`) and ADT (`82df2c4c…`) hashes are device-specific and not portable. No device images, credentials, tokens, p17 backups or complete serial logs are published. The kernel binary embeds local build-machine source paths (`/Users/...`, 2,449 occurrences); no token, account identifier or device identity was found in it. Start with the [documentation index](docs/README.md) for Chinese reading paths; key entry points and [AGENT_README.md](AGENT_README.md) include English summaries.
 
 </details>
 

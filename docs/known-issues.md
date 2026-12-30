@@ -1,8 +1,10 @@
 # OPD2515 当前问题与验收方法
 
-适用于 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。当前实机测试包括 NEXT 的本机测试版 wakeroll02，以及已写入 p17 Next 槽的 AppleAuthStore Phase 2 持久启动（当前设备运行 v0.1.0 内核 `a37fbc5a-8c066d76`）。v0.1.1 内核 `a37fbc5a-wakeindex02` 已重建并通过主机校验，Next 更新包 dry-run 通过，但 2026-12-30 机主选择暂不写入设备。下列观察来自同一台设备。P0 优先处理，P1 保留独立验证路径。
+适用于 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。当前维护者设备运行 p17 Next = **v0.1.1 内核**（`a37fbc5a-wakeindex02`）+ **219eddb 运行层** + **微信修复 ADT**（p17 整盘 `7ec6ac0d…`），v0.1.1 已在本机实机启动并验证。下列观察来自同一台设备。P0 优先处理，P1 保留独立验证路径。
 
-> 2026-12-30 更新：AppleAuthStore Phase 2 已打通原生 App Store 的登录、购买、下载、安装与启动；机主实测王者荣耀 **120 FPS** 流畅运行；Phase 2 运行层已写入 p17 Next 槽并完成持久启动验证（登录会话与已安装应用保留）。最新结果与配置见 [商店 Phase 2 实测](store-phase2.md) 与 [p17 持久化记录](p17-persist.md)。下方「商店连接与登录」保留此前失败记录。
+> 2026-12-30 晚更新（v0.1.4）：维护者设备已升级 p17 Next 到 v0.1.1 内核 + AppleAuthStore 219eddb 运行层 + 微信修复 ADT（`82df2c4c…`）；**#4 微信 8.0.81 启动崩溃已修复并关闭**，**#5 哔哩哔哩视频播放已解决并关闭**；剩余已知问题为 **#6 抖音卡首帧**、**QQ 飞车下载提示“设备不兼容”**、**自带 Music 无法正常播放**。微信修复细节见 [wechat-8.0.81.md](wechat-8.0.81.md)。
+>
+> 此前记录（保留）：AppleAuthStore Phase 2 已打通原生 App Store 的登录、购买、下载、安装与启动；机主实测王者荣耀 **120 FPS** 流畅运行；Phase 2 运行层已写入 p17 Next 槽并完成持久启动验证（登录会话与已安装应用保留）。最新结果与配置见 [商店 Phase 2 实测](store-phase2.md) 与 [p17 持久化记录](p17-persist.md)。下方「商店连接与登录」保留此前失败记录。
 >
 > 同日 v0.1.1 发布：v0.1.0 内核在 AppleAuthStore 重建时丢失了显示唤醒与 LaunchServices 索引两项修复；v0.1.1（172 补丁）已在源码与内核中恢复并通过构建标记检查，Next 更新包已准备（dry-run 通过），待写入当前设备；wakeroll02 三轮实机证据见 [验证记录](wakeroll02-verification.md)。请勿继续使用 v0.1.0 内核。
 >
@@ -11,32 +13,48 @@
 | 优先级 | 问题 | 当前证据 | 验收 |
 |---|---|---|---|
 | 已完成 | [App Store 登录、购买、下载与安装](store-phase2.md) | 2026-12-30 Phase 2：Apple ID 登录/双重认证正常，购买重试恢复 200，下载与安装成功；王者荣耀 **120 FPS** 流畅运行，QQ 音乐完整可用；已写入 p17 Next 槽，`boot=esp` 持久启动后登录会话与应用保留 | 已由机主实测；重启后新下载/安装与收据持久化、长期稳定性仍待补测 |
-| 已完成 | [显示唤醒](display-wake.md) / [应用索引](app-index.md) | wakeroll02 三次启动（两次全程拔线）亮屏恢复与解锁通过；三次均应用可打开、索引匹配备份成功；v0.1.1 已在源码与内核中恢复两项修复（当前设备 p17 待写入） | 已由机主实测；连续十次/整夜/低电量与索引根因仍待后续（见 [wakeroll02 验证](wakeroll02-verification.md)） |
-| 跟踪中 | [应用兼容问题](#应用兼容问题2026-12-30open)：[#4 微信](#4-微信-8081-启动崩溃) · [#5 哔哩哔哩](#5-哔哩哔哩-9251-视频无法播放) · [#6 抖音](#6-抖音-4170-只有声音没有画面) | 微信启动 SIGSEGV（4K 页边界/RWX 动态代码）；Bilibili AV1 硬解成功但自研播放器无画面；抖音只有声音无画面（TTVideoEngine 渲染链，待日志确认具体点） | 见各 issue 验收项；微信可进登录页、Bilibili/抖音可正常出画面且无崩溃 |
-| P0 | [界面流畅度](#界面流畅度) | 内屏约 120 Hz。切页与连续滚动的帧间隔分布不同；王者荣耀可 120 FPS 运行。视频无画面问题单列在应用兼容 #4/#5/#6 | 在同一套操作下对比响应时间和帧间隔，复测功耗与温度；视频路径按应用兼容 issues 定位 |
+| 已完成 | [显示唤醒](display-wake.md) / [应用索引](app-index.md) | wakeroll02 三次启动（两次全程拔线）亮屏恢复与解锁通过；三次均应用可打开、索引匹配备份成功；v0.1.1 内核已在本机 NEXT 实机启动验证 | 已由机主实测；连续十次/整夜/低电量与索引根因仍待后续（见 [wakeroll02 验证](wakeroll02-verification.md)） |
+| 已完成 | [#4 微信 8.0.81 启动崩溃](#4-微信-8081-启动崩溃) | 16 KiB 回调跳板模板与 4 KiB 页内核不兼容；加入两条 `WeChat` `text_fixups` 并重建 ADT 后启动到登录页、无新崩溃 | 机主确认修复成功；[微信修复记录](wechat-8.0.81.md) |
+| 已完成 | [#5 哔哩哔哩 9.25.1 视频无法播放](#5-哔哩哔哩-9251-视频无法播放) | renderer=0 补丁包（AVSampleBufferDisplayLayer/系统合成）在 B 站 HD 3.75.2 与通用版 9.25.1 播放正常 | 机主确认；issue #5 已关闭 |
+| 跟踪中 | [#6 抖音 41.7.0 卡首帧](#6-抖音-4170-卡首帧) | 41.7.0；声音正常、首帧可见但画面停住；冻结时 spindump 显示首帧后 TTVideoEngine 未继续提交新帧，`render-pipeline-label` 实验无效并已回滚 | 见 [issue #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)；下一步覆盖全部 commit/present、VideoToolbox 回调与解码/送显区分 |
+| 已知问题 | QQ 飞车 / 自带 Music | QQ 飞车无法下载并提示“设备不兼容”；自带 Music 无法正常播放；暂未单独立 issue | 待复现/定位 |
+| P0 | [界面流畅度](#界面流畅度) | 内屏约 120 Hz。切页与连续滚动的帧间隔分布不同；王者荣耀可 120 FPS 运行。视频无画面问题单列在应用兼容 #6 | 在同一套操作下对比响应时间和帧间隔，复测功耗与温度；视频路径按 issue 定位 |
 | P1 | [相机不能变焦](#相机与变焦) | 前后摄通过虚拟 UVC 接入，已找到对焦和曝光处理，未见变焦控制 | 后摄可调数码变焦，预览和成片取景一致，恢复 1× 正常 |
 
-## 应用兼容问题（2026-12-30，open）
+## 应用兼容问题（2026-12-30，最新状态）
 
-以下问题已分别建立 GitHub issue，均属于应用/自研运行时与当前 OPD2515 iPadOS 27 环境的兼容性，不是 App Store 购买/下载/安装链路：
+以下问题属于应用/自研运行时与当前 OPD2515 iPadOS 27 环境的兼容性，不是 App Store 购买/下载/安装链路。当前状态：#4 微信、#5 哔哩哔哩已解决并关闭；#6 抖音仍 open；QQ 飞车与自带 Music 为已知问题。
 
 ### #4 微信 8.0.81 启动崩溃
 
-- Issue：[#4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) · 证据：4 份 `WeChat-2026-12-30-*.ips`（模式一致）。
-- **直接原因**：主线程从 WeChat `+0x158ed240` 调用 `-[UINavigationController initWithRootViewController:]` 后进入**匿名 RWX 动态代码页**，访问 4K 映射页末端 `+0xb8` 的未映射空洞，触发 `EXC_BAD_ACCESS / SIGSEGV`；不是安装/解密失败。
-- **根因判断**：WeChat 动态代码/JIT/反篡改跳板与 OPD2515 **4K 页布局**的兼容性问题（FAR/PC 在 4 份崩溃中固定落在 4K 页边界附近）；具体动态代码生成者待符号化确认。
+- Issue：[#4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)（**已关闭**）· 修复与验证见 [wechat-8.0.81.md](wechat-8.0.81.md)。
+- **根因（已确认）**：WeChat 的 16 KiB 回调跳板模板（文件偏移 `0x16484000`，与社区 8.0.80.34 模板逐字节一致）按 16 KiB 页布局计算数据页地址；OPD2515 内核 `vm_page_size=4096`，真实分配器把数据页与代码页放在相邻 4 KiB。9 份崩溃均为同一故障指令/槽位（`ldr x13,[x12]`，PC `0x121bb500c`、FAR `0x121bb10b8`、slot `+0xb8`）。
+- **修复**：在 iPadOS profile 的 `payload.text_fixups` 增加两条 `WeChat` 规则，把 slot 距离 `0x4000` 改为 `0x1000`，并以 `adr x12,#-0x1010; nop; nop` 取代 16 KiB mask；`./unixnu payload` 重建 ADT 后写入 Next。
+- **实机验证**：串口出现 `text-fixup: WeChat+0x16484000 (16 bytes) applied` 与 `+0x16484010 (12 bytes) applied`；微信启动至扫码登录页并保持运行，无新崩溃；机主确认修复成功。第二阶段 Flutter MTLB 2.2 由 219eddb 运行层的 `0100` 补丁覆盖，未改运行层。
 
 ### #5 哔哩哔哩 9.25.1 视频无法播放
 
-- Issue：[#5](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5) · 证据：2026-12-30 03:13:56–03:14:43 日志。
+- Issue：[#5](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)（**已关闭**）· 证据：2026-12-30 03:13:56–03:14:43 日志。
 - **已确认**：`videocodecd` 为 PID 408 创建 4 个 AV1 硬解会话，分别 `decoded 401/74/83/386 dropped 0`；Metal 着色器编译成功；系统 `VTIsHardwareDecodeSupported` 为 `avc1=1, hvc1=1, av01=1`；同一时间 smoba 的 AVPlayer H.264 正常解码显示。
 - **原因判定**：AV1 解码与 Metal 编译正常；问题在哔哩哔哩**自研 IJK/自定义播放器渲染/呈现链**没有把解码帧显示出来，而不是解码器、网络或商店链路。
+- **解决**：使用 renderer=0（AVSampleBufferDisplayLayer/系统合成）补丁包后，B 站 HD 3.75.2 与通用版 9.25.1 在 v0.1.1 + 219eddb 上播放正常；设备主程序补丁字节已确认生效，issue #5 已关闭。
 
-### #6 抖音 41.7.0 只有声音没有画面
+### #6 抖音 41.7.0 卡首帧
 
 - Issue：[#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)。
+- **当前现象（2026-12-30 晚）**：41.7.0 有声音、首帧可见，但画面停在该视频第一帧；弹幕/评论/UI 正常。
 - **已确认**：App Store 安装、启动与音频正常，无 Aweme 崩溃报告；VT 探测 H.264/HEVC/AV1 硬解均可用，系统 AVPlayer H.264 可显示，王者荣耀 120 FPS；Aweme 包含 `TTFFmpeg`、`bytevc0/bytevc1enc`、`libvcn`、`AWEDemaciaPlayer`、`AWEMediumVideoImpl`、`AWEVideoFeed`、`ByteBenchCol-Metal` 等自研视频栈。
-- **原因判定**：排除安装/音频/通用 GPU/解码器缺失；问题定位在 **TTVideoEngine/AWEDemaciaPlayer 自研视频解码输出或 Metal 渲染链**（与 Bilibili 自定义播放器同类）。调查时设备已锁屏，未取得失败瞬间的 Aweme/videocodecd/mediaplaybackd 日志；具体失败点在 issue 中列为待复现确认项。
+- **受控 spindump（冻结时 3 秒采样）**：`m2v-*` GPU 工作线程已空闲 33.6 秒；Aweme 无线程阻塞在 `NativeAdrenoMetal`；`VDecod2/VOutle2/Playe2/AOutle2`、Looper 与 VideoToolbox 回调均在条件等待，主线程空闲。结论：首帧后 TTVideoEngine 未再向 Metal 前端提交新帧，问题在解码/播放/显示链路，而非 PSO 标签或驱动等待。
+- **实验**：已构建并实机测试含 `render-pipeline-label` 与 video-stats 的运行层，未改善，已完整回滚至 219eddb 运行层。
+- **下一步**：扩展统计覆盖全部 commit/present、`nextDrawable`/绑定与 VideoToolbox 解码回调，区分“不再解码”与“解码但不送显”。
+
+### QQ 飞车无法下载
+
+- 现象：下载时提示“设备不兼容”。未另开 issue；需复现并定位商店/设备兼容判定来源。
+
+### 自带 Music 无法正常播放
+
+- 现象：自带 Music 无法正常播放。未另开 issue；需采集播放失败时的日志与具体表现，区分解码、音频输出或渲染路径。
 
 ## 商店购买与下载（已通过）
 
@@ -45,9 +63,9 @@ AppleAuthStore Phase 2 已在本机打通原生 App Store 的登录、购买、�
 - **登录与下载**：机主确认在“设置”和 App Store 中完成 Apple ID 登录与双重认证，App Store 可正常获取并下载应用。本轮测试均为免费应用，付费购买/订阅/内购未验证。
 - **根因**：`AMSDevice.deviceGUID` / `SSDevice.uniqueDeviceIdentifier` 与持久 12 位 `store_guid` 不一致，导致认证后的 `buyProduct` 重试返回 HTTP 500；不是网络、时区或 FairPlay 解密问题。
 - **修复**：把 AMS/SS 设备标识对齐到 `store_guid`；默认配置 `guid`。购买重试恢复 200，之后由正常的 `AppInstallDownloadTask` 下载并安装。
-- **实测**：王者荣耀安装成功并实测 **120 FPS** 流畅运行；QQ 音乐完整可用；抖音可运行（后确认只有声音没有画面，见 #6）；微信安装成功但启动崩溃（见 #4）。
-- **持久化**：p17 Next 槽已更新为 Phase 2 运行层，全盘回读 SHA-256 `930f40c5…`；重启后 `boot=esp`、内核 `a37fbc5a-8c066d76`，六个商店/账号进程均加载 `guid` 对齐，账号会话保持活跃，已安装应用保留。Stable 槽保持原版回退。
-- **边界**：微信启动崩溃（#4）、哔哩哔哩视频无法播放（#5）、抖音只有声音没有画面（#6）与收据 `Code=5002` 属应用/系统兼容或后续验证项，不影响“购买、下载、安装”结论。
+- **实测**：王者荣耀安装成功并实测 **120 FPS** 流畅运行；QQ 音乐完整可用；抖音可运行（后确认卡首帧，见 #6）；微信/哔哩哔哩后续已通过各自修复解决（见上）。
+- **持久化**：v0.1.0 时将 p17 Next 槽更新为 Phase 2 运行层，全盘回读 SHA-256 `930f40c5…`；重启后 `boot=esp`、内核 `a37fbc5a-8c066d76`，六个商店/账号进程均加载 `guid` 对齐，账号会话保持活跃，已安装应用保留。Stable 槽保持原版回退。2026-12-30 晚已进一步升级到 **v0.1.1 + 219eddb + 微信修复 ADT**（p17 `7ec6ac0d…`）；当前状态见文首与 [微信修复记录](wechat-8.0.81.md)。
+- **边界**：抖音卡首帧（#6）、QQ 飞车下载不兼容、自带 Music 无法正常播放与收据 `Code=5002` 属应用/系统兼容或后续验证项，不影响“购买、下载、安装”结论。微信（#4）与哔哩哔哩（#5）已分别修复。
 - 上游修复：[UniXNU/AppleAuthStore #13](https://github.com/UniXNU/AppleAuthStore/pull/13)；本仓库补丁 [0003-apple-auth-store-guid-align.patch](../patches/0003-apple-auth-store-guid-align.patch)。
 
 ## 商店连接与登录
@@ -139,9 +157,9 @@ wakeroll02 三次启动后显示接口计数约为 119.8 Hz。新版复测时用
 
 ### 视频播放与渲染（2026-12-30）
 
-抖音在默认 `guid` 模式下可启动并正常出声，最初观察到视频画面持续卡顿；后续机主报告为**只有声音没有画面**，已单独开 [#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)。同一设备上王者荣耀可稳定 **120 FPS** 运行、系统 AVPlayer H.264 显示正常、AV1 硬解正常，因此问题更可能位于抖音自研视频引擎的渲染/显示路径，而非通用 GPU 性能、解码器缺失或商店链路；具体失败点待解锁复现日志确认。
+抖音在默认 `guid` 模式下可启动并正常出声，最初观察到视频画面持续卡顿；后续机主报告为卡首帧（有声音、首帧可见但画面停住），已更新 [#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)。同一设备上王者荣耀可稳定 **120 FPS** 运行、系统 AVPlayer H.264 显示正常、AV1 硬解正常，因此问题更可能位于抖音自研视频引擎的解码/播放/显示路径，而非通用 GPU 性能、解码器缺失或商店链路；受控 spindump 见上文。
 
-微信在重启后的持久启动环境中仍出现启动崩溃报告，已开 [#4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)；哔哩哔哩视频无法播放已开 [#5](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)。三者均属于应用/系统兼容性或应用自研运行时问题，非商店下载与安装链路。
+微信启动崩溃与哔哩哔哩视频无法播放已分别修复（[微信修复记录](wechat-8.0.81.md)）；它们与抖音、QQ 飞车、自带 Music 同属应用/系统兼容或应用自研运行时问题，非商店下载与安装链路。
 
 ## 相机与变焦
 

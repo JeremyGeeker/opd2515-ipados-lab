@@ -1,11 +1,11 @@
 # OPD2515 iPadOS 27 从 0 到 1 安装指南（Agent / 维护者执行版）
 
-> 版本：**v0.1.3**（2026-12-30；文档与打包更新，内核仍为 v0.1.1 的 172 补丁版本）  
+> 版本：**v0.1.4**（2026-12-30；微信 8.0.81 启动闪退修复 + 状态文档更新，内核二进制仍为 v0.1.1 的 172 补丁版本）
 > 目标设备：**OPPO Pad Mini（OPD2515 / OP6548L1，SM8845P，256 GB / 512 GB）**  
 > 目标系统：**iPadOS 27.0.1（24A446）**  
 > 目标结果：从原厂设备出发，完成解锁/Root/GBL、p16/p17 双系统、**本地组装**的 172 补丁内核与 AppleAuthStore 运行层，在 **Next 槽持久启动**，打通原生 App Store 登录、获取/购买、下载与安装。
 
-> **发布状态说明（2026-12-30）**：v0.1.3 为**文档与打包更新**：内核二进制、ADT、运行层哈希、vroot 与设备状态均与 v0.1.1 相同；发布包改为镜像公开仓库结构，包含本指南、项目总览、Agent 指南、文档索引、CHANGELOG/CONTRIBUTING/SECURITY、`tests/`、全部公开 `tools/` 与 GitHub 模板。v0.1.2 已把 BL 解锁后的完整安装流程直接收录进本指南并同步应用兼容 issues #4/#5/#6。v0.1.1 内核（`02486c97…`，172 补丁）已重建并通过主机侧标记校验；5 文件 Next 更新包已组装、上游 `atomic_upgrade_p17.py --slot next --dry-run` 通过；主机侧候选 p17 镜像 `e6efc902…` 已生成并通过 FAT 校验。**机主选择暂不更新设备**，因此维护者平板当前仍运行 v0.1.0 内核（`07d7eb09…`）与 p17 `930f40c5…`，v0.1.1 的合并内核尚未在设备上实机启动。两项修复本身已在 wakeroll02 实机验证（三次启动、两次全程拔线），AppleAuthStore Phase 2 已在 v0.1.0 实机验证；本指南给出把它们合并后的完整重建/写入流程。
+> **发布状态说明（2026-12-30 晚）**：v0.1.4 为**微信兼容性与文档更新**。新增 [微信 8.0.81 启动崩溃修复](docs/wechat-8.0.81.md)：在 iPadOS profile 的 `payload.text_fixups` 增加两条 `WeChat` 规则并重建 ADT；内核二进制（`02486c97…`，172 补丁，构建号 `a37fbc5a-wakeindex02`）仍与 v0.1.1 相同，运行层（219eddb）的 MTLB 2.2 解析补丁 `0100` 已包含、无需重建。维护者设备已在 2026-12-30 写入 p17 Next 并实机启动：v0.1.1 内核 + 219eddb 运行层 + 微信修复 ADT（p17 整盘 `7ec6ac0d…`，ADT `82df2c4c…`）；微信启动至扫码登录页、机主确认修复成功；App Store、QQ、王者荣耀、英雄联盟手游、B 站 HD/通用版均正常。v0.1.2/v0.1.3 的文档与打包结构、BL 解锁后的完整安装流程继续有效。公开发布包不包含 ADT、运行层、vroot 或 p17/p16 镜像。
 
 > **本指南直接包含 BL 解锁后的安装过程**：只有 **BL 解锁本身**（降级、部署 GBL、解锁 Bootloader、KernelSU Root 方法）需要参考原项目 `GuangYiDing/OPPO-Pad-Mini-macOS-Release` 的解锁教程；解锁/Root/GBL 就绪之后，从 GBL/Root 核验（§3.2）、p16 分区创建（§3.3）、iPadOS 资产与 SHNGROOT v2（§4）、172 补丁内核（§5）、AppleAuthStore 运行层（§6）到 Next 更新（§7）与验收（§8）**全部直接写在本指南内**，无需再跳转原项目。参考项目与作者致谢见 [§12](#12-参考项目与致谢)。
 
@@ -19,14 +19,14 @@
 
 ## 0. 交付边界：什么是公开的，什么必须本地组装
 
-### 0.1 v0.1.3 发布包含
+### 0.1 v0.1.4 发布包含
 
 | 内容 | 位置 | 说明 |
 |---|---|---|
-| 重建并主机校验的内核 | `kernel/kernel-next.macho` | 172 补丁，构建号 `a37fbc5a-wakeindex02`，SHA-256 `02486c97…`；与 v0.1.1 相同；**不能单独刷入**；合并后的 v0.1.1 二进制尚未在设备启动 |
+| 重建并主机校验的内核 | `kernel/kernel-next.macho` | 172 补丁，构建号 `a37fbc5a-wakeindex02`，SHA-256 `02486c97…`；与 v0.1.1 相同；**不能单独刷入**；v0.1.1 二进制已在维护者设备 NEXT 实机启动 |
 | 项目总览、Agent 指南与本指南 | `README.md`、`AGENT_README.md`、`INSTALL_FROM_ZERO.md` | 概览与导航、执行约束/Step 0–7、完整安装流程 |
 | 版本、贡献与安全文档 | `CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md` | 发布历史、贡献与证据标准、安全与隐私边界 |
-| 文档索引与实测文档 | `docs/README.md`、`docs/` | 阅读路径、当前状态快照；`store-phase2.md`、`p17-persist.md`、`wakeroll02-verification.md` 等 |
+| 文档索引与实测文档 | `docs/README.md`、`docs/` | 阅读路径、当前状态快照；`wechat-8.0.81.md`、`store-phase2.md`、`p17-persist.md`、`wakeroll02-verification.md` 等 |
 | 源码补丁 | `patches/0001…0003`、`patches/xnu/0056…0061`、`patches/xnu/KeyStoreProbe-bootargs.diff` | 项目补丁、XNU 增量补丁与构建期 boot args 修改 |
 | 测试与全部公开工具 | `tests/`、`tools/` | 主机回归测试（含文档检查）、离线校验、文档检查、运行层合并与只读检查工具 |
 | 启动菜单参考 | `reference/unixnu.toml` | 已验证的 OPD2515 p17 菜单；不要直接套用到其他设备 |
@@ -56,17 +56,17 @@ python3 tools/check_docs.py
 
 > **关于 iPadOS 源码**：本仓库的公开补丁只覆盖本项目增量（显示唤醒、应用索引、AppleAuthStore 注入/挂载/csops/vmm-hide/JetPackCache 等）。完整的 166 补丁基线、XNU/UniXNU 源码树、Apple 24A446 镜像与私有组件都必须由 Agent 在本地通过上游项目重建。这部分**不会出现在发布包中，也不应被上传**。
 
-### 0.3 关键版本与哈希（v0.1.3 文档与打包 / v0.1.1 内核）
+### 0.3 关键版本与哈希（v0.1.4 微信修复 / v0.1.1 内核）
 
 | 项 | 值 |
 |---|---|
 | 内核 | `kernel/kernel-next.macho`，97,271,808 B，SHA-256 `02486c9729ad78137c278e7cfe71fbede8cf7aead54997471995baf3cf5ff5c1` |
 | 内核构建号 / 补丁数 | `a37fbc5a-wakeindex02` / 172（166 基线 + 0056–0061） |
-| 内核 ADT | `ef84e2bcb606b65ef31af79764dbb8d05f48cba543277e49b7fa248eafc10bc3`（写入 Next 槽，vroot 保持 `73d974be…`） |
-| Next 运行层 addon | `2174b0e027ed4c5562d3d1e864a31558f6dc178e89e8294908f1fd9e2b802fa6`（37,918,840 B） |
-| Next 运行层 trustcache | `fd4dfc5f910a0d798a6dfea07302cbe5b27c330df002a5373476996db067a7e7`（89,724 B） |
-| 已验证 p17（更新前） | `930f40c54674d2940206a5c8381b5602983722accae9c8bfdf3f8ccfa2bad04c` |
-| 主机侧候选 p17（尚未写入设备） | `e6efc902d7cff2a3eaf296b813789d734f0e6c3afa96484f37008457aec11dc5`（由 `930f40c5…` 仅替换 `kernel-next.macho` 与 `kernel-next.macho.adt`；实际设备写入后的整盘哈希以回读为准） |
+| 内核 ADT（微信修复） | `82df2c4c9bb009b81d289e3585d8bd9c120d78b186af26f8b3db14f20819f1ae`（24,908 B；`/chosen/text-fixups` 1222 B / 21 条；写入 Next 槽，vroot 保持 `73d974be…`；含本机 `unique-chip-id`，不随公开包发布） |
+| Next 运行层 addon | `849b5af11c01d7b02c073cd464f4fa97e0460f7fb4abbd1bd29cdda15879715b`（37,921,296 B，219eddb 运行层） |
+| Next 运行层 trustcache | `cf109d3ff9e8b4910c050f4149e319aa7989e7740dc4a03b7565cd47fe447662`（89,800 B，219eddb 运行层） |
+| 已验证 p17（当前设备，v0.1.1 + 微信修复 ADT） | `7ec6ac0d869ffedf4f1e3a79bba6f4de2aa2ad29d2eb5923f74eca3eaecb0d52` |
+| 回滚备份 p17（v0.1.1 旧 ADT） | `deb6abb1df44bfc0db0388833e47505e8a54ea352a1fe3448dbde64609ec6969`（`artifacts/p17-v011-before-video2.img`；仅维护者设备） |
 | 启动菜单参考 | `reference/unixnu.toml`，SHA-256 `47478ce34a2f5d86c2fc378efc2f6087c3650dff9ac1a81a0ba3ab19df3bef01` |
 
 > 这些 p17 整盘哈希只适用于维护者这台设备。其他设备的 `IDENTITY.BIN`、数据卷与 FAT 元数据不同，整盘哈希必然不同；不要把哈希套用到别的设备或从本发布重建整盘 p17。
@@ -585,7 +585,40 @@ assert not missing
 PY
 ```
 
-- 同时确认 `payload/payload.json` 中的 `kernel_sha256` 与本机内核一致，并记录新的 `adt_sha256`（v0.1.1 为 `ef84e2bc…`）。`vroot` 仍为 `73d974be…`。
+- 同时确认 `payload/payload.json` 中的 `kernel_sha256` 与本机内核一致，并记录新的 `adt_sha256`（v0.1.1 旧 ADT 为 `ef84e2bc…`；v0.1.4 微信修复后的维护者 ADT 为 `82df2c4c…`，每次构建的 `random-seed` 不同，哈希以本次 `payload.json` 为准）。`vroot` 仍为 `73d974be…`。
+
+### 5.5 微信 8.0.81 兼容性修复（v0.1.4 新增）
+
+若目标设备要运行微信 8.0.81，需在 **iPadOS profile 的 `payload.text_fixups`** 中加入两条规则。原因、二进制定位与完整验证见 [微信 8.0.81 修复记录](docs/wechat-8.0.81.md)。
+
+1. 在 `board.toml` 的 `os_overrides."ipados-27.0.1-24A446".payload.text_fixups` 末尾加入：
+
+   ```toml
+   # WeChat 8.0.81: 16 KiB trampoline template at file offset 0x16484000; adapt header for 4 KiB pages.
+   "WeChat,16484000,cc2300d18c1140d1fe030daa8d0140f9,cc2300d18c0540d1fe030daa8d0140f9",
+   "WeChat,16484010,ebff9f926b3140918c010b8a,8c7fff101f2003d51f2003d5",
+   ```
+
+   注意：`profiles.py` 对列表做整表替换，顶层 `/payload.text_fixups` 会被 iPadOS overrides 覆盖；只加顶层不会生效。
+2. 重新执行 `./unixnu payload`（不重编内核二进制）。构建后检查：
+
+   ```sh
+   python3 - <<'PY'
+   import json
+   d = json.load(open('out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/payload/payload.json'))
+   print(d['kernel_sha256'], d['adt_sha256'])
+   PY
+   mtype -i out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/payload/payload.img \
+     ::/EFI/UniXNU/Payloads/kernel.macho.adt > /tmp/kernel.macho.adt
+   strings /tmp/kernel.macho.adt | grep '^WeChat,'
+   ```
+
+   应看到两条 `WeChat,16484000/16484010` 规则；维护者构建的 `text-fixups` 表为 1222 B（21 条），ADT 为 `82df2c4c…`（你的 `unique-chip-id` / `random-seed` 不同，ADT 哈希会不同）。
+3. 在 §7.1 的 5 文件包中，用新 ADT 替换 `kernel-next.macho.adt` 并重算 `SHA256SUMS.txt`；内核与运行层文件保持不变。
+4. 写入并启动 NEXT 后验证：`/chosen/text-fixups` 为 1222 B；串口出现
+   `text-fixup: WeChat+0x16484000 (16 bytes) applied` 与 `text-fixup: WeChat+0x16484010 (12 bytes) applied`；
+   微信 8.0.81 启动到扫码登录页且无新崩溃报告。第二阶段 Flutter MTLB 2.2 需要运行层已含
+   `0100-air-optional-mtlb-extended-header.patch`（219eddb 运行层已包含）。
 
 ---
 
@@ -686,7 +719,7 @@ python3 tools/build_auth_runtime.py \
 
 工具会：向基准 launchd 缓存加入 3 个 AppleAuthStore daemon 并 4 KiB 签名；把 `lib/`、`bin/`、FP 引擎、`GKCentralCache.momd` 叠加到基准 addon；把 5 个 CDHash 追加为 1 个 owner trust 模块。产物在 `./auth-runtime/appsync-addon.bin` 与 `./auth-runtime/appsync-owner-trust.bundle`，元数据在 `build_auth_runtime.json`。
 
-- 使用维护者已验证基准运行时，输出应与发布记录的 `2174b0e0…` / `fd4dfc5f…` 逐字节一致；使用不同的基准运行时（例如没有 `opd-debugd`）时，输出 addon/trust 哈希会不同，这是预期的。只要 4 个 AppleAuthStore CDHash 与 launchd 新缓存 CDHash 正确加入 trust，即可用于你自己的设备。
+- 使用维护者当前已验证的 219eddb 基准运行时，输出应为 `849b5af1…` / `cf109d3f…`；旧 v0.1.0 基准为 `2174b0e0…` / `fd4dfc5f…`。使用不同的基准运行时（例如没有 `opd-debugd`）时，输出 addon/trust 哈希会不同，这是预期的。只要 4 个 AppleAuthStore CDHash 与 launchd 新缓存 CDHash 正确加入 trust，即可用于你自己的设备。
 - 启动时 `lsof`/日志会显示 `store alignment mode=0x1 guid_len=12`（六个商店/账号进程）。
 
 ---
@@ -730,7 +763,7 @@ adb -d pull /data/local/tmp/p17.before.img ./p17.before.img
 shasum -a 256 ./p17.before.img
 ```
 
-备份哈希应是当前 p17 全盘哈希（v0.1.1 更新前为 `930f40c5…`）。备份含设备身份/token，留在本机，不要上传。
+备份哈希应是当前 p17 全盘哈希（v0.1.0 原机为 `930f40c5…`；v0.1.1 旧 ADT 为 `deb6abb1…`；v0.1.4 微信修复后当前为 `7ec6ac0d…`）。备份含设备身份/token，留在本机，不要上传。
 
 ### 7.3 执行 Next 槽原子升级
 
@@ -746,7 +779,7 @@ python3 "$S/atomic_upgrade_p17.py" --upgrade-dir ./esp-update --slot next
 adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 256
 ```
 
-记录实际读回哈希。由于 FAT 目录项/时间戳可能因写入方式不同，读回哈希以实测为准。本发布准备的主机侧候选 p17 镜像 SHA-256 为 `e6efc902…`；截至 2026-12-30 维护者设备尚未写入，当前 p17 仍为 `930f40c5…`（v0.1.0）。写入后请把实际回读哈希记录到本机交接文档。
+记录实际读回哈希。由于 FAT 目录项/时间戳可能因写入方式不同，读回哈希以实测为准。维护者设备当前 p17 为 `7ec6ac0d…`（v0.1.1 + 微信修复 ADT；旧 v0.1.1 备份 `deb6abb1…`）；更早 v0.1.0→v0.1.1 的主机侧候选 `e6efc902…` 仅作历史记录，不代表当前设备状态。写入后请把实际回读哈希记录到本机交接文档。
 
 ### 7.4 回滚
 
@@ -766,23 +799,24 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 
 ### 8.2 期望的内核与商店状态
 
-- 串口/健康信息：`[opd-id] build_id=a37fbc5a-wakeindex02 release=… boot=esp`。
+- 串口/健康信息：`[opd-id] build_id=a37fbc5a-wakeindex02 release=…`（维护者设备多次 NEXT 启动日志记录为 `boot=ramdisk slot=ramdisk`；请结合启动菜单、ADT 与 debugd 状态确认，不要只凭该字段判断槽位）。
 - `unixnu-anisetted /health`：`store_align: "guid"`，服务 provisioned。
 - 六个商店/账号进程（`amsengagementd`、`itunesstored`、`appstored`、`accountsd`、`AppStore`、`storekitd`）日志出现 `store alignment mode=0x1 guid_len=12`。
 - App Store 可打开；使用设备所有者本人 Apple ID 登录（含双重认证）；购买历史加载；免费应用获取/购买 → 下载 → 安装成功。
 - 设置 `store_align.txt` 默认为 `guid`（或不存在即默认）；不要改为 `guid,dt,ua` 除非明确需要并接受 iOS-only 应用 `OsIncompatible` 风险。
 
-### 8.3 两项修复的验收（v0.1.1 内核特有）
+### 8.3 内核修复与微信修复的验收（v0.1.1 + v0.1.4）
 
 - 应用索引：串口应出现 `[opd-files] present=0xffff`、`[opd-apps] union_stage=5 union_status=0 ls_status=-4`、`[opd-index] scanned=… matched=1 saved=1 failed=0 ignored=0 errno=0 roll=1`；缓存目录出现 `.opd-ls02-…bak`；主屏/搜索可打开预装应用（相机、Safari 等）。
 - 亮屏：锁屏后短按电源应恢复画面并解锁；串口可观察 `[dpu] wake bl fallback`（若系统已自行恢复亮度，该日志可以没有）。长时间、低电量与不同亮度仍需自行复测。
+- 微信 8.0.81：`/chosen/text-fixups` 为 1222 B（按 §5.5 加入两条 `WeChat` 规则后重建 ADT）；启动微信后串口出现 `text-fixup: WeChat+0x16484000 (16 bytes) applied` 与 `text-fixup: WeChat+0x16484010 (12 bytes) applied`；微信进入扫码登录页、无新崩溃报告。详见 [微信修复记录](docs/wechat-8.0.81.md)。
 - 参考：[wakeroll02 实机验证](docs/wakeroll02-verification.md)、[唤醒记录](docs/display-wake.md)、[应用索引](docs/app-index.md)。
 
 ### 8.4 验收边界（不要过度声称）
 
-已验证：免费应用登录/获取/下载/安装、王者荣耀 120 FPS、p17 持久启动、wakeroll02 两项修复（三次启动、两次全程拔线）。
+已验证：免费应用登录/获取/下载/安装、王者荣耀 120 FPS、QQ/英雄联盟手游运行未发现异常、p17 Next 已升级 v0.1.1 + 219eddb 运行层 + 微信修复 ADT 并实机启动、wakeroll02 两项修复（三次启动、两次全程拔线）、B 站 HD 3.75.2/通用版 9.25.1 播放正常、微信 8.0.81 启动至扫码登录页（机主确认修复成功）。
 
-仍未验证/已知问题：重启后的新 App Store 下载/安装；应用更新与收据持久化（部分安装 `Code=5002`）；长期多轮重启与未登录浏览；付费购买/订阅/内购；微信启动崩溃（[#4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)）、哔哩哔哩视频无法播放（[#5](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)）、抖音只有声音没有画面（[#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)）（均为应用/系统兼容问题，非商店链路）；应用索引旧缓存失效根因；唤醒的连续十次/整夜/低电量/全亮度范围。详见 `docs/known-issues.md` 与 `docs/store-phase2.md`。
+仍未验证/已知问题：重启后的新 App Store 下载/安装；应用更新与收据持久化（部分安装 `Code=5002`）；长期多轮重启与未登录浏览；付费购买/订阅/内购；抖音卡首帧（[#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)）、QQ 飞车下载提示“设备不兼容”、自带 Music 无法正常播放（均为应用/系统兼容问题，非商店链路；微信 #4 与哔哩哔哩 #5 已修复关闭）；应用索引旧缓存失效根因；唤醒的连续十次/整夜/低电量/全亮度范围。详见 `docs/known-issues.md` 与 `docs/store-phase2.md`。
 
 ---
 
@@ -812,16 +846,17 @@ adb -d exec-out 'su -c "dd if=/dev/block/sda17 bs=4M 2>/dev/null"' | shasum -a 2
 - [ ] 基线 Build #51.7 内核/运行层/启动镜像构建成功；p17 基线安装成功并首启验证。
 - [ ] 应用 `patches/0001`、XNU `0056–0061`（写入 `series`）、`KeyStoreProbe-bootargs.diff`；重建 172 补丁内核；标记检查全部通过（含 `.opd-ls02-`、`[opd-index]`、`[dpu] wake bl fallback`）。
 - [ ] AppleAuthStore `opd2515-phase2` 4 KiB 产物构建；4 个 CDHash 与已验证值一致；主机测试通过。
-- [ ] `tools/build_auth_runtime.py` 合并成功；addon/trust 生成且 CDHash 已追加（维护者基准下应与 `2174b0e0…` / `fd4dfc5f…` 一致）。
+- [ ] `tools/build_auth_runtime.py` 合并成功；addon/trust 生成且 CDHash 已追加（维护者当前 219eddb 基准下应为 `849b5af1…` / `cf109d3f…`；旧 v0.1.0 基准为 `2174b0e0…` / `fd4dfc5f…`）。
+- [ ] 如需微信 8.0.81：按 §5.5 在 iPadOS profile 的 `payload.text_fixups` 加入两条 `WeChat` 规则并重建 ADT；Next 包中只替换 ADT；启动后串口确认两条 `text-fixup: WeChat+…` 并验证微信到登录页。
 - [ ] `atomic_upgrade_p17.py --slot next --dry-run` 通过；p17 全盘备份完成；Next 升级并冷读/回读校验通过；`IDENTITY.BIN` 未变；Stable 未动。
-- [ ] Next 启动检验：`build_id=a37fbc5a-wakeindex02`、App Store 登录/获取/下载/安装、两项修复日志、主屏/搜索/锁屏唤醒。
+- [ ] Next 启动检验：`build_id=a37fbc5a-wakeindex02`、Data 干净挂载、App Store 登录/获取/下载/安装、两项内核修复日志、微信修复（如已加入）、主屏/搜索/锁屏唤醒。
 - [ ] 交接记录只写脱敏摘要；回滚路径可用；公开文档不含任何设备秘密或 Apple 源码/二进制。
 
 ---
 
 ## 11. 来源与许可
 
-- 项目仓库与发布：<https://github.com/JeremyGeeker/opd2515-ipados-lab> · <https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.3>
+- 项目仓库与发布：<https://github.com/JeremyGeeker/opd2515-ipados-lab> · <https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.4>
 - 上游 iPadOS 刷机项目（Build #51.7，commit `f87ae55a…`）：<https://github.com/aigogogo123/opd2515-ipados27-flasher>
 - 上游基础项目（解锁/分区/源码基线，commit `a37fbc5a…`）：<https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release>
 - AppleAuthStore：<https://github.com/UniXNU/AppleAuthStore> · 本机 fork 分支：<https://github.com/JeremyGeeker/AppleAuthStore/tree/opd2515-phase2>

@@ -11,9 +11,9 @@ import json
 import sys
 from pathlib import Path
 
-EXPECTED_VERSION = "0.1.3"
-EXPECTED_TAG = "v0.1.3"
-EXPECTED_RELEASE_KIND = "documentation_and_packaging_update"
+EXPECTED_VERSION = "0.1.4"
+EXPECTED_TAG = "v0.1.4"
+EXPECTED_RELEASE_KIND = "wechat_compatibility_and_docs_update"
 EXPECTED_KERNEL_RELEASE = "v0.1.1"
 KERNEL_PATH = "kernel/kernel-next.macho"
 KERNEL_SHA256 = "02486c9729ad78137c278e7cfe71fbede8cf7aead54997471995baf3cf5ff5c1"
@@ -250,6 +250,7 @@ def main() -> int:
         "tools/make_app_probe.py",
         "patches/xnu/README.md",
         "docs/README.md",
+        "docs/wechat-8.0.81.md",
         "docs/store-phase2.md",
         "docs/store-phase2-evidence.md",
         "docs/p17-persist.md",
@@ -311,10 +312,10 @@ def main() -> int:
           "manifest.runtime_requirements.included must be false")
     runtime_files = runtime.get("files") or {}
     check(runtime_files.get("kernel-next.macho.gpuaddon", {}).get("sha256")
-          == "2174b0e027ed4c5562d3d1e864a31558f6dc178e89e8294908f1fd9e2b802fa6",
+          == "849b5af11c01d7b02c073cd464f4fa97e0460f7fb4abbd1bd29cdda15879715b",
           "manifest runtime addon sha256 missing/wrong")
     check(runtime_files.get("kernel-next.macho.trustcache", {}).get("sha256")
-          == "fd4dfc5f910a0d798a6dfea07302cbe5b27c330df002a5373476996db067a7e7",
+          == "cf109d3ff9e8b4910c050f4149e319aa7989e7740dc4a03b7565cd47fe447662",
           "manifest runtime trustcache sha256 missing/wrong")
 
     check(bool(manifest.get("warnings")), "manifest.warnings must not be empty")

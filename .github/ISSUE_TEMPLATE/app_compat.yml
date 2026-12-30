@@ -8,7 +8,7 @@ body:
       value: |
         > [!IMPORTANT]
         > 本模板用于**应用自研运行时/渲染链与当前移植环境**的兼容问题，不是 App Store 购买/下载/安装链路。
-        > 请先读[应用兼容问题汇总](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/known-issues.md#应用兼容问题2026-12-30open)与已有 Issues（#4 微信、#5 哔哩哔哩、#6 抖音）。
+        > 请先读[应用兼容问题汇总](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/known-issues.md#应用兼容问题2026-12-30最新状态)与已有 Issues（#4 微信已关闭、#5 哔哩哔哩已关闭、#6 抖音仍 open）。
         > **不要粘贴账号、token、Cookie、DSID、ECID、序列号、完整 `.ips`、完整日志或运行层/镜像。** 只提供最小脱敏证据。
 
   - type: input
@@ -45,7 +45,7 @@ body:
     attributes:
       label: 设备与内核状态
       description: 型号、iPadOS 构建、发布版本、内核 build_id 与启动槽；不需要序列号或 ECID。
-      placeholder: "OPD2515，iPadOS 27.0.1 (24A446)，v0.1.3，build a37fbc5a-wakeindex02（或当前 v0.1.0），p17 Next"
+      placeholder: "OPD2515，iPadOS 27.0.1 (24A446)，v0.1.4，build a37fbc5a-wakeindex02，p17 Next"
     validations:
       required: true
 

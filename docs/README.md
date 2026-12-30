@@ -2,18 +2,18 @@
 
 本页是仓库与发布包内所有文档的入口。先看[当前状态快照](#当前状态快照)，再按你的身份选择阅读路径。
 
-> 适用版本：**v0.1.3**（2026-12-30，文档与打包更新；内核仍为 v0.1.1 的 172 补丁版本）。版本历史见 [CHANGELOG](../CHANGELOG.md)。
+> 适用版本：**v0.1.4**（2026-12-30，微信 8.0.81 启动闪退修复 + 最新状态文档；内核二进制仍为 v0.1.1 的 172 补丁版本）。版本历史见 [CHANGELOG](../CHANGELOG.md)。
 
 ## 当前状态快照
 
 | 项目 | 状态 | 详情 |
 |---|---|---|
-| 最新发布 | **v0.1.3**（文档与打包更新） | [Release](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/latest) · [CHANGELOG](../CHANGELOG.md) |
-| 当前内核产物 | v0.1.1 内核，172 补丁，`a37fbc5a-wakeindex02`，SHA-256 `02486c97…` | v0.1.2/v0.1.3 未改变内核；见 [AGENT_README §2](../AGENT_README.md#2-目标完整组合v011-内核--v013-文档与打包与当前设备状态) |
-| 维护者设备当前状态 | 仍运行 **v0.1.0**（内核 `a37fbc5a-8c066d76`、p17 `930f40c5…`） | Next 更新已构建、dry-run 通过，机主暂缓写入；[p17 持久化记录](p17-persist.md) |
+| 最新发布 | **v0.1.4**（微信修复 + 文档更新） | [Release](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/latest) · [CHANGELOG](../CHANGELOG.md) |
+| 当前内核产物 | v0.1.1 内核，172 补丁，`a37fbc5a-wakeindex02`，SHA-256 `02486c97…` | v0.1.2–v0.1.4 未改变内核二进制；v0.1.4 的微信修复在 ADT `text_fixups`；见 [AGENT_README §2](../AGENT_README.md#2-目标完整组合v011-内核--v014-微信修复与当前设备状态) |
+| 维护者设备当前状态 | 运行 **v0.1.1** + 219eddb 运行层 + 微信修复 ADT（内核 `a37fbc5a-wakeindex02`、p17 `7ec6ac0d…`） | 2026-12-30 已升级 Next；[微信 8.0.81 修复](wechat-8.0.81.md) |
 | 原生 App Store | ✅ 登录、获取/购买、下载、安装已实测 | [商店 Phase 2 实测](store-phase2.md) |
-| 显示唤醒 / 应用索引 | ✅ 补丁与测试内核实机验证；v0.1.1 内核已重新包含 | [wakeroll02 验证](wakeroll02-verification.md) · [唤醒](display-wake.md) · [索引](app-index.md) |
-| 应用兼容 | ⚠️ [#4 微信启动崩溃](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)、[#5 哔哩哔哩视频无法播放](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)、[#6 抖音只有声音没有画面](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) 仍 open | [known-issues](known-issues.md#应用兼容问题2026-12-30open) |
+| 显示唤醒 / 应用索引 | ✅ 已在 v0.1.1 内核中实机启动验证 | [wakeroll02 验证](wakeroll02-verification.md) · [唤醒](display-wake.md) · [索引](app-index.md) |
+| 应用兼容 | ✅ [#4 微信](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)（已关闭）、[#5 哔哩哔哩](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)（已关闭）已解决；⚠️ [#6 抖音卡首帧](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) 仍 open；QQ 飞车下载不兼容、自带 Music 无法正常播放待处理 | [known-issues](known-issues.md#应用兼容问题2026-12-30最新状态) · [微信 8.0.81 修复](wechat-8.0.81.md) |
 | 仍未验证 | 重启后新下载/更新、长期多轮重启、付费/订阅、部分收据 `Code=5002` 等 | [known-issues](known-issues.md) · [AGENT_README §5](../AGENT_README.md#5-仍需完成handoff-todo) |
 
 > **证据边界**：本仓库把“主机侧测试通过”“实机验证”“推断/待确认”分开记录。历史报告保留当时结论，并用顶部状态注记指向后续变化；不要把历史记录当作当前设备状态。统一约定见[文档约定](#文档约定)。
@@ -38,6 +38,7 @@
 ### 3. 复核结论 / 审计证据
 
 - 商店链路：[商店 Phase 2 实测](store-phase2.md) 与 [脱敏证据](store-phase2-evidence.md)。
+- 微信 8.0.81：[修复与验证记录](wechat-8.0.81.md)（4 KiB 页回调跳板 + 重新定位的 `text_fixups`）。
 - 持久启动：[p17 持久化记录](p17-persist.md)。
 - 唤醒与索引：[wakeroll02 实机验证](wakeroll02-verification.md)、[锁屏唤醒记录](display-wake.md)、[应用索引诊断](app-index.md)。
 - 历史对照：[App Store 移植评估](store-port.md)。
@@ -61,6 +62,7 @@
 | [CONTRIBUTING](../CONTRIBUTING.md) | 贡献规范 | ✅ 当前 | 提交与验证流程、证据标准、发布流程 |
 | [SECURITY](../SECURITY.md) | 安全与隐私 | ✅ 当前 | 敏感信息边界、`opd-debugd`、漏洞报告 |
 | [known-issues](known-issues.md) | 问题跟踪 | ✅ 当前 | 应用兼容、P0/P1、验收方法、证据边界 |
+| [wechat-8.0.81.md](wechat-8.0.81.md) | 修复与验证 | ✅ 当前 | 微信 8.0.81 启动闪退根因、两条 `text_fixups`、主机/实机证据与复现步骤 |
 | [store-phase2.md](store-phase2.md) | 实测报告 | ⚠️ 历史记录 + 状态注记 | v0.1.0 持久栈的 App Store 根因、配置与实测 |
 | [store-phase2-evidence.md](store-phase2-evidence.md) | 脱敏证据 | ⚠️ 历史记录 | 与 Phase 2 对应的可机读状态摘要 |
 | [p17-persist.md](p17-persist.md) | 实机记录 | ⚠️ 历史记录 + 后续注记 | v0.1.0 p17 Next 写入、回读与持久启动 |
