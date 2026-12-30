@@ -29,6 +29,9 @@
 
 ## 平板更新桥接（v0.1.6）安全提示
 
+> [!WARNING]
+> **已决定搁置（自下一版本起）**：该功能仍依赖 Mac 桥接（设备专属更新包构建 + ColorOS 写盘）；单设备更新尚未实现，下个版本不再发布或推荐 OPD 更新。以下为 v0.1.6 的历史安全边界，保留供审计；详见 [docs/tablet-updater.md](docs/tablet-updater.md)。
+
 v0.1.6 新增原生 `OPD 更新` App 与 [`opd_bridge.py`](skills/opd2515-ipados27-install/scripts/opd_bridge.py)（用户流程与验证边界见 [docs/tablet-updater.md](docs/tablet-updater.md)）。它不是零信任远程更新系统，使用前请理解以下边界：
 
 - **仅限受信任家庭局域网 HTTP**：桥接没有 TLS，也没有多用户认证。URL 中 32 字符随机 token（`secrets.token_urlsafe(24)`）与 ECDSA P-256 签名清单能防止随意访问和清单篡改，但**不能防止同网段嗅探 token**。不要把端口映射到公网，不要在公共/不可信 Wi-Fi 使用；跨不可信网络需可信 VPN/WireGuard 隧道或未来 HTTPS。

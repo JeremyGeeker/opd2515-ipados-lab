@@ -8,6 +8,9 @@
 > **v0.1.6 是平板更新交付：OPD 更新 iPadOS App + Mac 安全桥接**：新增公开 IPA `OPDUpdate-0.1.6.ipa`（bundle `org.unixnu.opdupdate`，显示名 `OPD 更新`，版本 0.1.6 build 1；源码 [`tools/ios/OPDUpdate/`](tools/ios/OPDUpdate/)）、Mac 桥接 [`opd_bridge.py`](skills/opd2515-ipados27-install/scripts/opd_bridge.py) 与 [docs/tablet-updater.md](docs/tablet-updater.md)。App 验证 Mac 的 ECDSA P-256 签名清单（首次 TOFU 核对 `XXXX-XXXX-XXXX-XXXX` 指纹），确认后调用 `opd-debugd` `/v1/power` 重启到 ColorOS；**App 不写 p17、不嵌 token、不接收更新包字节**。Mac 桥接收到合法 ack 并核对 ColorOS ADB/型号/root/电量后，以固定命令 `install --mode next --confirm-write --force-install` 重放 one-click 引擎：备份 p17 → 原子写 NEXT → 6/6 冷读 → 全盘回读；`--check`、`--no-apply`、`--allow-reapply` 可用。**主机已验证**：App 共享逻辑自测 **143 项**、桥接离线测试 **68 项**、IPA 构建/静态检查 **25 项**、`--force-install`/one-click **25 项**，全量主机测试 **230 项通过**；真实 6 文件 demo 包通过上游 `atomic_upgrade_p17.py --slot next --dry-run`（`ok=true`，6 文件）；`opd_bridge.py --check` 与签名 HTTP feed 验证通过。**真机 `--no-apply` 演练已通过（2026-12-31 维护者设备实测）：签名 feed 与 TOFU 指纹一致、hwinfo 显示正常、`/status` 为 `dry_run`、App 显示“演练完成（未写盘、未重启）”，设备未重启、未写 p17。**内核二进制（`02486c97…`）与 6 文件 Next 包仍与 v0.1.5 相同；维护者设备仍运行 v0.1.1 内核 + 219eddb 运行层 + 微信修复 ADT（p17 `7ec6ac0d…`），v0.1.6 未写入 p17（仅安装 App 做 `--no-apply` 演练）。** **边界**：桥接是受信任家庭局域网 HTTP（无 TLS）；**真机 `--no-apply` 演练已通过（未写盘、未重启），真实 ack → 重启 → 自动写盘整链尚未实机验证**；Mac 写入后需手动选 `iPadOS 27 → NEXT`；App 不自更新、不替代 AppSyncProbe；BL 解锁与 p16 创建仍人工。v0.1.5 是一键安装 Agent Skill + 微信补丁自动化 + 外部设备修复（见 [CHANGELOG](CHANGELOG.md)），其安装说明继续有效；v0.1.1–v0.1.4 保留供审计。
 
 > [!WARNING]
+> **OPD 更新已决定搁置（自下一版本起）**：v0.1.6 的 OPD 更新仍需要 Mac（构建**设备专属** 6 文件包 + Mac 桥接在 ColorOS 写 p17）；iPad App 只验签清单并请求重启，不写盘、不接收更新包字节。当前没有可供单设备拉取的签名更新包与 iPadOS 签名 OTA 写盘服务，回到 `NEXT` 仍需手动选槽。下个版本不再发布或推荐 OPD 更新；v0.1.6 的 App、桥接与资产保留作历史（详见 [docs/tablet-updater.md](docs/tablet-updater.md)）。NEXT 更新请继续使用 [一键安装 Agent Skill](docs/oneclick-install.md) / [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md)。
+
+> [!WARNING]
 > **内核不能单独刷入。** 它要求 Next 槽同时存在匹配的 AppleAuthStore 运行层 addon 与 owner trust。二者包含设备专属 `opd-debugd` token，**不包含在本发布中**。没有匹配运行层时只能做离线校验和阅读，**不要写入 p17**。
 
 > [!IMPORTANT]
@@ -224,6 +227,9 @@ python3 skills/opd2515-ipados27-install/scripts/opd_bridge.py
 更新文档/issue 时只写脱敏摘要：命令结果、状态码、哈希、应用 ID/名称、时间线；不要附完整串口日志、镜像、addon、token、账号或设备身份信息。回滚步骤见 [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md) §7.4。
 
 ### Step 8 — 可选：OPD 更新 App + Mac 桥接（v0.1.6）
+
+> [!WARNING]
+> **已搁置（自下一版本起）**：该功能仍需要 Mac 构建设备专属包并写盘；下个版本不再发布或推荐。以下 v0.1.6 步骤仅作历史记录，请勿据此执行更新；NEXT 更新改用一键安装 skill / [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md)。
 
 > 适用于**已有 p17 且首次启动完成**的设备。真实 ack → 重启 → 自动写盘整链**尚未实机验证**；首次真实运行前先完成 `--check` 与 `--no-apply` 演练。完整说明、安全模型与排障见 [docs/tablet-updater.md](docs/tablet-updater.md)。
 

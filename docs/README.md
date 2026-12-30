@@ -4,6 +4,9 @@
 
 > 适用版本：**v0.1.6**（2026-12-31，OPD 更新 iPadOS App + Mac 安全桥接；内核二进制仍为 v0.1.1 的 172 补丁版本，一键安装 skill 与微信 `0004` 自动化保持不变）。版本历史见 [CHANGELOG](../CHANGELOG.md)。
 
+> [!WARNING]
+> **OPD 更新已决定搁置（自下一版本起）**：v0.1.6 的 OPD 更新仍需要 Mac（构建**设备专属** 6 文件包 + Mac 桥接在 ColorOS 写 p17）；iPad App 只验签清单并请求重启，不写盘、不接收更新包字节。当前没有可单设备拉取的签名更新包，也没有 iPadOS 侧签名 OTA 写盘服务。下个版本不再发布或推荐 OPD 更新；v0.1.6 的 App、桥接与 13 项资产保留作历史，详见 [tablet-updater.md](tablet-updater.md)。NEXT 更新请继续使用[一键安装 Agent Skill](oneclick-install.md) 或 [INSTALL_FROM_ZERO.md](../INSTALL_FROM_ZERO.md)。
+
 ## 当前状态快照
 
 | 项目 | 状态 | 详情 |

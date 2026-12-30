@@ -90,6 +90,9 @@
 
 ## 平板更新与安全桥接（v0.1.6）
 
+> [!WARNING]
+> **已决定搁置（自下一版本起）**：OPD 更新仍依赖 Mac 桥接（设备专属更新包构建 + ColorOS 写盘），单设备更新尚未实现；下个版本不再发布或推荐 OPD 更新。以下为 v0.1.6 的历史状态与限制，保留供审计；评估依据见 [tablet-updater.md](tablet-updater.md#安全边界与后续路线)。
+
 v0.1.6 新增原生 iPadOS App **OPD 更新** 与 Mac 安全桥接 [`opd_bridge.py`](../skills/opd2515-ipados27-install/scripts/opd_bridge.py)（完整说明见 [tablet-updater.md](tablet-updater.md)）。它把“确认更新”放到 iPad，但写盘仍只在 Mac 的 one-click 引擎内发生。当前状态与限制：
 
 - **验证边界**：主机侧已通过 App 共享逻辑自测（**143 项**）、桥接离线测试（`tests/test_opd_bridge.py` **68 项**）、IPA 构建/静态检查（`tests/test_opd_update_ipa.py` **25 项**）、`--force-install` 测试（`tests/test_oneclick_install.py` **25 项**）、全量主机测试（**230 项**）、真实 6 文件 demo 包上游 `atomic_upgrade_p17.py --slot next --dry-run`（`ok=true`，6 文件）、`opd_bridge.py --check` 与签名 HTTP feed 验证；详见 [tablet-updater.md](tablet-updater.md#验证与边界)。**真机 `--no-apply` 演练已通过（2026-12-31 维护者设备实测）：在维护者 OPD2515 / iPadOS 27.0.1（24A446）上安装并启动 IPA；首次局域网请求触发“本地网络”权限，允许后重试“保存并检查”成功；签名 feed 与 TOFU 指纹（`F593-F565-C11F-0583`）匹配；hwinfo 显示内核 `a37fbc5a-wakeindex02`、电量 73% 充电中；`/status` 为 `phase=dry_run`、`dry_run=true`、`can_apply=false`，App 显示“演练完成（未写盘、未重启）”；设备未重启、未调用 ADB/安装器、未写 p17。** **真实 ack → 重启 → 自动写盘整链尚未实机验证**；维护者设备未写入 v0.1.6 的 p17（仅安装 App 做演练）。

@@ -11,6 +11,9 @@ description: >-
   install or upgrade OPD2515 iPadOS 27 from zero, rebuild the kernel/runtime locally, make
   sure the WeChat 8.0.81 startup fix is included in the install, or update NEXT from the
   iPad app through the safe Mac bridge.
+  The v0.1.6 Mac bridge / `OPD 更新` app is shelved from the next release: it requires a
+  Mac and cannot update from one device, so do not use or recommend it; use this skill's
+  one-click build/install/upgrade stages instead.
 ---
 
 # OPD2515 iPadOS 27 One-Click Install + OPD Update Bridge (v0.1.6)
@@ -31,6 +34,12 @@ user confirms in the app, replays `install --mode next --confirm-write --force-i
 through the audited one-click engine. The six-file bundle stays on the Mac (no ADT/vroot/
 addon/trustcache/toml bytes over HTTP). See [§8](#8-tablet-updater-v016) and
 [docs/tablet-updater.md](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/tablet-updater.md).
+
+**SHELVED from the next release:** OPD Update still requires a Mac to build the
+device-specific six-file bundle and to write p17 from ColorOS; the iPad app only verifies the
+signed manifest and requests a reboot. Single-device update is not implemented. Do not
+install, use or recommend the `OPD 更新` app or `opd_bridge.py`; the v0.1.6 material is kept
+for audit only. Use the one-click build/upgrade stages instead.
 
 ## 0. Scope and preconditions
 
@@ -238,6 +247,10 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py buil
   [docs/tablet-updater.md](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/tablet-updater.md).
 
 ## 8. Tablet updater (v0.1.6)
+
+> **SHELVED from the next release:** this optional path requires a Mac bridge and ColorOS
+> ADB to write p17; single-device update is not implemented. Do not use or recommend it.
+> The commands and boundaries below are frozen v0.1.6 historical material for audit only.
 
 The optional `OPD 更新` iPadOS app (`org.unixnu.opdupdate`, version `0.1.6`, build `1`) plus
 [`scripts/opd_bridge.py`](scripts/opd_bridge.py) let the owner confirm a Next update from the

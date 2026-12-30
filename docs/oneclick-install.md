@@ -8,6 +8,9 @@ v0.1.5 把此前需要人工逐条执行的 0→1 构建/安装流程整理成�
 
 v0.1.6 在 skill 之上新增可选的**平板更新路径**：原生 iPadOS App **OPD 更新**（`OPDUpdate-0.1.6.ipa`）+ Mac 侧安全桥接 **`opd_bridge.py`**（[docs/tablet-updater.md](tablet-updater.md)）。它不改变上述 0→1 构建流程、内核二进制或 6 文件更新包格式；App 不写 p17、不接收更新包字节。主机测试 230 项与真机 `--no-apply` 演练（2026-12-31，未写盘/未重启）已通过；真实 ack → 重启 → 自动写盘整链**尚未实机验证**。
 
+> [!WARNING]
+> **OPD 更新已决定搁置（自下一版本起）**：v0.1.6 的 OPD 更新仍需要 Mac（构建**设备专属** 6 文件包 + Mac 桥接在 ColorOS 写 p17）；iPad App 只验签清单并请求重启，不写盘、不接收更新包字节。当前没有可单设备拉取的签名更新包，也没有 iPadOS 侧签名 OTA 写盘服务。下个版本不再发布或推荐 OPD 更新；v0.1.6 的 App、桥接与资产保留作历史（详见 [tablet-updater.md](tablet-updater.md)）。NEXT 更新请继续使用本 skill 的一键构建/升级流程或 [INSTALL_FROM_ZERO.md](../INSTALL_FROM_ZERO.md)。
+
 ## 交付物
 
 | 交付物 | 位置 | 说明 |
@@ -39,6 +42,9 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
 - 状态、日志、备份在 `~/opd2515-oneclick/`，工作区默认 `~/opd2515-work`，可用 `--state-dir` / `--work` 覆盖。`status --json` 给出当前阶段与下一步；中断后可继续跑。
 
 ## 安装完成后：用 OPD 更新 App 一键更新 NEXT（v0.1.6，可选）
+
+> [!WARNING]
+> **已搁置（自下一版本起）**：该路径仍需要 Mac 桥接与 ColorOS ADB 写盘，单设备无法完成；下个版本不再发布或推荐。以下 v0.1.6 内容仅作历史记录，请勿据此执行更新；NEXT 更新请使用上方 `run` / `install --mode next --confirm-write` 流程。
 
 适用于**已有 p17、已完成首次启动**的设备。App 只负责“验签 + 确认 + 通知重启”；写盘仍由 Mac 上的同一套 one-click 引擎完成（`install --mode next --confirm-write --force-install`）。完整用法、界面说明与排障见 [docs/tablet-updater.md](tablet-updater.md)。
 

@@ -9,6 +9,9 @@
 
 > **本指南直接包含 BL 解锁后的安装过程**：只有 **BL 解锁本身**（降级、部署 GBL、解锁 Bootloader、KernelSU Root 方法）需要参考原项目 `GuangYiDing/OPPO-Pad-Mini-macOS-Release` 的解锁教程；解锁/Root/GBL 就绪之后，从 GBL/Root 核验（§3.2）、p16 分区创建（§3.3）、iPadOS 资产与 SHNGROOT v2（§4）、172 补丁内核（§5）、AppleAuthStore 运行层（§6）到 Next 更新（§7）与验收（§8）**全部直接写在本指南内**，无需再跳转原项目。参考项目与作者致谢见 [§12](#12-参考项目与致谢)。
 
+> [!WARNING]
+> **OPD 更新已决定搁置（自下一版本起）**：v0.1.6 的 OPD 更新仍需要 Mac（构建**设备专属** 6 文件包 + Mac 桥接在 ColorOS 写 p17）；iPad App 只验签清单并请求重启，不写盘、不接收更新包字节。当前没有可单设备拉取的签名更新包与 iPadOS 签名 OTA 写盘服务，回到 `NEXT` 仍需手动启动菜单。下个版本不再发布或推荐 OPD 更新；v0.1.6 的 App、桥接与资产保留作历史（详见 [docs/tablet-updater.md](docs/tablet-updater.md)）。NEXT 更新请继续使用[一键安装 Agent Skill](docs/oneclick-install.md) 或本指南的 p17 升级流程。
+
 > [!CAUTION]
 > 这是非官方社区移植实验，不是 Apple / OPPO / Qualcomm 的官方流程。解锁、降级、改分区与写启动分区都可能导致**数据清空、保修失效、TEE/DRM 功能降级或设备无法启动**。请先完整备份个人数据，确认设备所有者本人在场并同意，仅使用本人 Apple ID 与有权使用的应用，并遵守所在地法律与 Apple 条款。风险由使用者自行承担。
 

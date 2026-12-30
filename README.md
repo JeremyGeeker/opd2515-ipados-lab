@@ -15,11 +15,14 @@
 
 > **当前快照（2026-12-31 凌晨）**：原生 App Store 登录、获取/购买、下载、安装已打通；王者荣耀实机 **120 FPS**；QQ 音乐完整可用；B 站 HD 3.75.2 / 通用版 9.25.1 正常；**微信 8.0.81 启动闪退已修复**（两条 WeChat `text_fixups` + 重建 ADT，启动到扫码登录页）。维护者设备已运行 **v0.1.1 内核 + 219eddb 运行层 + 微信修复 ADT**（p17 Next `7ec6ac0d…`）；显示唤醒与索引修复已随 v0.1.1 实机启动验证。当前已知问题：[#6 抖音 41.7.0 卡首帧](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)、QQ 飞车下载提示设备不兼容、自带 Music 无法正常播放；社区 [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10) 与 [#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) 仍 open。最新发布 **[v0.1.6](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6)**（**OPD 更新** iPadOS App + Mac 安全桥接；内核二进制与 v0.1.1 相同；维护者设备仅安装 App 做 `--no-apply` 演练、未写入 v0.1.6；**真机 `--no-apply` 演练已通过（未写盘、未重启），真实 ack → 重启 → 自动写盘整链尚未实机验证**）。
 
+> [!WARNING]
+> **OPD 更新已决定搁置（自下一版本起）**：v0.1.6 的 OPD 更新仍需要 Mac——在 Mac 上构建设备专属的 6 文件更新包，并由 Mac 桥接在 ColorOS 以 root 写 p17；iPad App 只验签清单并请求重启，不写盘、不接收更新包字节。当前没有可供单设备拉取的签名更新包，也没有 iPadOS 侧签名 OTA 写盘服务，回到 `NEXT` 仍需手动启动菜单选择。机主已决定下个版本搁置 OPD 更新；v0.1.6 的 App、桥接与 13 项资产保留作历史/审计，详见 [docs/tablet-updater.md](docs/tablet-updater.md)。NEXT 更新请继续使用[一键安装 Agent Skill](docs/oneclick-install.md) / [INSTALL_FROM_ZERO.md](INSTALL_FROM_ZERO.md)。
+
 ## 从这里开始
 
 | 我想…… | 推荐路径 |
 |---|---|
-| 在 iPad 上确认更新 NEXT（v0.1.6） | [OPD 更新 App 与 Mac 安全桥接](docs/tablet-updater.md) → [SKILL · Tablet updater](skills/opd2515-ipados27-install/SKILL.md#8-tablet-updater-v016) → [AGENT_README · 桥接步骤](AGENT_README.md#step-8--可选opd-更新-app--mac-桥接v016) |
+| 更新 NEXT（OPD 更新已搁置，需 Mac） | 下个版本不再提供或推荐 OPD 更新；请用[一键安装 Agent Skill](docs/oneclick-install.md) 或 [从 0 到 1 安装指南](INSTALL_FROM_ZERO.md)。v0.1.6 历史设计见 [tablet-updater.md](docs/tablet-updater.md)（勿用于真实更新） |
 | 把安装交给 Agent 执行 | [一键安装 Agent Skill](docs/oneclick-install.md) → [SKILL.md](skills/opd2515-ipados27-install/SKILL.md) → [排障参考](skills/opd2515-ipados27-install/references/troubleshooting.md) |
 | 安装 / 升级设备（手工或复核） | [v0.1.6 发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6) → [从 0 到 1 安装指南](INSTALL_FROM_ZERO.md) → [Agent 执行指南](AGENT_README.md) |
 | 判断当前状态与证据 | [实机状态](#实机状态) → [文档索引](docs/README.md) → [已知问题](docs/known-issues.md) |
@@ -94,6 +97,8 @@ python3 tools/check_docs.py
 > **一键安装 Agent Skill（v0.1.5 起，v0.1.6 保持）**：主机侧测试、补丁应用、微信规则校验与发布包校验通过；**尚未**在第二台干净设备 + 新 IPSW 上完成端到端硬件验证（底层构建命令来自已验证的 v0.1.1/v0.1.4 流程，微信 ADT 已实机验证）。BL 解锁与 p16 创建仍人工，首次启动需人在场；首次真实运行应作为受控维护操作，保留 p17 备份与日志。详见 [docs/oneclick-install.md](docs/oneclick-install.md)、[issue #7 已知问题](docs/known-issues.md#外部设备安装问题issue-7v015-已修复) 与 [SKILL.md](skills/opd2515-ipados27-install/SKILL.md)。
 
 ### 平板更新（v0.1.6，可选）
+
+> **状态：已搁置（自下一版本起）。** 以下 v0.1.6 主机/真机演练记录保留作历史；该功能依赖 Mac，不再作为可用或推荐路径。
 
 | 能力 | 状态 | 证据 / 说明 |
 |---|---|---|

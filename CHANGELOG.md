@@ -6,6 +6,14 @@
 - 当前内核产物：**v0.1.1 内核**（`a37fbc5a-wakeindex02`，172 补丁，SHA-256 `02486c9729ad78137c278e7cfe71fbede8cf7aead54997471995baf3cf5ff5c1`）。v0.1.2–v0.1.6 均未改变内核二进制；v0.1.4 的微信修复位于 ADT `text_fixups`，v0.1.5 起由 skill 通过 `0004` 自动应用并在构建阶段断言。
 - 当前维护者设备：运行 **v0.1.1 内核 + 219eddb 运行层 + 微信修复 ADT**（p17 Next `7ec6ac0d…`）；v0.1.0/v0.1.1 旧组与 `deb6abb1…` 回滚备份保留。**v0.1.6 未写入设备 p17**（仅安装 `OPD 更新` App 做 `--no-apply` 演练；设备组合与 p17 哈希不变）。
 
+## [未发布] — 下一版本计划
+
+**状态**：下一版本号与发布日期待定；以下为已定搁置事项的记录，不代表已发布。
+
+### 变更
+
+- **OPD 更新搁置**：v0.1.6 的 OPD 更新仍需要 Mac——在 Mac 上构建设备专属 6 文件更新包，并由 Mac 桥接在 ColorOS 以 root 写 p17；iPad App 只验签清单并请求重启，不写盘、不接收更新包字节。当前没有可供单设备拉取的签名更新包，也没有 iPadOS 侧签名 OTA 写盘服务；回到 `NEXT` 仍需手动启动菜单选择。按机主决定，下一版本搁置 OPD 更新：不再构建/发布 `OPDUpdate` IPA、不再将其作为默认功能或推荐路径；`tools/ios/OPDUpdate/`、`opd_bridge.py` 与 [docs/tablet-updater.md](docs/tablet-updater.md) 冻结为 v0.1.6 实验/审计材料保留，各入口文档加“已搁置”说明。**v0.1.6 的 tag、Release、13 项资产与历史正文不变**；一键安装 skill、微信 `0004` 自动应用与 6 文件 `esp-update` 流程不变。下一版本实际停发 IPA（13→11 项资产）、验证器/版本同步与资产清单调整，按 [docs/tablet-updater.md](docs/tablet-updater.md) 的评估结论执行。
+
 ## [v0.1.6] — 2026-12-31 · OPD 更新 iPadOS App 与 Mac 安全桥接
 
 **发布类型**：平板更新交付 + 原生 iPadOS App + Mac 安全桥接（`release_kind=tablet_update_bridge_and_ipados_app`；内核二进制、6 文件 Next 包与维护者设备不变）。

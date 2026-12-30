@@ -4,6 +4,9 @@
 > 目标：在 iPad 上安装原生 **OPD 更新** App，后续在 App 里确认一次，即可由 Mac 桥接自动完成 Next 槽的备份、写入与 6/6 回读；回到 iPadOS 的 NEXT 仍由人在硬件启动菜单选择。
 > 内核二进制仍为 v0.1.1 的 172 补丁版本（`02486c97…`，构建号 `a37fbc5a-wakeindex02`）；v0.1.6 没有改内核或运行层；维护者设备仅安装 App 做 `--no-apply` 演练、未写入 p17。**真机 `--no-apply` 演练已通过（未写盘、未重启）；真实 ack → 重启 → 自动写盘整链尚未实机验证**，详见[验证与边界](#验证与边界)。
 
+> [!WARNING]
+> **已搁置（2026-12-31 决定，自下一版本起）**：v0.1.6 的 OPD 更新仍需要 Mac——在 Mac 上构建**设备专属**的 6 文件更新包，并由 Mac 桥接在 ColorOS 以 root 写 p17；iPad App 只验签清单并请求重启，**不下载更新包字节、不写盘**。当前没有可供单设备拉取的签名更新包，也没有 iPadOS 侧签名 OTA 写盘服务；回到 `NEXT` 仍需人工启动菜单选择。机主已决定**下个版本搁置 OPD 更新**（v0.1.6 的 App、桥接与 13 项资产保留作历史/审计，不再推荐用于真实更新）。NEXT 更新请继续使用 [一键安装 Agent Skill](oneclick-install.md) 或 [INSTALL_FROM_ZERO.md](../INSTALL_FROM_ZERO.md)。评估依据见[安全边界与后续路线](#安全边界与后续路线)。
+
 ## 这是什么
 
 v0.1.6 新增两个配套组件：
@@ -264,6 +267,8 @@ v0.1.6 的验证分层记录（主机证据与实机证据分开）：
 - **上游参考**：周边/上游已有 macOS 侧的签名清单 + 租约写 p17 设计（macOS AppKit App + root 守护），验证了“签名清单 + 租约写 Next”的可行性；它不是 iPadOS IPA，不能直接安装到 iPad，本版也没有复用其二进制或设备绑定密钥。
 - **后续可做**：账号/设备绑定签名、HTTPS、App 自更新、iPad 内直接 OTA、更新进度 WebSocket/SSE、失败自动重试与更细的健康检查；当前版本优先把“不传秘密、不新增写盘面、可回退”的桥接路径做实。
 - **与首次安装的边界**：桥接不执行 BL 解锁、p16 创建、首次 p17 建立或 `INIT`/`STABLE` 首次启动；这些仍按 [INSTALL_FROM_ZERO.md](../INSTALL_FROM_ZERO.md) 与 [SKILL.md](../skills/opd2515-ipados27-install/SKILL.md) 人工/skill 完成。首次 p16/p17 安装与 AppSyncProbe 均不在桥接范围内。
+
+> **2026-12-31 单设备可行性复核（搁置依据）**：v0.1.1 内核实际已有 `kern.opd2515.esp_rw_lease` 门控的 ESP 写窗口（默认关闭；补丁 0037），但 App 沙盒不能设置 root sysctl 或打开 `/dev/disk4`，`opd-debugd` 只有通用 root 路由、没有签名 OTA / ESP 写盘 API，系统也没有 `mount_msdos`。同时 6 文件包是设备专属产物（内核 `unique_chip_id`/卷 UUID、本机 vroot/ADT、含 debugd token 的 addon），公开 Release 不含这些文件，也不存在单设备签名包发布渠道。做成单设备更新需要新增 OTA 专用 root 守护、用户态 FAT32/原始块写入与备份/回滚、iPadOS 启动健康回退、设备包分发，并处理人工启动菜单限制；粗估 3–6 工程师周且风险高。ColorOS 本机 root 更新器同样需要新的 root 组件与设备包发布渠道，且本地 `su`、ColorOS Wi-Fi 与自动进入 ColorOS 均未验证。故本周期搁置；若未来重启，先做“租约写入 + 回读”的硬件可行性验证，再单独立项 OTA 守护、写入器与分发。
 
 ## 故障排查
 
