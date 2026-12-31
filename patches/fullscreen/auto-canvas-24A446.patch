@@ -1,0 +1,14 @@
+--- a/board/opd2515/board.toml
++++ b/board/opd2515/board.toml
+@@ -518,6 +518,11 @@
+   "dyld_shared_cache_arm64e.03,774b9f8,0000000000788940,0000000000688a40",
+   "dyld_shared_cache_arm64e.01,62112e0,0000000000788940,0000000000688a40",
+   "dyld_shared_cache_arm64e.03,774b9e8,0000000000207040,0000000000607340",
++  # OPD2515 #9, 24A446. Native canvas for the 834x1194 fallback.
++  # No package exclusions. Keep the existing path for a missing identifier.
++  # Apply or remove these two rows together.
++  "dyld_shared_cache_arm64e.36,456bcc8,f62100374100e094f40300aa20030034,96000036605640f9a02dffb50c010014",
++  "dyld_shared_cache_arm64e.36,456bcd8,3a00e094401ca24e611ca34e,140300343900e0941c000014",
+   # WeChat 8.0.81 (Mach-O UUID 4594C25C-3EB2-3723-BC39-BDE00C472847) callback trampolines:
+   # the 16 KiB template at +0x16484000 assumes a 16 KiB page layout, but the runtime allocator
+   # follows vm_page_size (4 KiB on OPD2515).  Keep the 16 KiB slot reservation and the real

@@ -48,3 +48,8 @@
 !/patches/audio-ram/*.patch
 !/patches/ag01/
 !/patches/ag01/*.patch
+
+# Source and offline checks for the OPD2515 24A446 display experiment
+!/patches/fullscreen/
+!/patches/fullscreen/auto-canvas-24A446.patch
+!/patches/fullscreen/*.py
