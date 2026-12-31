@@ -1,0 +1,40 @@
+--- a/board/opd2515/package/Opd2515AgxAccelerator.cpp
++++ b/board/opd2515/package/Opd2515AgxAccelerator.cpp
+@@ -4632,6 +4632,19 @@
+ 
+ 	OSSafeReleaseNULL(v);
+ 	return ok;
++}
++
++/* GLES discovery: 24A446's libGFXShared skips an IOAcceleratorES when both
++ * IOGLESBundleName and IOGLESMetalBundleName are absent.  The system
++ * AppleMetalGLRenderer consumes our existing MTLDevice; MetalPluginName stays
++ * NativeAdrenoMetal.  Property types mirror the 24A446 consumer (two strings,
++ * one boolean). */
++static bool
++agx_publish_gles_renderer(OSDictionary * dictionary)
++{
++	return agx_set(dictionary, "IOGLESBundleName", "AppleMetalGLRenderer") &&
++	       agx_set(dictionary, "IOGLESMetalBundleName", "AppleMetalGLRenderer") &&
++	       dictionary->setObject("IOGLESDefaultUseMetal", kOSBooleanTrue);
+ }
+ 
+ /* the personality, in IOKit's catalogue (agx_lock held): matched when the nub is registered */
+@@ -4645,14 +4658,15 @@
+ 	if (agx_personality_added) {
+ 		return true;
+ 	}
+-	personality = OSDictionary::withCapacity(8);
++	personality = OSDictionary::withCapacity(12);
+ 	if (personality != NULL &&
+ 	    agx_set(personality, kIOClassKey, kAGXClassName) &&
+ 	    agx_set(personality, kIOProviderClassKey, kAGXNubName) &&
+ 	    agx_set(personality, kIOMatchCategoryKey, kAGXMatchCategory) &&
+ 	    agx_set(personality, kCFBundleIdentifierKey, kOSKextKernelIdentifier) &&
+ 	    agx_set(personality, "MetalPluginName", kAGXPluginName) &&
+-	    agx_set(personality, "MetalPluginClassName", kAGXPluginClassName)) {
++	    agx_set(personality, "MetalPluginClassName", kAGXPluginClassName) &&
++	    agx_publish_gles_renderer(personality)) {
+ 		const OSObject * objects[1] = { personality };
+ 		uint32_t glbundle = 0;
+ 

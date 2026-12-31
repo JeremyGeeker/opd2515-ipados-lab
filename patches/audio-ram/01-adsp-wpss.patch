@@ -1,0 +1,1420 @@
+diff --git a/board/opd2515/package/Opd2515Rproc.cpp b/board/opd2515/package/Opd2515Rproc.cpp
+--- a/board/opd2515/package/Opd2515Rproc.cpp
++++ b/board/opd2515/package/Opd2515Rproc.cpp
+@@ -31,6 +31,7 @@
+ #include <string.h>
+ #include "Opd2515Tfa9866Proto.h"
+ #include "Opd2515Rails.h"
++#include "Opd2515RprocProto.h"
+ 
+ extern "C" {
+ #include "qcom/QcomGlink.h"
+@@ -150,9 +151,8 @@
+ constexpr uint16_t kItemGlinkRx    = 480u;
+ constexpr uint32_t kGlinkFifoSize  = 0x4000u;
+ 
+-constexpr uint32_t kSmp2pFatal     = 1u << 0;
+-constexpr uint32_t kSmp2pReady     = 1u << 1;
+-constexpr uint32_t kSmp2pHandover  = 1u << 2;
++constexpr uint32_t kSmp2pFatal     = opd2515_rproc::kSmp2pFatal;
++constexpr uint32_t kSmp2pReady     = opd2515_rproc::kSmp2pReady;
+ 
+ constexpr uint32_t kEvAop          = 1u << 0;
+ constexpr uint32_t kEvRsc          = 1u << 1;
+@@ -166,7 +166,7 @@
+ constexpr uint32_t kEvWpssGlink    = 1u << 9;
+ 
+ constexpr unsigned kMaxClients     = 8u;
+-constexpr unsigned kQueueDepth     = 24u;
++constexpr unsigned kQueueDepth     = 48u;
+ 
+ // Gunyah EL2 ISV=1 safe single-instruction MMIO load/store (zero post-increment writeback)
+ static inline uint32_t mmioRd32(volatile uint8_t *base, uint64_t off) {
+@@ -246,6 +246,9 @@
+     int wakeEntry;
+     uint32_t slaveBits;
+     bool handedOver;
++    bool booting;
++    bool sawResetClear;
++    bool brokenLogged;
+     QcomGlink glink;
+     bool glinkStarted;
+     uint32_t rxIrqs;
+@@ -253,9 +256,9 @@
+ };
+ 
+ EdgeState gEdges[3] = {
+-    { OPD_EDGE_SOCCP, "soccp", kPidSoccp, kClientSoccp, kSoccpSmp2pIn, kSoccpSmp2pOut, {}, false, {}, -1, -1, 0, false, {}, false, 0, 0 },
+-    { OPD_EDGE_ADSP,  "adsp",  kPidAdsp,  kClientAdsp,  kAdspSmp2pIn,  kAdspSmp2pOut,  {}, false, {}, -1, -1, 0, false, {}, false, 0, 0 },
+-    { OPD_EDGE_WPSS,  "wpss",  kPidWpss,  kClientWpss,  kWpssSmp2pIn,  kWpssSmp2pOut,  {}, false, {}, -1, -1, 0, false, {}, false, 0, 0 },
++    { OPD_EDGE_SOCCP, "soccp", kPidSoccp, kClientSoccp, kSoccpSmp2pIn, kSoccpSmp2pOut, {}, false, {}, -1, -1, 0, false, false, true, false, {}, false, 0, 0 },
++    { OPD_EDGE_ADSP,  "adsp",  kPidAdsp,  kClientAdsp,  kAdspSmp2pIn,  kAdspSmp2pOut,  {}, false, {}, -1, -1, 0, false, false, true, false, {}, false, 0, 0 },
++    { OPD_EDGE_WPSS,  "wpss",  kPidWpss,  kClientWpss,  kWpssSmp2pIn,  kWpssSmp2pOut,  {}, false, {}, -1, -1, 0, false, false, true, false, {}, false, 0, 0 },
+ };
+ 
+ OpdGlinkHandle gClients[kMaxClients];
+@@ -263,6 +266,7 @@
+ IOLock *gClientLock = nullptr;
+ uint8_t *gWpssBigTxBuf = nullptr;
+ uint32_t gWpssBigTxLen = 0;
++opd2515_rproc::QrtrResumeQueue gWpssResumeQ = {};
+ 
+ volatile uint32_t gPending = 0;
+ volatile uint32_t gRscDone = 0;
+@@ -662,6 +666,8 @@
+ 
+ // ---- Forward declarations for event pumping ----
+ void serviceEvents(uint32_t bits);
++void serviceBackgroundPeers();
++bool isAudioRunning();
+ 
+ template <typename F>
+ bool waitUntil(uint32_t ms, F done) {
+@@ -673,8 +679,10 @@
+         uint64_t leftNs = 0;
+         absolutetime_to_nanoseconds(deadline - now, &leftNs);
+         uint32_t waitMs = static_cast<uint32_t>(leftNs / 1000000ULL) + 1u;
+-        if (waitMs > 50u) waitMs = 50u;
++        const uint32_t sliceCap = isAudioRunning() ? 10u : 50u;
++        if (waitMs > sliceCap) waitMs = sliceCap;
+         serviceEvents(waitEvents(waitMs));
++        serviceBackgroundPeers();
+     }
+     return true;
+ }
+@@ -870,6 +878,8 @@
+             if (opd2515_fw_read(img.file, s.file_offset + done, bounce, n)) { rc = -5; break; }
+             memcpy(to + done, bounce, n);
+             done += n;
++            // Keep ADSP audio + sensors GLINK serviced while loading multi-MiB WPSS firmware!
++            serviceBackgroundPeers();
+         }
+         if (!rc && s.memory_size > s.file_size) {
+             bzero(to + s.file_size, static_cast<size_t>(s.memory_size - s.file_size));
+@@ -933,6 +943,16 @@
+             IOLockUnlock(gClientLock);
+         }
+         if (e.id == OPD_EDGE_WPSS && strcmp(c.name, "IPCRTR") == 0) {
++            // Flush any deferred WPSS QRTR RESUME_TX replies first so remote flow-control never stalls.
++            opd2515_rproc::QrtrResumeEntry re = {};
++            while (opd2515_rproc::qrtrResumeQueuePeek(&gWpssResumeQ, &re)) {
++                uint32_t res[13] = {
++                    1u, 7u, 1u, re.dstPort, 0u, 20u, re.srcNode, re.srcPort,
++                    7u, 1u, re.dstPort, 0u, 0u
++                };
++                if (qcom_glink_send(&e.glink, c.glink, res, sizeof(res)) != QcomGlinkOk) break;
++                opd2515_rproc::qrtrResumeQueuePop(&gWpssResumeQ);
++            }
+             IOLockLock(gClientLock);
+             uint32_t bigLen = gWpssBigTxLen;
+             uint8_t *bigBuf = gWpssBigTxBuf;
+@@ -955,6 +975,28 @@
+     if (lockAdsp) IOLockUnlock(gAdspGlinkTxLock);
+ }
+ 
++__attribute__((noinline))
++void resetEdgeGlinkSmem(EdgeState &e) {
++    if (!e.partValid) return;
++    uint32_t descSz = 0u, txSz = 0u;
++    volatile uint8_t *desc = findSmemItem(e.part, kItemGlinkDesc, &descSz);
++    volatile uint8_t *txf  = findSmemItem(e.part, kItemGlinkTx, &txSz);
++    if (desc && descSz >= 16u) {
++        // Zero all 4 SMEM GLINK descriptor indices (tx.tail, tx.head, rx.tail, rx.head)
++        // while remoteproc is OFF so freshly booted firmware never reads stale pre-crash TX_DATA!
++        mmioWr32(desc, 0u, 0u);
++        mmioWr32(desc, 4u, 0u);
++        mmioWr32(desc, 8u, 0u);
++        mmioWr32(desc, 12u, 0u);
++    }
++    if (txf && txSz >= 4u) {
++        for (uint32_t off = 0u; off + 4u <= txSz; off += 4u) {
++            mmioWr32(txf, off, 0u);
++        }
++    }
++    __asm__ volatile("dsb sy" : : : "memory");
++}
++
+ void serviceEdgeSmp2p(EdgeState &e) {
+     if (!e.partValid) return;
+     if (!e.p2p.in) {
+@@ -969,8 +1011,11 @@
+     if (changed) {
+         sm8845_usbcon_printf("[rproc] %s SMP2P slave-kernel=0x%x (chg=0x%x)\r\n", e.label, val, changed);
+     }
+-    e.slaveBits = val;
+-    if ((changed & val & kSmp2pFatal)) {
++    __atomic_store_n(&e.slaveBits, val, __ATOMIC_RELEASE);
++    if (e.booting && !e.sawResetClear && (val & opd2515_rproc::kSmp2pBootMask) == 0u) {
++        e.sawResetClear = true;
++    }
++    if (opd2515_rproc::shouldLogFatalDump(changed, val, e.booting, e.sawResetClear)) {
+         const uint16_t ci = (e.id == OPD_EDGE_ADSP) ? kAdspCrashItem :
+                             (e.id == OPD_EDGE_WPSS) ? kWpssCrashItem : kSoccpCrashItem;
+         dumpCrashReason(e.label, ci, e.partValid ? &e.part : nullptr);
+@@ -1000,13 +1045,15 @@
+             }
+         }
+     }
+-    if (e.id == OPD_EDGE_ADSP && (val & kSmp2pHandover) && !e.handedOver) {
++    if (e.id == OPD_EDGE_ADSP &&
++        opd2515_rproc::shouldReleaseHandover(val, e.handedOver, e.booting, e.sawResetClear)) {
+         e.handedOver = true;
+         voteAdspRails(0, 0);
+         voteBcm("LP0", gLp0.address, false);
+         voteBcm("CE0", gCe0.address, false);
+     }
+-    if (e.id == OPD_EDGE_WPSS && (val & kSmp2pHandover) && !e.handedOver) {
++    if (e.id == OPD_EDGE_WPSS &&
++        opd2515_rproc::shouldReleaseHandover(val, e.handedOver, e.booting, e.sawResetClear)) {
+         e.handedOver = true;
+         voteWpssRails(0, 0);
+         voteBcm("CE0", gCe0.address, false);
+@@ -1026,7 +1073,13 @@
+     }
+     const uint32_t prevUnknown = e.glink.unknown_opens;
+     const uint8_t prevVer = e.glink.version_agreed;
+-    qcom_glink_poll(&e.glink);
++    const int pollRc = qcom_glink_poll(&e.glink);
++    if ((pollRc == QcomGlinkCorrupt || e.glink.broken) && !e.brokenLogged) {
++        e.brokenLogged = true;
++        sm8845_usbcon_printf("[rproc] ERROR: %s GLINK CORRUPT (rc=%d rxMsg=%u txMsg=%u drop=%u rxDoneRetry=%u)\r\n",
++                             e.label, pollRc, e.glink.rx_messages, e.glink.tx_messages,
++                             e.glink.dropped, e.glink.rx_done_retries);
++    }
+     const uint32_t nowUnknown = e.glink.unknown_opens;
+     const uint8_t nowVer = e.glink.version_agreed;
+     if (adspLock) IOLockUnlock(adspLock);
+@@ -1089,10 +1142,13 @@
+                          label, pid, p.offset, p.size, smpIn, szIn, smpOut, szOut,
+                          static_cast<unsigned>(slaveVal), szDesc, szTx, szRx);
+     if (vDesc && szDesc >= 16) {
+-        sm8845_usbcon_printf("[rproc]   %s glink desc: tx(h=%u t=%u) rx(h=%u t=%u)\r\n",
+-                             label,
+-                             mmioRd32(vDesc, 0), mmioRd32(vDesc, 4),
+-                             mmioRd32(vDesc, 8), mmioRd32(vDesc, 12));
++        opd2515_rproc::GlinkDescDecoded gd = {};
++        opd2515_rproc::decodeGlinkDesc(mmioRd32(vDesc, 0), mmioRd32(vDesc, 4),
++                                       mmioRd32(vDesc, 8), mmioRd32(vDesc, 12),
++                                       szTx, szRx, &gd);
++        sm8845_usbcon_printf("[rproc]   %s glink desc: tx(h=%u t=%u pend=%u) rx(h=%u t=%u pend=%u)\r\n",
++                             label, gd.txHead, gd.txTail, gd.txPending,
++                             gd.rxHead, gd.rxTail, gd.rxPending);
+     }
+ }
+ 
+@@ -1269,6 +1325,9 @@
+ 
+ // Forward declarations for GLINK clients pre-registered before edge bring-up
+ void ensureGprChannelRegistered();
++void ensureAdspGlinkSsrRegistered();
++void notifyAdspGlinkSsr(const char *subsysName);
++void notifyAdspSsctl(const char *subsysName, uint32_t event, uint32_t driven);
+ void ensureWpssIpcrtrRegistered();
+ 
+ void runAdspBringup() {
+@@ -1311,6 +1370,7 @@
+         releaseFwImg(gDtbImg);
+         releaseFwImg(gMainImg);
+         ensureGprChannelRegistered();
++        ensureAdspGlinkSsrRegistered();
+         startEdgeGlink(e);
+         return;
+     }
+@@ -1431,6 +1491,7 @@
+                          (unsigned long long)(ns / 1000000ULL), e.slaveBits, e.handedOver ? 1u : 0u);
+ 
+     ensureGprChannelRegistered();
++    ensureAdspGlinkSsrRegistered();
+     if (!startEdgeGlink(e)) return;
+     waitUntil(1500, [&] { return e.glink.version_agreed != 0 && e.glink.rx.data != nullptr; });
+     serviceEdgeGlink(e);
+@@ -1507,6 +1568,13 @@
+         }
+     }
+     gWpssForceColdBoot = false;
++    struct BootingReset {
++        EdgeState &edge;
++        ~BootingReset() { edge.booting = false; }
++    };
++    e.booting = true;
++    BootingReset bootingReset{e};
++    e.sawResetClear = false;
+ 
+     // 1. WPSS SMP2P outbound item (616)
+     rc = allocSmemItem(e.part, e.smp2pOutId, QCOM_SMP2P_ITEM_BYTES);
+@@ -1573,13 +1641,18 @@
+         releaseFwImg(gWpssImg);
+         return;
+     }
+-    // Snapshot any stale SMEM slave-kernel bits (e.g. 0x107 from crash or 0x10e from warm restart) BEFORE
+-    // PAS_AUTH_AND_RESET so the boot wait loop only reacts to fresh SMP2P transitions from the newly started WPSS!
++    // The initial SMP2P snapshot is not proof the remote has stopped.
++    // Only runWpssStop may wipe the FIFOs, after PAS confirms shutdown.
++    e.brokenLogged = false;
++
++    // Notify ADSP SSCTL BEFORE_POWERUP("wpss") when ADSP is already online (Linux sysmon_prepare order).
++    notifyAdspSsctl("wpss", opd2515_rproc::kSsctlBeforePowerup, opd2515_rproc::kSsctlDrivenForced);
++
+     serviceEdgeSmp2p(e);
+     const uint32_t preResetSlave = e.slaveBits;
+-    e.slaveBits = 0;
++    __atomic_store_n(&e.slaveBits, 0u, __ATOMIC_RELEASE);
+     e.handedOver = false;
+-    bool sawResetClear = (preResetSlave & (kSmp2pReady | kSmp2pFatal)) == 0;
++    e.sawResetClear = (preResetSlave & opd2515_rproc::kSmp2pBootMask) == 0u;
+ 
+     const uint64_t t0 = mach_absolute_time();
+     ScmResult r = callScm(QCOM_SCM_PAS_AUTH_AND_RESET, qcom_scm_args(1, 0, 0, 0), kPasWpss, 0, 0);
+@@ -1594,15 +1667,10 @@
+     sm8845_usbcon_printf("[rproc] wpss PAS 6 started, waiting for SMP2P ready...\r\n");
+     const bool ready = waitUntil(8000, [&] {
+         serviceEdgeSmp2p(e);
+-        if (!sawResetClear) {
+-            if ((e.slaveBits & (kSmp2pReady | kSmp2pFatal)) == 0) {
+-                sawResetClear = true;
+-            } else {
+-                return false;
+-            }
+-        }
++        if (!e.sawResetClear) return false;
+         return (e.slaveBits & (kSmp2pReady | kSmp2pFatal)) != 0;
+     });
++    e.booting = false;
+     uint64_t ns = 0;
+     absolutetime_to_nanoseconds(mach_absolute_time() - t0, &ns);
+     releaseFwImg(gWpssImg);
+@@ -1624,6 +1692,11 @@
+     sm8845_usbcon_printf("[rproc] WPSS GLINK: ver=%u rxFifo=%uB rxMsg=%u txMsg=%u opens='%s'\r\n",
+                          e.glink.version_agreed, e.glink.rx.length,
+                          e.glink.rx_messages, e.glink.tx_messages, e.glink.unknown_names);
++    const bool linked = e.glink.version_agreed != 0 && e.glink.rx.data && !e.glink.broken;
++    if (linked) {
++        // Notify ADSP SSCTL AFTER_POWERUP("wpss") so ADSP re-attaches pt[15] (WPSS<->ADSP) cleanly.
++        notifyAdspSsctl("wpss", opd2515_rproc::kSsctlAfterPowerup, opd2515_rproc::kSsctlDrivenForced);
++    }
+ }
+ 
+ // ---- AudioReach GPR + LPASS Audio SMMU + MI2S1 Playback Pipeline + Live macOS Audio Sink ----
+@@ -1689,6 +1762,7 @@
+     volatile uint8_t slotBusy[kAudioSlots] = {};
+     uint32_t nextSlot = 0;
+     volatile uint32_t inFlight = 0;
++    volatile uint64_t lastWriteDoneMs = 0;
+     volatile uint32_t pumpEvent = 0;
+     volatile uint32_t pumpThreadUp = 0;
+     uint64_t writesSent = 0;
+@@ -1864,7 +1938,8 @@
+             uint32_t cur = __atomic_load_n(&gAud.inFlight, __ATOMIC_RELAXED);
+             if (cur > 0u) __atomic_fetch_sub(&gAud.inFlight, 1u, __ATOMIC_ACQ_REL);
+         }
+-        gAud.writesDone++;
++        __atomic_fetch_add(&gAud.writesDone, 1ULL, __ATOMIC_RELAXED);
++        __atomic_store_n(&gAud.lastWriteDoneMs, rprocNowMs(), __ATOMIC_RELEASE);
+         if (ans.status != 0u) gAud.writeErrs++;
+         thread_wakeup(reinterpret_cast<event_t>(const_cast<uint32_t *>(&gAud.pumpEvent)));
+         return;
+@@ -1900,6 +1975,81 @@
+         const OpdGlinkClient cb = { gprStateCb, gprRecvCb };
+         gGprChan = opd2515_glink_register(OPD_EDGE_ADSP, "adsp_apps", 512u, 20u, 0, &cb, nullptr);
+     }
++}
++
++// ---- ADSP "glink_ssr" channel + QMI SSCTL peer SSR coordination ----
++OpdGlinkHandle *gAdspSsrChan = nullptr;
++volatile bool gAdspSsrUp = false;
++uint32_t gAdspSsrSeq = 0u;
++volatile uint32_t gAdspSsrDoneSeq = 0u;
++
++void adspGlinkSsrStateCb(void *, int up) {
++    __atomic_store_n(&gAdspSsrUp, up != 0, __ATOMIC_RELEASE);
++}
++
++void adspGlinkSsrRecvCb(void *, const uint8_t *data, uint32_t len) {
++    uint32_t seq = 0u;
++    if (opd2515_rproc::decodeGlinkSsrCleanupDone(data, len, &seq)) {
++        __atomic_store_n(&gAdspSsrDoneSeq, seq, __ATOMIC_RELEASE);
++    }
++}
++
++void ensureAdspGlinkSsrRegistered() {
++    if (!gAdspSsrChan) {
++        const OpdGlinkClient cb = { adspGlinkSsrStateCb, adspGlinkSsrRecvCb };
++        gAdspSsrChan = opd2515_glink_register(OPD_EDGE_ADSP, "glink_ssr", 128u, 4u, 0, &cb, nullptr);
++    }
++}
++
++__attribute__((noinline))
++void notifyAdspGlinkSsr(const char *subsysName) {
++    if (!gEdges[OPD_EDGE_ADSP].glinkStarted || !gAdspSsrChan ||
++        !__atomic_load_n(&gAdspSsrUp, __ATOMIC_ACQUIRE)) {
++        return;
++    }
++    uint8_t msg[opd2515_rproc::kGlinkSsrDoCleanupBytes];
++    const uint32_t seq = ++gAdspSsrSeq;
++    const uint32_t n = opd2515_rproc::encodeGlinkSsrDoCleanup(seq, subsysName, msg);
++    if (!n) return;
++    const uint64_t t0 = mach_absolute_time();
++    if (opd2515_glink_send(gAdspSsrChan, msg, n) != 0) {
++        sm8845_usbcon_printf("[rproc] WARNING: ADSP glink_ssr DO_CLEANUP('%s') seq=%u enqueue failed\r\n",
++                             subsysName, seq);
++        return;
++    }
++    pumpEdgeSends(gEdges[OPD_EDGE_ADSP]);
++    const bool done = waitUntil(1000u, [&] {
++        return __atomic_load_n(&gAdspSsrDoneSeq, __ATOMIC_ACQUIRE) == seq;
++    });
++    uint64_t ns = 0;
++    absolutetime_to_nanoseconds(mach_absolute_time() - t0, &ns);
++    sm8845_usbcon_printf("[rproc] ADSP glink_ssr DO_CLEANUP('%s') seq=%u -> %s (%llu ms)\r\n",
++                         subsysName, seq, done ? "CLEANUP_DONE" : "TIMEOUT",
++                         (unsigned long long)(ns / 1000000ULL));
++}
++
++__attribute__((noinline))
++void notifyAdspSsctl(const char *subsysName, uint32_t event, uint32_t driven) {
++    if (!gEdges[OPD_EDGE_ADSP].glinkStarted) return;
++    uint16_t txn = 0u;
++    const int rc = opd2515_sensors_ssctl_begin(subsysName, event, driven, &txn);
++    if (rc == -19) return; // ADSP IPCRTR / SSCTL (0x002b) not yet discovered
++    if (rc != 0) {
++        sm8845_usbcon_printf("[rproc] WARNING: ADSP SSCTL('%s', ev=%u) send failed rc=%d\r\n",
++                             subsysName, event, rc);
++        return;
++    }
++    const uint64_t t0 = mach_absolute_time();
++    pumpEdgeSends(gEdges[OPD_EDGE_ADSP]);
++    uint16_t res = 0xffffu, err = 0xffffu;
++    const bool ok = waitUntil(500u, [&] {
++        return opd2515_sensors_ssctl_poll(txn, &res, &err) != 0;
++    });
++    uint64_t ns = 0;
++    absolutetime_to_nanoseconds(mach_absolute_time() - t0, &ns);
++    sm8845_usbcon_printf("[rproc] ADSP SSCTL('%s', ev=%u) txn=%u -> %s (res=%u err=%u, %llu ms)\r\n",
++                         subsysName, event, txn, ok ? (res == 0u ? "OK" : "REJECTED") : "TIMEOUT",
++                         res, err, (unsigned long long)(ns / 1000000ULL));
+ }
+ 
+ bool sendArSync(const uint8_t *pkt, uint32_t n, const char *label, ArAnswer *outAns = nullptr) {
+@@ -2507,6 +2657,7 @@
+     gAud.primed = false;
+     gAud.underruns = 0;
+     gAud.trims = 0;
++    __atomic_store_n(&gAud.lastWriteDoneMs, rprocNowMs(), __ATOMIC_RELEASE);
+     __atomic_store_n(&gAud.ringRd, __atomic_load_n(&gAud.ringWr, __ATOMIC_ACQUIRE), __ATOMIC_RELEASE);
+     __atomic_store_n(&gAud.running, 1u, __ATOMIC_RELEASE);
+     opd2515_audio_set_sink(opd2515AudioSink);
+@@ -2871,7 +3022,12 @@
+                 1u, 7u, 1u, dstPort, 0u, 20u, srcNode, srcPort,
+                 7u, 1u, dstPort, 0u, 0u
+             };
+-            (void)opd2515_glink_send(gWpssIpcrtrChan, res, sizeof(res));
++            if (opd2515_glink_send(gWpssIpcrtrChan, res, sizeof(res)) != 0) {
++                if (!opd2515_rproc::qrtrResumeQueuePush(&gWpssResumeQ, srcNode, srcPort, dstPort)) {
++                    sm8845_usbcon_printf("[rproc] WARNING: WPSS QRTR RESUME_TX retry queue full (drops=%u)\r\n",
++                                         gWpssResumeQ.drops);
++                }
++            }
+         }
+         WpssQrtrDataCb cb = __atomic_load_n(&gWpssQrtrDataCb, __ATOMIC_ACQUIRE);
+         uint32_t payLen = (32u + size <= len) ? size : (len - 32u);
+@@ -2887,27 +3043,49 @@
+     }
+ }
+ 
+-void runWpssStop() {
+-    sm8845_usbcon_printf("\r\n[rproc] === Clean WPSS Stop (SMP2P stop -> PAS_SHUTDOWN(6) -> AOSS wpss=off) ===\r\n");
++bool runWpssStop() {
++    sm8845_usbcon_printf("\r\n[rproc] === Clean WPSS Stop (SSCTL -> SMP2P -> PAS_SHUTDOWN(6) -> glink_ssr -> AOSS) ===\r\n");
++    // 1. Notify ADSP BEFORE_SHUTDOWN("wpss") (Linux sysmon_stop order)
++    notifyAdspSsctl("wpss", opd2515_rproc::kSsctlBeforeShutdown, opd2515_rproc::kSsctlDrivenForced);
+     EdgeState &e = gEdges[OPD_EDGE_WPSS];
+     if (e.p2p.out && e.stopEntry >= 0) {
+-        if (qcom_smp2p_update(&e.p2p, e.stopEntry, 1u, 1u)) { // master-kernel stop bit
+-            kickEdgeSmp2p(e);
+-        }
+-        waitUntil(1000, [&] {
+-            serviceEdgeSmp2p(e);
+-            return (e.slaveBits & (1u << 3)) != 0; // stop-ack
+-        });
+-        sm8845_usbcon_printf("[rproc] WPSS SMP2P stop-ack slave=0x%x\r\n", e.slaveBits);
++        if (opd2515_rproc::shouldWaitWpssStopAck(e.slaveBits)) {
++            if (qcom_smp2p_update(&e.p2p, e.stopEntry, 1u, 1u)) { // master-kernel stop bit
++                kickEdgeSmp2p(e);
++            }
++            waitUntil(1000, [&] {
++                serviceEdgeSmp2p(e);
++                return (e.slaveBits & opd2515_rproc::kSmp2pStopAck) != 0; // stop-ack
++            });
++            sm8845_usbcon_printf("[rproc] WPSS SMP2P stop-ack slave=0x%x\r\n", e.slaveBits);
++        } else {
++            sm8845_usbcon_printf("[rproc] WPSS already fatal/stopped (slave=0x%x), skipping 1000ms stop-ack wait\r\n",
++                                 e.slaveBits);
++        }
+     }
+     ScmResult sr = callScm(QCOM_SCM_PAS_SHUTDOWN, qcom_scm_args(1, 0, 0, 0), kPasWpss, 0, 0);
+     sm8845_usbcon_printf("[rproc] PAS_SHUTDOWN(wpss=6): x0=%lld\r\n", (long long)sr.x0);
++    if (sr.x0 != 0 || sr.x1 != 0) {
++        sm8845_usbcon_printf("[rproc] WPSS shutdown not confirmed (x1=0x%llx), refusing SMEM reset and cold restart\r\n",
++                             (unsigned long long)sr.x1);
++        return false;
++    }
++    // Quiesce WPSS before servicing other edges while awaiting ADSP acknowledgments.
++    e.glinkStarted = false;
++    // WPSS is now powered OFF: clear pt[14] SMEM GLINK descriptor + TX FIFO, then tell ADSP
++    // via "glink_ssr" DO_CLEANUP("wpss") + SSCTL AFTER_SHUTDOWN to tear down pt[15] (WPSS<->ADSP)
++    // so fresh WPSS never hits glink_core_intent.c:874 and ADSP never deadlocks on stale pt[15]!
++    resetEdgeGlinkSmem(e);
++    notifyAdspGlinkSsr("wpss");
++    notifyAdspSsctl("wpss", opd2515_rproc::kSsctlAfterShutdown, opd2515_rproc::kSsctlDrivenForced);
+     qcom_qmp_send(&gQmp, "{class: image, res: load_state, name: wpss, val: off}");
+     if (!waitUntil(1000, [] { return qcom_qmp_step(&gQmp) == QcomQmpOpen; })) {
+         qcom_qmp_abandon(&gQmp);
+     }
+-    e.glinkStarted = false;
+     e.handedOver = false;
++    e.booting = false;
++    e.sawResetClear = true;
++    e.brokenLogged = false;
+     e.slaveBits = 0;
+     bzero(&e.p2p, sizeof(e.p2p));
+     e.stopEntry = -1;
+@@ -2919,6 +3097,7 @@
+     gWpssInWlanLast = 0u;
+     gWpssInSocWakeLast = 0u;
+     bzero(&e.glink, sizeof(e.glink));
++    opd2515_rproc::qrtrResumeQueueReset(&gWpssResumeQ);
+     if (gWpssIpcrtrChan) {
+         IOLockLock(gClientLock);
+         gWpssIpcrtrChan->glink = nullptr;
+@@ -2932,6 +3111,7 @@
+     __atomic_store_n(&gWpssWlfwNode, 0u, __ATOMIC_RELEASE);
+     __atomic_store_n(&gWpssWlfwPort, 0u, __ATOMIC_RELEASE);
+     __atomic_store_n(&gWpssWlfwInst, 0u, __ATOMIC_RELEASE);
++    return true;
+ }
+ 
+ void runQmpSendCmd() {
+@@ -2951,11 +3131,34 @@
+ }
+ 
+ volatile uint32_t gWpssRestartDoneSeq = 0;
++volatile uint32_t gWpssRestartFailed = 0;
++
++bool isAudioRunning() {
++    return __atomic_load_n(&gAud.running, __ATOMIC_ACQUIRE) != 0u;
++}
++
++void serviceBackgroundPeers() {
++    if (gEdges[OPD_EDGE_ADSP].glinkStarted) {
++        applyEdgeClients(gEdges[OPD_EDGE_ADSP]);
++        serviceEdgeGlink(gEdges[OPD_EDGE_ADSP]);
++    }
++    if (gEdges[OPD_EDGE_SOCCP].glinkStarted) {
++        applyEdgeClients(gEdges[OPD_EDGE_SOCCP]);
++        serviceEdgeGlink(gEdges[OPD_EDGE_SOCCP]);
++    }
++    // This iPadOS branch has a dedicated audioPumpThread. Only that thread may
++    // advance the PCM ring or submit playback slots; its GLINK sends use the ADSP lock.
++}
+ 
+ void runWpssRestart() {
+-    runWpssStop();
++    if (!runWpssStop()) {
++        __atomic_store_n(&gWpssRestartFailed, 1u, __ATOMIC_RELEASE);
++        __atomic_fetch_add(&gWpssRestartDoneSeq, 1u, __ATOMIC_ACQ_REL);
++        return;
++    }
++    __atomic_store_n(&gWpssRestartFailed, 0u, __ATOMIC_RELEASE);
+     voteWpssRails(0, 0);
+-    IOSleep(250);
++    (void)waitUntil(250u, [] { return false; });
+     gWpssForceColdBoot = true;
+     runWpssBringup();
+     __atomic_fetch_add(&gWpssRestartDoneSeq, 1u, __ATOMIC_ACQ_REL);
+@@ -4436,14 +4639,15 @@
+     uint32_t seq0 = __atomic_load_n(&gWpssRestartDoneSeq, __ATOMIC_ACQUIRE);
+     if (!enqueueCmd(kCmdWpssRestart)) return -35;
+     wakeWorker(kEvCmd);
+-    for (unsigned i = 0; i < 120u; ++i) {
+-        if (__atomic_load_n(&gWpssRestartDoneSeq, __ATOMIC_ACQUIRE) != seq0 &&
+-            gWpssIpcrtrUp && __atomic_load_n(&gWpssWlfwPort, __ATOMIC_ACQUIRE) != 0u) {
+-            return 0;
++    // Include SSCTL/GLINK acknowledgment budgets. A stale endpoint cannot prove a restart.
++    for (unsigned i = 0; i < 180u; ++i) {
++        if (__atomic_load_n(&gWpssRestartDoneSeq, __ATOMIC_ACQUIRE) != seq0) {
++            if (__atomic_load_n(&gWpssRestartFailed, __ATOMIC_ACQUIRE)) return -5;
++            if (gWpssIpcrtrUp && __atomic_load_n(&gWpssWlfwPort, __ATOMIC_ACQUIRE) != 0u) return 0;
+         }
+         IOSleep(100);
+     }
+-    return (gWpssIpcrtrUp && __atomic_load_n(&gWpssWlfwPort, __ATOMIC_ACQUIRE) != 0u) ? 0 : -60;
++    return -60;
+ }
+ 
+ extern "C" void opd2515_wpss_dump_crash_reason(void) {
+@@ -4601,6 +4805,21 @@
+ extern "C" uint32_t opd2515_adsp_get_cb7_fsr(void) {
+     if (!gAud.smmuLive || !gAud.smmu.va) return 0xffffffffu;
+     return mmioRd32(gAud.smmu.va, gAud.cbOff + 0x58u);
++}
++
++extern "C" void opd2515_adsp_get_health(uint8_t *out_glink_up, uint8_t *out_glink_broken,
++                                        uint8_t *out_aud_running, uint32_t *out_aud_inflight,
++                                        uint64_t *out_aud_done, uint64_t *out_aud_last_done_ms,
++                                        uint64_t *out_aud_overruns, uint32_t *out_glink_dropped) {
++    const EdgeState &adsp = gEdges[OPD_EDGE_ADSP];
++    if (out_glink_up)        *out_glink_up        = (adsp.glinkStarted && adsp.glink.version_agreed) ? 1u : 0u;
++    if (out_glink_broken)    *out_glink_broken    = adsp.glink.broken ? 1u : 0u;
++    if (out_aud_running)     *out_aud_running     = __atomic_load_n(&gAud.running, __ATOMIC_ACQUIRE) ? 1u : 0u;
++    if (out_aud_inflight)    *out_aud_inflight    = __atomic_load_n(&gAud.inFlight, __ATOMIC_ACQUIRE);
++    if (out_aud_done)        *out_aud_done        = __atomic_load_n(&gAud.writesDone, __ATOMIC_ACQUIRE);
++    if (out_aud_last_done_ms)*out_aud_last_done_ms= __atomic_load_n(&gAud.lastWriteDoneMs, __ATOMIC_ACQUIRE);
++    if (out_aud_overruns)    *out_aud_overruns    = __atomic_load_n(&gAud.sinkOverruns, __ATOMIC_RELAXED);
++    if (out_glink_dropped)   *out_glink_dropped   = adsp.glink.dropped;
+ }
+ 
+ extern "C" void opd2515_rproc_dp_audio_allow(int allow) {
+diff --git a/board/opd2515/package/Opd2515Rproc.h b/board/opd2515/package/Opd2515Rproc.h
+--- a/board/opd2515/package/Opd2515Rproc.h
++++ b/board/opd2515/package/Opd2515Rproc.h
+@@ -87,6 +87,10 @@
+ int  opd2515_adsp_get_audio_dma(uint8_t **out_dma_va, uint64_t *out_dsp_addr, uint32_t *out_map_handle);
+ void opd2515_adsp_set_read_done_cb(void (*cb)(uint64_t addr, uint32_t bytes, uint32_t status));
+ uint32_t opd2515_adsp_get_cb7_fsr(void);
++void opd2515_adsp_get_health(uint8_t *out_glink_up, uint8_t *out_glink_broken,
++                             uint8_t *out_aud_running, uint32_t *out_aud_inflight,
++                             uint64_t *out_aud_done, uint64_t *out_aud_last_done_ms,
++                             uint64_t *out_aud_overruns, uint32_t *out_glink_dropped);
+ 
+ // A6.2 DisplayPort Audio (DISPLAY_PORT-RX-0) bridge on ADSP AudioReach
+ void opd2515_rproc_dp_audio_allow(int allow);
+diff --git a/board/opd2515/package/Opd2515RprocProto.h b/board/opd2515/package/Opd2515RprocProto.h
+new file mode 100644
+--- /dev/null
++++ b/board/opd2515/package/Opd2515RprocProto.h
+@@ -0,0 +1,342 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++// OPPO Pad Mini (OPD2515 / SM8845P): Zero-kernel-dependency Remoteproc, SMEM GLINK
++// descriptor, QRTR RESUME_TX retry queue, and ADSP audio/sensor stall rules.
++//
++// Shared verbatim between kernel drivers (`Opd2515Rproc.cpp`, `Opd2515Sensors.cpp`,
++// `Opd2515HwMon.cpp`) and host ASan+UBSan unit tests (`tests/telemetry_host_test.cpp`).
++#pragma once
++
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++
++namespace opd2515_rproc {
++
++// Qualcomm SMP2P `slave-kernel` canonical status bits (matches Opd2515Rproc.cpp).
++static constexpr uint32_t kSmp2pFatal    = 1u << 0;
++static constexpr uint32_t kSmp2pReady    = 1u << 1;
++static constexpr uint32_t kSmp2pHandover = 1u << 2;
++static constexpr uint32_t kSmp2pStopAck  = 1u << 3;
++static constexpr uint32_t kSmp2pBootMask = kSmp2pFatal | kSmp2pReady | kSmp2pHandover;
++
++// Skip waiting 1000 ms for `stop-ack` when WPSS is already in FATAL crash state or
++// has already acknowledged stop; prevents starving ADSP on the shared rprocThread.
++static inline bool shouldWaitWpssStopAck(uint32_t slaveBits) {
++    return (slaveBits & (kSmp2pFatal | kSmp2pStopAck)) == 0u;
++}
++
++// Guard handover proxy-rail/BCM release (cx/mx/CE0/LP0) so stale pre-reset SMEM
++// `slave-kernel` bits (e.g. 0x107 after WPSS crash or 0x10e after warm stop) cannot
++// prematurely drop power rails BEFORE PAS_AUTH_AND_RESET or BEFORE WPSS clears SMP2P.
++static inline bool shouldReleaseHandover(uint32_t slaveBits,
++                                         bool handedOver,
++                                         bool booting,
++                                         bool sawResetClear) {
++    if (handedOver) return false;
++    if ((slaveBits & kSmp2pHandover) == 0u) return false;
++    if (booting && !sawResetClear) return false;
++    return true;
++}
++
++// Guard fatal crash-reason / SMEM-611 dump so pre-reset stale `kSmp2pFatal` bits
++// read during cold restart setup do not re-dump 4 KiB over serial and starve ADSP.
++static inline bool shouldLogFatalDump(uint32_t changed,
++                                      uint32_t slaveBits,
++                                      bool booting,
++                                      bool sawResetClear) {
++    if ((changed & slaveBits & kSmp2pFatal) == 0u) return false;
++    if (booting && !sawResetClear) return false;
++    return true;
++}
++
++// Reset SMEM GLINK descriptor + TX FIFO on cold bring-up (never when attaching to an
++// already-running healthy subsystem).
++static inline bool shouldResetGlinkSmemOnBringup(bool forceColdBoot, uint32_t preResetSlave) {
++    if (forceColdBoot) return true;
++    const bool alreadyHealthy = ((preResetSlave & kSmp2pReady) != 0u) &&
++                                ((preResetSlave & kSmp2pFatal) == 0u);
++    return !alreadyHealthy;
++}
++
++// Canonical Qualcomm SMEM item 478 GLINK descriptor layout:
++//   d[0] = tx.tail (written by remote), d[1] = tx.head (written by APPS)
++//   d[2] = rx.tail (written by APPS),   d[3] = rx.head (written by remote)
++struct GlinkDescDecoded {
++    uint32_t txTail;
++    uint32_t txHead;
++    uint32_t txPending;
++    uint32_t rxTail;
++    uint32_t rxHead;
++    uint32_t rxPending;
++    bool     txValid;
++    bool     rxValid;
++};
++
++static inline void decodeGlinkDesc(uint32_t d0, uint32_t d1, uint32_t d2, uint32_t d3,
++                                   uint32_t txLen, uint32_t rxLen,
++                                   GlinkDescDecoded *out) {
++    if (!out) return;
++    memset(out, 0, sizeof(*out));
++    out->txTail = d0;
++    out->txHead = d1;
++    out->rxTail = d2;
++    out->rxHead = d3;
++    if (txLen > 0u && d0 < txLen && d1 < txLen) {
++        out->txValid = true;
++        out->txPending = (d1 >= d0) ? (d1 - d0) : (txLen - d0 + d1);
++    }
++    if (rxLen > 0u && d2 < rxLen && d3 < rxLen) {
++        out->rxValid = true;
++        out->rxPending = (d3 >= d2) ? (d3 - d2) : (rxLen - d2 + d3);
++    }
++}
++
++// Bounded zero-allocation QRTR RESUME_TX retry ring (deduplicated, zero silent drops).
++static constexpr uint32_t kQrtrResumeQueueCap = 4u;
++
++struct QrtrResumeEntry {
++    uint32_t srcNode;
++    uint32_t srcPort;
++    uint32_t dstPort;
++};
++
++struct QrtrResumeQueue {
++    QrtrResumeEntry slots[kQrtrResumeQueueCap];
++    uint8_t  head;
++    uint8_t  count;
++    uint32_t retries;
++    uint32_t drops;
++};
++
++static inline void qrtrResumeQueueReset(QrtrResumeQueue *q) {
++    if (!q) return;
++    memset(q, 0, sizeof(*q));
++}
++
++// Enqueues a failed RESUME_TX for deferred retry. Deduplicates identical endpoints.
++// Returns true if queued (or already queued), false if full (increments `drops`).
++static inline bool qrtrResumeQueuePush(QrtrResumeQueue *q,
++                                       uint32_t srcNode,
++                                       uint32_t srcPort,
++                                       uint32_t dstPort) {
++    if (!q) return false;
++    q->retries++;
++    for (uint8_t i = 0u; i < q->count && i < kQrtrResumeQueueCap; ++i) {
++        const uint32_t idx = (static_cast<uint32_t>(q->head) + i) % kQrtrResumeQueueCap;
++        if (q->slots[idx].srcNode == srcNode &&
++            q->slots[idx].srcPort == srcPort &&
++            q->slots[idx].dstPort == dstPort) {
++            return true;
++        }
++    }
++    if (q->count >= kQrtrResumeQueueCap) {
++        q->drops++;
++        return false;
++    }
++    const uint32_t tail = (static_cast<uint32_t>(q->head) + q->count) % kQrtrResumeQueueCap;
++    q->slots[tail].srcNode = srcNode;
++    q->slots[tail].srcPort = srcPort;
++    q->slots[tail].dstPort = dstPort;
++    q->count++;
++    return true;
++}
++
++static inline bool qrtrResumeQueuePeek(const QrtrResumeQueue *q, QrtrResumeEntry *out) {
++    if (!q || !out || q->count == 0u) return false;
++    *out = q->slots[q->head % kQrtrResumeQueueCap];
++    return true;
++}
++
++static inline void qrtrResumeQueuePop(QrtrResumeQueue *q) {
++    if (!q || q->count == 0u) return;
++    q->head = static_cast<uint8_t>((static_cast<uint32_t>(q->head) + 1u) % kQrtrResumeQueueCap);
++    q->count--;
++}
++
++// HwMon stall detection helpers (zero false positives on idle/sleeping systems).
++static constexpr uint64_t kAudioStallThreshMs  = 3000ULL;
++static constexpr uint64_t kSensorStallThreshMs = 5000ULL;
++
++static inline bool isAudioStalled(bool running,
++                                  uint32_t inFlight,
++                                  uint32_t minInFlight,
++                                  uint64_t lastDoneMs,
++                                  uint64_t nowMs,
++                                  uint64_t threshMs = kAudioStallThreshMs,
++                                  uint64_t *outStallMs = nullptr) {
++    if (outStallMs) *outStallMs = 0ULL;
++    if (!running || inFlight < minInFlight || lastDoneMs == 0ULL || nowMs <= lastDoneMs) {
++        return false;
++    }
++    const uint64_t age = nowMs - lastDoneMs;
++    if (outStallMs) *outStallMs = age;
++    return age >= threshMs;
++}
++
++static inline bool isSensorStalled(bool accelActive,
++                                   bool sleeping,
++                                   uint32_t accelSamples,
++                                   uint64_t lastSampleMs,
++                                   uint64_t nowMs,
++                                   uint64_t threshMs = kSensorStallThreshMs,
++                                   uint64_t *outStaleMs = nullptr) {
++    if (outStaleMs) *outStaleMs = 0ULL;
++    if (!accelActive || sleeping || accelSamples == 0u || lastSampleMs == 0ULL || nowMs <= lastSampleMs) {
++        return false;
++    }
++    const uint64_t age = nowMs - lastSampleMs;
++    if (outStaleMs) *outStaleMs = age;
++    return age >= threshMs;
++}
++
++// ---- Qualcomm GLINK SSR ("glink_ssr") wire protocol ----
++// Standard 48-byte DO_CLEANUP request and 12-byte CLEANUP_DONE reply exchanged with
++// peer DSPs (e.g. ADSP over pt[01]) so peers tear down direct SMEM GLINK partitions
++// (e.g. pt[15] WPSS<->ADSP) cleanly after PAS_SHUTDOWN and before remoteproc restart.
++static constexpr uint32_t kGlinkSsrVersion          = 0u;
++static constexpr uint32_t kGlinkSsrDoCleanup        = 0u;
++static constexpr uint32_t kGlinkSsrCleanupDone      = 1u;
++static constexpr uint32_t kGlinkSsrNameCap          = 32u;
++static constexpr uint32_t kGlinkSsrDoCleanupBytes   = 16u + kGlinkSsrNameCap; // 48 B
++static constexpr uint32_t kGlinkSsrCleanupDoneBytes = 12u;
++
++static inline void wrLe16(uint8_t *p, uint16_t v) {
++    p[0] = static_cast<uint8_t>(v);
++    p[1] = static_cast<uint8_t>(v >> 8);
++}
++
++static inline void wrLe32(uint8_t *p, uint32_t v) {
++    p[0] = static_cast<uint8_t>(v);
++    p[1] = static_cast<uint8_t>(v >> 8);
++    p[2] = static_cast<uint8_t>(v >> 16);
++    p[3] = static_cast<uint8_t>(v >> 24);
++}
++
++static inline uint16_t rdLe16(const uint8_t *p) {
++    return static_cast<uint16_t>(static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8));
++}
++
++static inline uint32_t rdLe32(const uint8_t *p) {
++    return static_cast<uint32_t>(p[0]) |
++           (static_cast<uint32_t>(p[1]) << 8) |
++           (static_cast<uint32_t>(p[2]) << 16) |
++           (static_cast<uint32_t>(p[3]) << 24);
++}
++
++static inline uint32_t encodeGlinkSsrDoCleanup(uint32_t seqNum,
++                                               const char *subsysName,
++                                               uint8_t out[kGlinkSsrDoCleanupBytes]) {
++    if (!subsysName || !subsysName[0] || !out) return 0u;
++    uint32_t nameLen = 0u;
++    while (subsysName[nameLen] != '\0' && nameLen < (kGlinkSsrNameCap - 1u)) nameLen++;
++    memset(out, 0, kGlinkSsrDoCleanupBytes);
++    wrLe32(out + 0u,  kGlinkSsrVersion);
++    wrLe32(out + 4u,  kGlinkSsrDoCleanup);
++    wrLe32(out + 8u,  seqNum);
++    wrLe32(out + 12u, nameLen);
++    memcpy(out + 16u, subsysName, nameLen);
++    return kGlinkSsrDoCleanupBytes;
++}
++
++static inline bool decodeGlinkSsrCleanupDone(const uint8_t *data,
++                                             uint32_t len,
++                                             uint32_t *outSeqNum) {
++    if (!data || len < kGlinkSsrCleanupDoneBytes) return false;
++    if (rdLe32(data + 0u) != kGlinkSsrVersion) return false;
++    if (rdLe32(data + 4u) != kGlinkSsrCleanupDone) return false;
++    if (outSeqNum) *outSeqNum = rdLe32(data + 8u);
++    return true;
++}
++
++// ---- Qualcomm QMI SSCTL (svc 0x002b, msg 0x0023 SUBSYS_EVENT_REQ) wire protocol ----
++static constexpr uint32_t kQmiSvcSsctl             = 0x002bu;
++static constexpr uint16_t kQmiSsctlSubsysEventReq  = 0x0023u;
++static constexpr uint32_t kSsctlSubsysNameMax      = 15u;
++static constexpr uint8_t  kQmiCtrlReq              = 0x00u;
++static constexpr uint8_t  kQmiCtrlResp             = 0x02u;
++
++enum SsctlSsrEvent : uint32_t {
++    kSsctlBeforePowerup  = 0u,
++    kSsctlAfterPowerup   = 1u,
++    kSsctlBeforeShutdown = 2u,
++    kSsctlAfterShutdown  = 3u,
++};
++
++enum SsctlEventDriven : uint32_t {
++    kSsctlDrivenForced   = 0u,
++    kSsctlDrivenGraceful = 1u,
++};
++
++// Encodes QMI SSCTL_SUBSYS_EVENT_REQ (0x0023):
++//   TLV 0x01: u8 name_len + ASCII name (QMI_DATA_LEN + VAR_LEN_ARRAY, max 15 B)
++//   TLV 0x02: u32 event (0=BEFORE_POWERUP, 1=AFTER_POWERUP, 2=BEFORE_SHUTDOWN, 3=AFTER_SHUTDOWN)
++//   TLV 0x10: u32 evt_driven (0=FORCED, 1=GRACEFUL)
++// Returns total encoded byte length, or 0 on invalid arguments / insufficient buffer.
++static inline uint32_t encodeQmiSsctlSubsysEventReq(uint16_t txnId,
++                                                    const char *subsysName,
++                                                    uint32_t event,
++                                                    uint32_t driven,
++                                                    uint8_t *out,
++                                                    uint32_t outCap) {
++    if (!txnId || !subsysName || !subsysName[0] || !out) return 0u;
++    if (event > kSsctlAfterShutdown || driven > kSsctlDrivenGraceful) return 0u;
++    uint32_t nameLen = 0u;
++    while (subsysName[nameLen] != '\0' && nameLen < kSsctlSubsysNameMax) nameLen++;
++    const uint32_t tlv1Payload = 1u + nameLen;
++    const uint32_t bodyLen = (3u + tlv1Payload) + (3u + 4u) + (3u + 4u);
++    const uint32_t totalLen = 7u + bodyLen;
++    if (totalLen > outCap) return 0u;
++
++    out[0] = kQmiCtrlReq;
++    wrLe16(out + 1u, txnId);
++    wrLe16(out + 3u, kQmiSsctlSubsysEventReq);
++    wrLe16(out + 5u, static_cast<uint16_t>(bodyLen));
++
++    uint32_t pos = 7u;
++    out[pos++] = 0x01u;
++    wrLe16(out + pos, static_cast<uint16_t>(tlv1Payload)); pos += 2u;
++    out[pos++] = static_cast<uint8_t>(nameLen);
++    memcpy(out + pos, subsysName, nameLen); pos += nameLen;
++
++    out[pos++] = 0x02u;
++    wrLe16(out + pos, 4u); pos += 2u;
++    wrLe32(out + pos, event); pos += 4u;
++
++    out[pos++] = 0x10u;
++    wrLe16(out + pos, 4u); pos += 2u;
++    wrLe32(out + pos, driven); pos += 4u;
++    return pos;
++}
++
++// Decodes standard QMI response TLV 0x02 (`qmi_response_type_v01`: u16 result, u16 error).
++static inline bool decodeQmiRespResult(const uint8_t *data,
++                                       uint32_t len,
++                                       uint16_t expectedMsgId,
++                                       uint16_t *outTxnId,
++                                       uint16_t *outResult,
++                                       uint16_t *outErr) {
++    if (!data || len < 7u) return false;
++    if (data[0] != kQmiCtrlResp) return false;
++    const uint16_t txnId = rdLe16(data + 1u);
++    const uint16_t msgId = rdLe16(data + 3u);
++    const uint16_t bodyLen = rdLe16(data + 5u);
++    if (msgId != expectedMsgId || 7u + static_cast<uint32_t>(bodyLen) > len) return false;
++    uint32_t pos = 7u;
++    const uint32_t end = 7u + static_cast<uint32_t>(bodyLen);
++    while (pos + 3u <= end) {
++        const uint8_t t = data[pos];
++        const uint16_t tl = rdLe16(data + pos + 1u);
++        pos += 3u;
++        if (pos + tl > end) return false;
++        if (t == 0x02u && tl == 4u) {
++            if (outTxnId)  *outTxnId  = txnId;
++            if (outResult) *outResult = rdLe16(data + pos);
++            if (outErr)    *outErr    = rdLe16(data + pos + 2u);
++            return true;
++        }
++        pos += tl;
++    }
++    return false;
++}
++
++} // namespace opd2515_rproc
+diff --git a/board/opd2515/package/Opd2515Sensors.cpp b/board/opd2515/package/Opd2515Sensors.cpp
+--- a/board/opd2515/package/Opd2515Sensors.cpp
++++ b/board/opd2515/package/Opd2515Sensors.cpp
+@@ -6,6 +6,7 @@
+ //   - iPadOS-grade 4-way orientation debounce (Opd2515OrientProto.h) + serial hot-toggle `s6 sns ...`
+ #include "Opd2515Sensors.h"
+ #include "Opd2515Rproc.h"
++#include "Opd2515RprocProto.h"
+ #include "Opd2515OrientProto.h"
+ #include "Opd2515AuxProto.h"
+ 
+@@ -47,8 +48,9 @@
+ static constexpr uint32_t kFrpcCbar      = 0x0001f300u; // Stage-1 + CBAR attrs matching Audio CB7/Iceland
+ static constexpr uint64_t kFrpcIova      = 0x10000000ULL;
+ static constexpr uint32_t kFrpcBufSize   = 65536u;      // 16 x 4 KiB slots
+-static constexpr uint32_t kServlocPort   = 1u;
+-static constexpr uint32_t kSnsClientPort = 0x4201u;
++static constexpr uint32_t kServlocPort    = 1u;
++static constexpr uint32_t kSnsClientPort  = 0x4201u;
++static constexpr uint32_t kSsctlClientPort = 0x4202u;
+ 
+ static inline uint32_t mmioRd32(volatile uint8_t *base, uint64_t off) {
+     uint32_t v = 0;
+@@ -160,11 +162,21 @@
+     uint32_t servlocReqs;
+     uint32_t svcCount;
+     QrtrSvcRec svcs[48];
++    opd2515_rproc::QrtrResumeQueue qrtrResumeQ;
+ 
+     // Discovered SNS_CLIENT_SVC (0x190) endpoint
+     volatile uint32_t snsNode;
+     volatile uint32_t snsPort;
+     volatile uint32_t snsInst;
++
++    // Discovered ADSP QMI SSCTL (0x002b) endpoint & non-blocking txn state
++    volatile uint32_t ssctlNode;
++    volatile uint32_t ssctlPort;
++    volatile uint32_t ssctlInst;
++    volatile uint32_t ssctlNextTxn;
++    volatile uint32_t ssctlDoneTxn;
++    volatile uint32_t ssctlLastRes;
++    volatile uint32_t ssctlLastErr;
+ 
+     // SMMU compute-cb@1 (FastRPC)
+     MmioWin smmu;
+@@ -349,11 +361,27 @@
+     if (cb) cb(orient, seq);
+ }
+ 
++static void flushAdspQrtrResumeQueue() {
++    if (!gSns || !gSnsLock || !gSns->ipcrtrChan || !__atomic_load_n(&gSns->ipcrtrUp, __ATOMIC_ACQUIRE)) return;
++    // Serialize the entire peek/send/pop transaction with sensor-thread QRTR TX.
++    IOLockLock(gSnsLock);
++    for (uint32_t tries = 0u; tries < opd2515_rproc::kQrtrResumeQueueCap; ++tries) {
++        opd2515_rproc::QrtrResumeEntry re = {};
++        if (!opd2515_rproc::qrtrResumeQueuePeek(&gSns->qrtrResumeQ, &re)) break;
++        uint8_t rtx[52];
++        buildQrtrResumeTx(re.srcNode, re.srcPort, re.dstPort, rtx);
++        if (opd2515_glink_send(gSns->ipcrtrChan, rtx, sizeof(rtx)) != 0) break;
++        opd2515_rproc::qrtrResumeQueuePop(&gSns->qrtrResumeQ);
++    }
++    IOLockUnlock(gSnsLock);
++}
++
+ // ---- QRTR TX helpers (caller holds gSnsLock or serializes on qrtrTxBuf) ----
+ static int adspQrtrSendRaw(uint32_t type, uint32_t srcPort, uint32_t dstNode, uint32_t dstPort,
+                            const void *payload, uint32_t len) {
+     if (!gSns || !gSns->ipcrtrChan || !__atomic_load_n(&gSns->ipcrtrUp, __ATOMIC_ACQUIRE)) return -1;
+     if (kQrtrHdrSize + len > OPD2515_GLINK_MAX_MSG) return -2;
++    flushAdspQrtrResumeQueue();
+     IOLockLock(gSnsLock);
+     QrtrHdr h = { kQrtrVer1, type, kQrtrNodeLocal, srcPort, 0u, len, dstNode, dstPort };
+     encodeQrtrHdr(h, gSns->qrtrTxBuf);
+@@ -658,22 +686,47 @@
+             __atomic_store_n(&gSns->snsInst, inst, __ATOMIC_RELEASE);
+             sm8845_usbcon_printf("[sns] ADSP QRTR NEW_SERVER SNS_CLIENT_SVC (0x190): node=%u port=0x%x inst=0x%x\r\n",
+                                  node, port, inst);
++        } else if (svc == opd2515_rproc::kQmiSvcSsctl) {
++            __atomic_store_n(&gSns->ssctlNode, node, __ATOMIC_RELEASE);
++            __atomic_store_n(&gSns->ssctlPort, port, __ATOMIC_RELEASE);
++            __atomic_store_n(&gSns->ssctlInst, inst, __ATOMIC_RELEASE);
+         }
+         return;
+     }
+ 
+     if (h.type == kQrtrTypeData) {
+         gSns->qrtrDataCnt++;
++        flushAdspQrtrResumeQueue();
+         if (h.confirmRx && gSns->ipcrtrChan) {
+             uint8_t rtx[52];
+             buildQrtrResumeTx(h.srcNode, h.srcPort, h.dstPort, rtx);
+-            (void)opd2515_glink_send(gSns->ipcrtrChan, rtx, sizeof(rtx));
++            if (opd2515_glink_send(gSns->ipcrtrChan, rtx, sizeof(rtx)) != 0) {
++                bool queued = false;
++                uint32_t drops = 0u;
++                IOLockLock(gSnsLock);
++                queued = opd2515_rproc::qrtrResumeQueuePush(&gSns->qrtrResumeQ, h.srcNode, h.srcPort, h.dstPort);
++                drops = gSns->qrtrResumeQ.drops;
++                IOLockUnlock(gSnsLock);
++                if (!queued) {
++                    sm8845_usbcon_printf("[sns] WARNING: ADSP QRTR RESUME_TX retry queue full (drops=%u)\r\n", drops);
++                }
++            }
+         }
+         const uint8_t *pay = data + kQrtrHdrSize;
+         if (h.dstPort == kServlocPort) {
+             handleServlocReq(h.srcNode, h.srcPort, pay, h.size);
+         } else if (h.dstPort == kSnsClientPort) {
+             handleSnsQmiData(pay, h.size);
++        } else if (h.dstPort == kSsctlClientPort &&
++                   h.srcNode == __atomic_load_n(&gSns->ssctlNode, __ATOMIC_ACQUIRE) &&
++                   h.srcPort == __atomic_load_n(&gSns->ssctlPort, __ATOMIC_ACQUIRE)) {
++            uint16_t txnId = 0u, res = 0xffffu, err = 0xffffu;
++            if (opd2515_rproc::decodeQmiRespResult(pay, h.size, opd2515_rproc::kQmiSsctlSubsysEventReq,
++                                                   &txnId, &res, &err)) {
++                __atomic_store_n(&gSns->ssctlLastRes, res, __ATOMIC_RELAXED);
++                __atomic_store_n(&gSns->ssctlLastErr, err, __ATOMIC_RELAXED);
++                __atomic_store_n(&gSns->ssctlDoneTxn, txnId, __ATOMIC_RELEASE);
++            }
+         }
+     }
+ }
+@@ -1565,7 +1618,7 @@
+     gSns->snsAccelHz = 10u;
+ 
+     const OpdGlinkClient ipcrtrCb = { adspIpcrtrStateCb, adspIpcrtrRecvCb };
+-    gSns->ipcrtrChan = opd2515_glink_register(OPD_EDGE_ADSP, "IPCRTR", 4096u, 8u, 0, &ipcrtrCb, nullptr);
++    gSns->ipcrtrChan = opd2515_glink_register(OPD_EDGE_ADSP, "IPCRTR", 4096u, 16u, 0, &ipcrtrCb, nullptr);
+ 
+     const OpdGlinkClient frpcCb = { frpcStateCb, frpcRecvCb };
+     gSns->frpcChan = opd2515_glink_register(OPD_EDGE_ADSP, "fastrpcglink-apps-dsp", 512u, 8u, 0, &frpcCb, nullptr);
+@@ -1777,6 +1830,27 @@
+     return mmioRd32(gSns->smmu.va, gSns->smmuCbOff + 0x58u);
+ }
+ 
++extern "C" void opd2515_sensors_get_health(uint8_t *out_ipcrtr_up, uint8_t *out_accel_active,
++                                           uint8_t *out_sleeping, uint32_t *out_accel_samples,
++                                           uint64_t *out_last_sample_ms, uint32_t *out_resume_drops) {
++    if (!gSns) {
++        if (out_ipcrtr_up)      *out_ipcrtr_up      = 0u;
++        if (out_accel_active)   *out_accel_active   = 0u;
++        if (out_sleeping)       *out_sleeping       = 0u;
++        if (out_accel_samples)  *out_accel_samples  = 0u;
++        if (out_last_sample_ms) *out_last_sample_ms = 0ULL;
++        if (out_resume_drops)   *out_resume_drops   = 0u;
++        return;
++    }
++    const SnsSlot &acc = gSns->slots[kKindAccel];
++    if (out_ipcrtr_up)      *out_ipcrtr_up      = __atomic_load_n(&gSns->ipcrtrUp, __ATOMIC_ACQUIRE) ? 1u : 0u;
++    if (out_accel_active)   *out_accel_active   = acc.active ? 1u : 0u;
++    if (out_sleeping)       *out_sleeping       = __atomic_load_n(&gSns->sleeping, __ATOMIC_ACQUIRE) ? 1u : 0u;
++    if (out_accel_samples)  *out_accel_samples  = acc.samples;
++    if (out_last_sample_ms) *out_last_sample_ms = acc.lastSampleMs;
++    if (out_resume_drops)   *out_resume_drops   = __atomic_load_n(&gSns->qrtrResumeQ.drops, __ATOMIC_RELAXED);
++}
++
+ extern "C" int opd2515_sensors_get_telemetry(int32_t outAccelMmS2[3],
+                                              int8_t *outOrient,
+                                              uint8_t *outAlsOn,
+@@ -1830,6 +1904,34 @@
+     return 1;
+ }
+ 
++extern "C" int opd2515_sensors_ssctl_begin(const char *subsys_name, uint32_t event, uint32_t driven,
++                                           uint16_t *out_txn_id) {
++    if (!gSns || !__atomic_load_n(&gSns->ipcrtrUp, __ATOMIC_ACQUIRE)) return -19;
++    const uint32_t node = __atomic_load_n(&gSns->ssctlNode, __ATOMIC_ACQUIRE);
++    const uint32_t port = __atomic_load_n(&gSns->ssctlPort, __ATOMIC_ACQUIRE);
++    if (!node || !port) return -19;
++    uint16_t txn = 0u;
++    do {
++        uint32_t next = __atomic_fetch_add(&gSns->ssctlNextTxn, 1u, __ATOMIC_RELAXED) + 1u;
++        txn = static_cast<uint16_t>(next & 0xffffu);
++    } while (txn == 0u);
++    uint8_t qmi[48];
++    const uint32_t qlen = opd2515_rproc::encodeQmiSsctlSubsysEventReq(txn, subsys_name, event, driven,
++                                                                      qmi, sizeof(qmi));
++    if (!qlen) return -22;
++    __atomic_store_n(&gSns->ssctlDoneTxn, 0u, __ATOMIC_RELEASE);
++    if (out_txn_id) *out_txn_id = txn;
++    return adspQrtrSendRaw(kQrtrTypeData, kSsctlClientPort, node, port, qmi, qlen);
++}
++
++extern "C" int opd2515_sensors_ssctl_poll(uint16_t txn_id, uint16_t *out_result, uint16_t *out_err) {
++    if (!gSns || !txn_id) return 0;
++    if (__atomic_load_n(&gSns->ssctlDoneTxn, __ATOMIC_ACQUIRE) != txn_id) return 0;
++    if (out_result) *out_result = static_cast<uint16_t>(__atomic_load_n(&gSns->ssctlLastRes, __ATOMIC_RELAXED));
++    if (out_err)    *out_err    = static_cast<uint16_t>(__atomic_load_n(&gSns->ssctlLastErr, __ATOMIC_RELAXED));
++    return 1;
++}
++
+ extern "C" int opd2515_sensors_set_hall_enable(int enable) {
+     if (!gSns) return 0;
+     if (gSnsLock) IOLockLock(gSnsLock);
+diff --git a/board/opd2515/package/Opd2515Sensors.h b/board/opd2515/package/Opd2515Sensors.h
+--- a/board/opd2515/package/Opd2515Sensors.h
++++ b/board/opd2515/package/Opd2515Sensors.h
+@@ -24,6 +24,15 @@
+ void     opd2515_sensors_set_sleep(int sleeping);
+ uint32_t opd2515_sensors_get_cb_fsr(void);
+ void     opd2515_hid_als_wake_kick(void);
++void     opd2515_sensors_get_health(uint8_t *out_ipcrtr_up, uint8_t *out_accel_active,
++                                    uint8_t *out_sleeping, uint32_t *out_accel_samples,
++                                    uint64_t *out_last_sample_ms, uint32_t *out_resume_drops);
++
++// Non-blocking ADSP QMI SSCTL (svc 0x002b) lifecycle notification hooks for Opd2515Rproc
++// (allows rprocThread to notify ADSP of peer SSR without blocking its own event loop).
++int      opd2515_sensors_ssctl_begin(const char *subsys_name, uint32_t event, uint32_t driven,
++                                     uint16_t *out_txn_id);
++int      opd2515_sensors_ssctl_poll(uint16_t txn_id, uint16_t *out_result, uint16_t *out_err);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/board/opd2515/package/qcom/QcomGlink.c b/board/opd2515/package/qcom/QcomGlink.c
+--- a/board/opd2515/package/qcom/QcomGlink.c
++++ b/board/opd2515/package/qcom/QcomGlink.c
+@@ -80,6 +80,31 @@
+     m[0] = (uint8_t)cmd; m[1] = (uint8_t)(cmd >> 8); m[2] = (uint8_t)param1; m[3] = (uint8_t)(param1 >> 8);
+     put32(m + 4, param2);
+     return tx(g, m, 8, 0, 0);
++}
++
++static void request_tx_read_notif(QcomGlink *g)
++{
++    const uint32_t head = *g->tx.head, tail = *g->tx.tail;
++    if (!g->notify_sent && head < g->tx.length && tail < g->tx.length) {
++        uint8_t m[8] = {QCOM_GLINK_READ_NOTIF, 0, 0, 0, 0, 0, 0, 0};
++        const uint32_t raw = tail <= head ? g->tx.length - head + tail : tail - head;
++        if (raw >= FULL_RESERVE + 8) {tx_write(g, m, 8, 0, 0); g->notify_sent = 1;}
++    }
++}
++
++static int send_rx_done(QcomGlink *g, QcomGlinkChannel *c, unsigned index)
++{
++    const int reuse = (g->features & QCOM_GLINK_FEATURE_INTENT_REUSE) != 0;
++    const int rc = command(g, reuse ? QCOM_GLINK_RX_DONE_W_REUSE : QCOM_GLINK_RX_DONE, c->lcid, index + 1u);
++    if (rc == QcomGlinkOk) {
++        c->local[index].done_pending = 0;
++        if (!reuse) c->local[index].advertised = 0;
++        return QcomGlinkOk;
++    }
++    c->local[index].done_pending = 1;
++    g->rx_done_retries++;
++    request_tx_read_notif(g);
++    return rc;
+ }
+ 
+ void qcom_glink_init(QcomGlink *g, QcomGlinkFifo txf, QcomGlinkFifo rxf, void (*kick)(void *), void *kick_context)
+@@ -166,8 +191,14 @@
+ static void reset_channel(QcomGlinkChannel *c)
+ {
+     c->open_acked = c->remote_open = c->up = c->intent_asked = 0;
++    c->intent_asked_size = 0;
+     c->open_sent = c->initiator ? 0 : 2;
+-    for (unsigned i = 0; i < QCOM_GLINK_MAX_LOCAL_INTENTS; ++i) c->local[i].advertised = c->local[i].busy = 0, c->local[i].fill = 0;
++    for (unsigned i = 0; i < QCOM_GLINK_MAX_LOCAL_INTENTS; ++i) {
++        c->local[i].advertised = 0;
++        c->local[i].busy = 0;
++        c->local[i].done_pending = 0;
++        c->local[i].fill = 0;
++    }
+     for (unsigned i = 0; i < QCOM_GLINK_MAX_REMOTE_INTENTS; ++i) c->remote[i].valid = 0;
+ }
+ 
+@@ -191,9 +222,12 @@
+             c->up = 1;
+             if (c->client.state) c->client.state(c->context, c, 1);
+         }
+-        if (c->up)
++        if (c->up) {
+             for (unsigned k = 0; k < c->intent_count; ++k)
+-                if (!c->local[k].advertised && !c->local[k].busy && advertise(g, c, k)) return;
++                if (c->local[k].done_pending && send_rx_done(g, c, k)) return;
++            for (unsigned k = 0; k < c->intent_count; ++k)
++                if (!c->local[k].advertised && !c->local[k].busy && !c->local[k].done_pending && advertise(g, c, k)) return;
++        }
+     }
+ }
+ 
+@@ -207,7 +241,7 @@
+     if (avail < 16 + chunk) return 0;  /* not all there yet */
+     QcomGlinkChannel *c = by_rcid(g, rcid);
+     const unsigned index = liid - 1;
+-    if (!c || !liid || index >= c->intent_count || !c->local[index].advertised) {
++    if (!c || !liid || index >= c->intent_count || !c->local[index].advertised || c->local[index].done_pending) {
+         g->dropped++;
+     } else {
+         uint32_t fill = cmd == QCOM_GLINK_TX_DATA ? 0 : c->local[index].fill;
+@@ -223,10 +257,8 @@
+                 if (c->client.receive) c->client.receive(c->context, c, c->storage + (size_t)index * c->intent_size, fill);
+                 c->local[index].busy = 0;
+                 fill = 0;
+-                /* The intent is ours again once the remote knows it is done; with reuse it stays advertised. */
+-                const int reuse = (g->features & QCOM_GLINK_FEATURE_INTENT_REUSE) != 0;
+-                if (command(g, reuse ? QCOM_GLINK_RX_DONE_W_REUSE : QCOM_GLINK_RX_DONE, c->lcid, liid) == QcomGlinkOk && !reuse)
+-                    c->local[index].advertised = 0;
++                /* The intent is ours again once the remote knows it is done; if TX is full, progress() retries. */
++                (void)send_rx_done(g, c, index);
+             }
+         }
+         c->local[index].fill = fill;
+@@ -302,9 +334,10 @@
+             for (unsigned b = 0; b < QCOM_GLINK_NAME; ++b) g->last_unknown[b] = name[b];
+             note_unknown(g, name);
+         } else {
++            if (qcom_glink_tx_avail(&g->tx) < 8u) {request_tx_read_notif(g); return 0;}
+             if (c->remote_open && c->up && c->client.state) c->client.state(c->context, c, 0);
+             if (c->remote_open) reset_channel(c);
+-            if (command(g, QCOM_GLINK_OPEN_ACK, param1, 0)) return 0;
++            (void)command(g, QCOM_GLINK_OPEN_ACK, param1, 0);
+             c->rcid = param1;
+             c->remote_open = 1;
+         }
+@@ -315,15 +348,19 @@
+     case QCOM_GLINK_OPEN_ACK:
+         if ((c = by_lcid(g, param1)) && c->open_sent == 1) c->open_acked = 1;
+         break;
+-    case QCOM_GLINK_CLOSE:
+-        if (command(g, QCOM_GLINK_CLOSE_ACK, param1, 0)) return 0;
+-        if ((c = by_rcid(g, param1))) {
++    case QCOM_GLINK_CLOSE: {
++        c = by_rcid(g, param1);
++        const uint32_t need = (c && c->open_sent == 1) ? 16u : 8u;
++        if (qcom_glink_tx_avail(&g->tx) < need) {request_tx_read_notif(g); return 0;}
++        (void)command(g, QCOM_GLINK_CLOSE_ACK, param1, 0);
++        if (c) {
+             const int was = c->up;
+-            if (c->open_sent == 1 && command(g, QCOM_GLINK_CLOSE, c->lcid, 0)) return 0;
++            if (c->open_sent == 1) (void)command(g, QCOM_GLINK_CLOSE, c->lcid, 0);
+             reset_channel(c);
+             if (was && c->client.state) c->client.state(c->context, c, 0);
+         }
+         break;
++    }
+     case QCOM_GLINK_CLOSE_ACK:
+         break;
+     case QCOM_GLINK_INTENT: {
+@@ -335,21 +372,28 @@
+             uint8_t pair[8];
+             rx_peek(&g->rx, 8 + 8 * i, pair, 8);
+             if (!c) continue;
++            const uint32_t sz = le32(pair);
++            const uint32_t id = le32(pair + 4);
+             unsigned slot = QCOM_GLINK_MAX_REMOTE_INTENTS;
+             for (unsigned k = 0; k < QCOM_GLINK_MAX_REMOTE_INTENTS; ++k)
+-                if (!c->remote[k].valid) {slot = k; break;}
++                if (c->remote[k].valid && c->remote[k].id == id) {slot = k; break;}
++            if (slot == QCOM_GLINK_MAX_REMOTE_INTENTS)
++                for (unsigned k = 0; k < QCOM_GLINK_MAX_REMOTE_INTENTS; ++k)
++                    if (!c->remote[k].valid) {slot = k; break;}
+             /* Full: a larger intent (the one a send asked for) replaces the smallest idle one, so it is never lost. */
+             if (slot == QCOM_GLINK_MAX_REMOTE_INTENTS)
+                 for (unsigned k = 0; k < QCOM_GLINK_MAX_REMOTE_INTENTS; ++k)
+-                    if (!c->remote[k].busy && c->remote[k].size < le32(pair) &&
++                    if (!c->remote[k].busy && c->remote[k].size < sz &&
+                         (slot == QCOM_GLINK_MAX_REMOTE_INTENTS || c->remote[k].size < c->remote[slot].size)) slot = k;
+             if (slot == QCOM_GLINK_MAX_REMOTE_INTENTS) {g->dropped++; continue;}
+-            c->remote[slot].size = le32(pair);
+-            c->remote[slot].id = le32(pair + 4);
++            /* An in-flight intent is not reusable until the peer sends RX_DONE. */
++            if (c->remote[slot].valid && c->remote[slot].busy) continue;
++            c->remote[slot].size = sz;
++            c->remote[slot].id = id;
+             c->remote[slot].valid = 1;
+             c->remote[slot].busy = 0;
+         }
+-        if (c) c->intent_asked = 0;
++        if (c) {c->intent_asked = 0; c->intent_asked_size = 0;}
+         rx_advance(&g->rx, align8(bytes));
+         g->rx_messages++;
+         return 1;
+@@ -360,25 +404,36 @@
+             for (unsigned k = 0; k < QCOM_GLINK_MAX_REMOTE_INTENTS; ++k)
+                 if (c->remote[k].valid && c->remote[k].id == param2) {
+                     c->remote[k].busy = 0;
+-                    if (cmd == QCOM_GLINK_RX_DONE) c->remote[k].valid = 0;
++                    if (cmd == QCOM_GLINK_RX_DONE) {
++                        c->remote[k].valid = 0;
++                    } else if (c->intent_asked && c->remote[k].size >= c->intent_asked_size) {
++                        c->intent_asked = 0;
++                        c->intent_asked_size = 0;
++                    }
+                     break;
+                 }
+         break;
+     case QCOM_GLINK_RX_INTENT_REQ: {
+         /* Grant it if a buffer of ours that is big enough is not advertised (all are, normally: then refuse). */
+-        int granted = 0;
++        unsigned grant_slot = QCOM_GLINK_MAX_LOCAL_INTENTS;
+         if ((c = by_rcid(g, param1)) && c->up && param2 <= c->intent_size)
+             for (unsigned k = 0; k < c->intent_count; ++k)
+-                if (!c->local[k].advertised && !c->local[k].busy) {
+-                    if (advertise(g, c, k)) return 0;
+-                    granted = 1;
++                if (!c->local[k].advertised && !c->local[k].busy && !c->local[k].done_pending) {
++                    grant_slot = k;
+                     break;
+                 }
+-        if (command(g, QCOM_GLINK_RX_INTENT_REQ_ACK, c ? c->lcid : param1, (uint32_t)granted)) return 0;
++        const uint32_t need = (grant_slot < QCOM_GLINK_MAX_LOCAL_INTENTS) ? 24u : 8u;
++        if (qcom_glink_tx_avail(&g->tx) < need) {request_tx_read_notif(g); return 0;}
++        uint32_t granted = 0;
++        if (grant_slot < QCOM_GLINK_MAX_LOCAL_INTENTS) {
++            (void)advertise(g, c, grant_slot);
++            granted = 1;
++        }
++        (void)command(g, QCOM_GLINK_RX_INTENT_REQ_ACK, c ? c->lcid : param1, granted);
+         break;
+     }
+     case QCOM_GLINK_RX_INTENT_REQ_ACK:
+-        if ((c = by_rcid(g, param1)) && !param2) c->intent_asked = 0;
++        if ((c = by_rcid(g, param1)) && !param2) {c->intent_asked = 0; c->intent_asked_size = 0;}
+         break;
+     case QCOM_GLINK_TX_DATA:
+     case QCOM_GLINK_TX_DATA_CONT: {
+@@ -428,7 +483,14 @@
+             (best == QCOM_GLINK_MAX_REMOTE_INTENTS || c->remote[k].size < c->remote[best].size))
+             best = k;
+     if (best == QCOM_GLINK_MAX_REMOTE_INTENTS) {
+-        if (!c->intent_asked && command(g, QCOM_GLINK_RX_INTENT_REQ, c->lcid, length) == QcomGlinkOk) c->intent_asked = 1;
++        if (!c->intent_asked || length > c->intent_asked_size) {
++            if (command(g, QCOM_GLINK_RX_INTENT_REQ, c->lcid, length) == QcomGlinkOk) {
++                c->intent_asked = 1;
++                c->intent_asked_size = length;
++            } else {
++                request_tx_read_notif(g);
++            }
++        }
+         if (g->kick_pending && g->kick) {g->kick_pending = 0; g->kick(g->kick_context);}
+         return QcomGlinkAgain;
+     }
+@@ -439,12 +501,7 @@
+     put32(h + 12, 0);
+     if (tx(g, h, 16, (const uint8_t *)data, length)) {
+         /* Ask the remote to ring us once it has read, so the owner retries then. */
+-        const uint32_t head = *g->tx.head, tail = *g->tx.tail;
+-        if (!g->notify_sent && head < g->tx.length && tail < g->tx.length) {
+-            uint8_t m[8] = {QCOM_GLINK_READ_NOTIF, 0, 0, 0, 0, 0, 0, 0};
+-            const uint32_t raw = tail <= head ? g->tx.length - head + tail : tail - head;
+-            if (raw >= FULL_RESERVE + 8) {tx_write(g, m, 8, 0, 0); g->notify_sent = 1;}
+-        }
++        request_tx_read_notif(g);
+         if (g->kick_pending && g->kick) {g->kick_pending = 0; g->kick(g->kick_context);}
+         return QcomGlinkAgain;
+     }
+diff --git a/board/opd2515/package/qcom/QcomGlink.h b/board/opd2515/package/qcom/QcomGlink.h
+--- a/board/opd2515/package/qcom/QcomGlink.h
++++ b/board/opd2515/package/qcom/QcomGlink.h
+@@ -53,12 +53,13 @@
+     char name[QCOM_GLINK_NAME];
+     uint16_t lcid, rcid;
+     uint8_t used, initiator, open_sent, open_acked, remote_open, up, intent_asked;
++    uint32_t intent_asked_size;
+     QcomGlinkClient client;
+     void *context;
+     /* Our receive intents: count buffers of size bytes in storage (count * size). */
+     uint8_t *storage;
+     uint32_t intent_size, intent_count;
+-    struct {uint32_t fill; uint8_t advertised, busy;} local[QCOM_GLINK_MAX_LOCAL_INTENTS];
++    struct {uint32_t fill; uint8_t advertised, busy, done_pending;} local[QCOM_GLINK_MAX_LOCAL_INTENTS];
+     /* The remote's intents we may send into. */
+     struct {uint32_t id, size; uint8_t valid, busy;} remote[QCOM_GLINK_MAX_REMOTE_INTENTS];
+ };
+@@ -72,7 +73,7 @@
+     uint16_t next_lcid;
+     QcomGlinkChannel channel[QCOM_GLINK_MAX_CHANNELS];
+     /* Counters for the log. */
+-    uint32_t rx_messages, tx_messages, rx_data, unknown_opens, dropped;
++    uint32_t rx_messages, tx_messages, rx_data, unknown_opens, dropped, rx_done_retries;
+     char last_unknown[QCOM_GLINK_NAME];
+     char unknown_names[96];  /* the distinct names of those opens, space separated, as many as fit */
+ } QcomGlink;
+diff --git a/board/opd2515/scripts/build-opd2515-drivers.py b/board/opd2515/scripts/build-opd2515-drivers.py
+--- a/board/opd2515/scripts/build-opd2515-drivers.py
++++ b/board/opd2515/scripts/build-opd2515-drivers.py
+@@ -3461,6 +3461,7 @@
+     KITS / 'Opd2515MicSource.h',
+     KITS / 'Opd2515MicGain.h',
+     KITS / 'Opd2515Rproc.h',
++    KITS / 'Opd2515RprocProto.h',
+     KITS / 'Opd2515Rails.h',
+     KITS / 'Opd2515Tfa9866Proto.h',
+     KITS / 'Opd2515DiskWorkers.h',

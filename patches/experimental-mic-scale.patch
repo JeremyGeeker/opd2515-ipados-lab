@@ -1,0 +1,42 @@
+--- a/board/opd2515/package/Opd2515MicGain.h
++++ b/board/opd2515/package/Opd2515MicGain.h
+@@ -67,9 +67,15 @@
+ constexpr uint32_t kProperties[] = { 0x6376616cu, 0x63726e67u };       // 'cval', 'crng'
+ constexpr uint64_t kStepDb32 = 3ull << 31;                             // 1.5 dB, 32 bits before and 32 after the point
+ 
++// Signed 32.32 in a 64-bit OSNumber, as for the output control. The
++// iPadOS scale describes digital gain relative to the fixed ADC gain.
++// Step 0 remains the mute endpoint, irrespective of its nominal dB.
++constexpr uint64_t kDigitalStartDb32 = static_cast<uint64_t>(
++    -static_cast<int64_t>(kAmplifierStep * kStepDb32));
++
+ // false: no memory, nothing was added. The types are the kernel's; the test brings its own.
+ template <class Dictionary, class Number, class Array, class Boolean>
+-bool add(Array *controls, uint32_t step, uint64_t rate64, Boolean *no) {
++bool add(Array *controls, uint32_t step, uint64_t rate64, Boolean *no, uint64_t startDb32 = 0u) {
+     Dictionary *control = Dictionary::withCapacity(26u), *range = Dictionary::withCapacity(4u);
+     Array *ranges = Array::withCapacity(1u), *properties = Array::withCapacity(2u);
+     const auto number = [](uint64_t value, uint32_t bits, auto put) {
+@@ -85,7 +91,7 @@
+     for (const uint32_t p : kProperties) ok = ok && number(p, 32u, [&](Number *n) { return properties->setObject(n); });
+     ok = ok && number(rate64, 64u, [&](Number *n) { return control->setObject("SampleRate", n); }) &&
+          number(0u, 32u, [&](Number *n) { return range->setObject("start int value", n); }) &&
+-         number(0u, 64u, [&](Number *n) { return range->setObject("start db value", n); }) &&
++         number(startDb32, 64u, [&](Number *n) { return range->setObject("start db value", n); }) &&
+          number(kSteps, 32u, [&](Number *n) { return range->setObject("integer steps", n); }) &&
+          number(kStepDb32, 64u, [&](Number *n) { return range->setObject("db per step", n); }) &&
+          ranges->setObject(range) && control->setObject("range map", ranges) && control->setObject("read only", no) &&
+--- a/board/opd2515/package/Opd2515AudioDevice.cpp
++++ b/board/opd2515/package/Opd2515AudioDevice.cpp
+@@ -635,7 +635,10 @@
+         return a;
+ #else
+         OSArray *a = makeMicControls(snap);
+-        if (a && !opd2515_micgain::add<OSDictionary, OSNumber>(a, curVol, static_cast<uint64_t>(fixed64(kRate)), kOSBooleanFalse)) {
++        // Publish 0 dB at unity gain. Never coerce a raw mute request.
++        if (a && !opd2515_micgain::add<OSDictionary, OSNumber>(
++                     a, curVol, static_cast<uint64_t>(fixed64(kRate)), kOSBooleanFalse,
++                     opd2515_micgain::kDigitalStartDb32)) {
+             sm8845_usbcon_printf("[audio] mic: no memory for the volume control\r\n");
+         }
+         return a;

@@ -42,3 +42,9 @@
 !/.github/ISSUE_TEMPLATE/
 !/.github/ISSUE_TEMPLATE/*.yml
 !/.github/PULL_REQUEST_TEMPLATE.md
+
+# Local source-only ag01 series
+!/patches/audio-ram/
+!/patches/audio-ram/*.patch
+!/patches/ag01/
+!/patches/ag01/*.patch

@@ -1,0 +1,297 @@
+diff --git a/board/opd2515/package/Opd2515AudioDevice.cpp b/board/opd2515/package/Opd2515AudioDevice.cpp
+--- a/board/opd2515/package/Opd2515AudioDevice.cpp
++++ b/board/opd2515/package/Opd2515AudioDevice.cpp
+@@ -874,7 +874,7 @@
+             __atomic_store_n(&gMicRunning, running ? 1u : 0u, __ATOMIC_RELEASE);
+             gMicStarts = gMicStarts + 1u;
+         } else {
+-            gRunning = running ? 1u : 0u;
++            __atomic_store_n(&gRunning, running ? 1u : 0u, __ATOMIC_RELEASE);
+             gStarts = gStarts + 1u;
+         }
+     }
+@@ -900,7 +900,7 @@
+         } else if (isInput) {
+             // Next startIO() calls gMicRing.beginSession(startTime) to discard any residual unread samples.
+         } else {
+-            gRunning = 0u;
++            __atomic_store_n(&gRunning, 0u, __ATOMIC_RELEASE);
+         }
+     }
+     IOLockUnlock(lock);
+@@ -1280,7 +1280,7 @@
+     sm8845_usbcon_printf("\r\n[audio] stage=%d clients=%u running=%u starts=%llu periods=%llu sound=%llu stereoP=%llu lr=(L=%u R=%u diff=%u) late=%llu sel=%llu(bad=%llu) maps=%llu vol=%u/64 mute=%u dsp=%u stereo=%u swap=%u(%u,o=%d)\r\n"
+                          "[audio] mic: published=%u running=%u starts=%llu periods=%llu pushed=%llu popped=%llu flushed=%llu drop=%llu over=%llu dropIdle=%llu peak=%u block=%u vol=%u/%u\r\n"
+                          "[audio] dp:  published=%u plug=%u clients=%u running=%u starts=%llu periods=%llu sound=%llu late=%llu name='%s'\r\n",
+-                         gStage, gClients, gRunning,
++                         gStage, gClients, __atomic_load_n(&gRunning, __ATOMIC_RELAXED),
+                          static_cast<unsigned long long>(gStarts), static_cast<unsigned long long>(gPeriods),
+                          static_cast<unsigned long long>(gSound), static_cast<unsigned long long>(gStereoPeriods),
+                          gLastPeakL, gLastPeakR, gLastPeakDiff,
+@@ -1489,6 +1489,18 @@
+     }
+ }
+ 
++// Advisory HAL I/O snapshot, not a DMA-idle test or permission to stop an audio graph.
++// This compilation unit receives OSX_FLAG. ThermalPower.cpp does not.
++extern "C" int opd2515_audio_panel_io(void) {
++#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
++    return -1;
++#else
++    const int out = __atomic_load_n(&gRunning, __ATOMIC_ACQUIRE) ? 1 : 0;
++    const int in = __atomic_load_n(&gMicRunning, __ATOMIC_ACQUIRE) ? 2 : 0;
++    return out | in;
++#endif
++}
++
+ extern "C" int opd2515_audio_dp_is_running(void) {
+     return __atomic_load_n(&gDpRunning, __ATOMIC_ACQUIRE) != 0u ? 1 : 0;
+ }
+@@ -1515,7 +1527,8 @@
+                                         uint8_t *outSpkActive, uint8_t *outMicActive,
+                                         uint32_t *outRate, uint64_t *outBadSel) {
+     if (outClients) *outClients = gClients;
+-    if (outRunning) *outRunning = (gRunning || __atomic_load_n(&gMicRunning, __ATOMIC_RELAXED)) ? 1u : 0u;
++    if (outRunning) *outRunning = (__atomic_load_n(&gRunning, __ATOMIC_RELAXED) ||
++                                   __atomic_load_n(&gMicRunning, __ATOMIC_RELAXED)) ? 1u : 0u;
+     if (outSpkActive) *outSpkActive = (gSpeakerDev && gSpeakerDev->running) ? 1u : 0u;
+     if (outMicActive) *outMicActive = (gMicDev && gMicDev->running) ? 1u : 0u;
+     if (outRate) *outRate = kRate;
+diff --git a/board/opd2515/package/Opd2515Rproc.cpp b/board/opd2515/package/Opd2515Rproc.cpp
+--- a/board/opd2515/package/Opd2515Rproc.cpp
++++ b/board/opd2515/package/Opd2515Rproc.cpp
+@@ -32,6 +32,7 @@
+ #include "Opd2515Tfa9866Proto.h"
+ #include "Opd2515Rails.h"
+ #include "Opd2515RprocProto.h"
++extern "C" int opd2515_buttons_is_screen_off(void);
+ 
+ extern "C" {
+ #include "qcom/QcomGlink.h"
+@@ -1789,6 +1790,28 @@
+ };
+ AudioPipeState gAud;
+ 
++// Owned by the rproc worker, including the "rproc audio status" command.
++// No new timer, extra IPCC doorbells, DMA resubmissions or graph restarts.
++struct AudioWatch {
++    uint32_t wake, readDone, rescue, ssctlOK, ssctlMiss, wpssStops, cleaned;
++    uint64_t nextPollMs;
++    bool off;
++};
++AudioWatch gAudioWatch = {};
++
++static bool checkReturnQueue(AudioWatch &w, bool off, bool running, uint32_t slots,
++                             uint64_t last, uint64_t now, bool serviced) {
++    const bool resumed = w.off && !off;
++    w.off = off;
++    if (resumed) ++w.wake;
++    if (!running || serviced) return false;
++    if (resumed) return true;
++    if (slots != kAudioInFlight || !last || now <= last || now - last < 120u ||
++        now < w.nextPollMs) return false;
++    w.nextPollMs = now + 250u;
++    return true;
++}
++
+ // A6.2 Independent DisplayPort Audio (DISPLAY_PORT-RX-0) state on ADSP AudioReach
+ struct DpAudioPipeState {
+     volatile uint32_t allowed = 0;   // 1 while DP link audio engine is ON
+@@ -1945,6 +1968,7 @@
+         return;
+     }
+     if (ak == ArReadDone) {
++        ++gAudioWatch.readDone;
+         static uint32_t sRdDoneLog = 0;
+         if (sRdDoneLog < 3u) {
+             sRdDoneLog++;
+@@ -2023,6 +2047,7 @@
+     });
+     uint64_t ns = 0;
+     absolutetime_to_nanoseconds(mach_absolute_time() - t0, &ns);
++    if (done) ++gAudioWatch.cleaned;
+     sm8845_usbcon_printf("[rproc] ADSP glink_ssr DO_CLEANUP('%s') seq=%u -> %s (%llu ms)\r\n",
+                          subsysName, seq, done ? "CLEANUP_DONE" : "TIMEOUT",
+                          (unsigned long long)(ns / 1000000ULL));
+@@ -2033,8 +2058,9 @@
+     if (!gEdges[OPD_EDGE_ADSP].glinkStarted) return;
+     uint16_t txn = 0u;
+     const int rc = opd2515_sensors_ssctl_begin(subsysName, event, driven, &txn);
+-    if (rc == -19) return; // ADSP IPCRTR / SSCTL (0x002b) not yet discovered
++    if (rc == -19) { ++gAudioWatch.ssctlMiss; return; } // not discovered
+     if (rc != 0) {
++        ++gAudioWatch.ssctlMiss;
+         sm8845_usbcon_printf("[rproc] WARNING: ADSP SSCTL('%s', ev=%u) send failed rc=%d\r\n",
+                              subsysName, event, rc);
+         return;
+@@ -2047,6 +2073,8 @@
+     });
+     uint64_t ns = 0;
+     absolutetime_to_nanoseconds(mach_absolute_time() - t0, &ns);
++    if (ok && res == 0u) ++gAudioWatch.ssctlOK;
++    else ++gAudioWatch.ssctlMiss;
+     sm8845_usbcon_printf("[rproc] ADSP SSCTL('%s', ev=%u) txn=%u -> %s (res=%u err=%u, %llu ms)\r\n",
+                          subsysName, event, txn, ok ? (res == 0u ? "OK" : "REJECTED") : "TIMEOUT",
+                          res, err, (unsigned long long)(ns / 1000000ULL));
+@@ -2494,9 +2522,16 @@
+         uint32_t pktLen = ar_write(pkt, sizeof(pkt), kAudioPort, slot | (kAudioPeriodB << 16),
+                                    kAudioDspAddr + static_cast<uint64_t>(slot) * kAudioSlotStride,
+                                    gAud.mapHandle, kAudioPeriodB);
+-        if (!pktLen || opd2515_glink_send(gGprChan, pkt, pktLen) != 0) break;
++        if (!pktLen) break;
++        // Publish before enqueue wakes the independent rproc worker. On failure
++        // the message never became visible; release only our reservation.
++        __atomic_fetch_add(&gAud.inFlight, 1u, __ATOMIC_ACQ_REL);
+         __atomic_store_n(&gAud.slotBusy[slot], 1u, __ATOMIC_RELEASE);
+-        __atomic_fetch_add(&gAud.inFlight, 1u, __ATOMIC_ACQ_REL);
++        if (opd2515_glink_send(gGprChan, pkt, pktLen) != 0) {
++            if (__atomic_exchange_n(&gAud.slotBusy[slot], 0u, __ATOMIC_ACQ_REL))
++                __atomic_fetch_sub(&gAud.inFlight, 1u, __ATOMIC_ACQ_REL);
++            break;
++        }
+         gAud.writesSent++;
+         gAud.nextSlot = (slot + 1u) % kAudioPlaySlots;
+     }
+@@ -2682,6 +2717,11 @@
+ 
+ __attribute__((noinline))
+ void runAudioStatus() {
++    const EdgeState &adsp = gEdges[OPD_EDGE_ADSP];
++    sm8845_usbcon_printf("[rproc] audLink wake=%u readDone=%u rescue=%u ssOK=%u ssMiss=%u wStops=%u clean=%u broken=%u retry=%u\r\n",
++                         gAudioWatch.wake, gAudioWatch.readDone, gAudioWatch.rescue,
++                         gAudioWatch.ssctlOK, gAudioWatch.ssctlMiss, gAudioWatch.wpssStops,
++                         gAudioWatch.cleaned, adsp.glink.broken ? 1u : 0u, adsp.glink.rx_done_retries);
+     uint32_t fsr = (gAud.smmuLive && gAud.smmu.va) ? mmioRd32(gAud.smmu.va, gAud.cbOff + 0x58u) : 0u;
+     uint32_t wr = __atomic_load_n(&gAud.ringWr, __ATOMIC_ACQUIRE);
+     uint32_t rd = __atomic_load_n(&gAud.ringRd, __ATOMIC_ACQUIRE);
+@@ -3044,6 +3084,7 @@
+ }
+ 
+ bool runWpssStop() {
++    ++gAudioWatch.wpssStops;
+     sm8845_usbcon_printf("\r\n[rproc] === Clean WPSS Stop (SSCTL -> SMP2P -> PAS_SHUTDOWN(6) -> glink_ssr -> AOSS) ===\r\n");
+     // 1. Notify ADSP BEFORE_SHUTDOWN("wpss") (Linux sysmon_stop order)
+     notifyAdspSsctl("wpss", opd2515_rproc::kSsctlBeforeShutdown, opd2515_rproc::kSsctlDrivenForced);
+@@ -3981,6 +4022,20 @@
+         uint32_t bits = waitEvents(waitMs);
+         if (pending) bits |= kEvSend;
+         if (bits) serviceEvents(bits);
++        // A completion may have reached shared memory just before display wake
++        // without another interrupt. Drain only real unread RX using the normal
++        // worker path and its existing GLINK lock. Never replay a TX buffer.
++        EdgeState &adsp = gEdges[OPD_EDGE_ADSP];
++        if (adsp.glinkStarted && !adsp.glink.broken &&
++            checkReturnQueue(gAudioWatch, opd2515_buttons_is_screen_off() != 0,
++                             __atomic_load_n(&gAud.running, __ATOMIC_ACQUIRE) != 0,
++                             __atomic_load_n(&gAud.inFlight, __ATOMIC_RELAXED),
++                             __atomic_load_n(&gAud.lastWriteDoneMs, __ATOMIC_ACQUIRE),
++                             rprocNowMs(), (bits & (kEvAdspGlink | kEvSend)) != 0) &&
++            qcom_glink_rx_avail(&adsp.glink.rx) != 0u) {
++            ++gAudioWatch.rescue;
++            serviceEdgeGlink(adsp);
++        }
+         dpAudioTick();
+     }
+ }
+diff --git a/board/opd2515/package/Opd2515ThermalPower.cpp b/board/opd2515/package/Opd2515ThermalPower.cpp
+--- a/board/opd2515/package/Opd2515ThermalPower.cpp
++++ b/board/opd2515/package/Opd2515ThermalPower.cpp
+@@ -34,6 +34,7 @@
+ using namespace opd2515_power;
+ extern "C" int opd2515_buttons_is_screen_off(void);
+ extern "C" int opd2515_buttons_is_sleep_paced(void);
++extern "C" int opd2515_audio_panel_io(void);
+ 
+ typedef struct processor *processor_t;
+ #define OPD_PROCESSOR_NULL (static_cast<processor_t>(nullptr))
+@@ -685,6 +686,47 @@
+     return opd2515_rpmh_bcm_vote_batch(addrs, cmds, 2u, quiet ? 1 : 0);
+ }
+ 
++// iPadOS panel idle, NOT platform suspend. Only the governor mutates this state.
++// Counters describe sampled transitions, not hardware sleep completion or DSP health.
++struct PanelAudioGuard {
++    bool off;
++    uint32_t heldThisOff;
++    uint32_t offCount, onCount, offIO, onIO, held, stale;
++};
++static PanelAudioGuard gPanelAudio = {};
++
++static void observePanelAudio(bool off) {
++    if (off == gPanelAudio.off) return;
++    const int io = opd2515_audio_panel_io();
++    if (io < 0) return;
++    gPanelAudio.off = off;
++    gPanelAudio.heldThisOff = 0u;
++    __atomic_store_n(off ? &gPanelAudio.offIO : &gPanelAudio.onIO,
++                     static_cast<uint32_t>(io), __ATOMIC_RELAXED);
++    __atomic_fetch_add(off ? &gPanelAudio.offCount : &gPanelAudio.onCount, 1u, __ATOMIC_RELAXED);
++}
++
++// Called with voteLock held. Only atomic reads and a clock sample, no audio locks.
++// A hold leaves sleepDone false: the existing 250 ms path retries. Never raise a vote.
++// Re-use the panel's 3 s transition window, with a second bound of 12 attempts.
++static bool deferPanelAudioDrop() {
++    const int io = opd2515_audio_panel_io();
++    if (io < 0) return false;
++    const bool hold = io != 0 && gPanelAudio.off && gPanelAudio.heldThisOff < 12u &&
++        __atomic_load_n(&gGov.thermGovOn, __ATOMIC_ACQUIRE) != 0u &&
++        __atomic_load_n(&gGov.pressure, __ATOMIC_ACQUIRE) == 0u &&
++        gGov.shutdown.latchedReason == 0u && !opd2515_buttons_is_sleep_paced();
++    // A power-key wake can clear LPM before the asynchronous display callback arrives.
++    if (!opd2515_lpm_is_sleeping()) {
++        __atomic_fetch_add(&gPanelAudio.stale, 1u, __ATOMIC_RELAXED);
++        return true;
++    }
++    if (!hold) return false;
++    ++gPanelAudio.heldThisOff;
++    __atomic_fetch_add(&gPanelAudio.held, 1u, __ATOMIC_RELAXED);
++    return true;
++}
++
+ __attribute__((noinline))
+ static void dumpDdrStatus() {
+     (void)ddrEnsureProbed();
+@@ -701,6 +743,16 @@
+         gDdr.mcAddr, gDdr.mcUnit, gDdr.mcWidth,
+         gDdr.shAddr, gDdr.shUnit, gDdr.shWidth,
+         gDdr.mc4Addr, gDdr.sh5Addr);
++    if (opd2515_audio_panel_io() >= 0) {
++        sm8845_usbcon_printf(
++            "[ddr] panel_audio off=%u on=%u off_io=%u on_io=%u held=%u stale=%u\r\n",
++            __atomic_load_n(&gPanelAudio.offCount, __ATOMIC_RELAXED),
++            __atomic_load_n(&gPanelAudio.onCount, __ATOMIC_RELAXED),
++            __atomic_load_n(&gPanelAudio.offIO, __ATOMIC_RELAXED),
++            __atomic_load_n(&gPanelAudio.onIO, __ATOMIC_RELAXED),
++            __atomic_load_n(&gPanelAudio.held, __ATOMIC_RELAXED),
++            __atomic_load_n(&gPanelAudio.stale, __ATOMIC_RELAXED));
++    }
+ }
+ 
+ static const char *thermalProfileName(uint8_t p) {
+@@ -727,6 +779,7 @@
+ static void govTickDdrAuto(uint32_t busiestPerf, uint32_t busiestPrime, uint32_t sumBusyPm, bool uiActive, bool inputActive) {
+     static constexpr DdrCpuAutoConfig kDdrCpuCfg = {};
+     const bool sleeping = (opd2515_lpm_is_sleeping() != 0);
++    observePanelAudio(sleeping && opd2515_buttons_is_screen_off());
+     const uint32_t swaps = __atomic_load_n(&native_legacy_swap_accepted_count, __ATOMIC_ACQUIRE);
+     if (sleeping) {
+         if (swaps == 0u || __atomic_load_n(&gDdr.autoOn, __ATOMIC_ACQUIRE) == 0u) return;
+@@ -740,7 +793,7 @@
+             const bool ufsBusyNow = (sm8845_ufs_get_inflight() != 0u) ||
+                                     (ufsOps != gDdr.lastUfsOps);
+             gDdr.lastUfsOps = ufsOps;
+-            if (!ufsBusyNow) {
++            if (!ufsBusyNow && !deferPanelAudioDrop()) {
+                 bool ok = true;
+                 bool droppedDdr = false;
+                 const uint32_t lockedCurK = __atomic_load_n(&gDdr.curKbps, __ATOMIC_ACQUIRE);
+@@ -1304,7 +1357,7 @@
+     // Decoupled from gGov.freqGovOn so `freq gov off` never silently freezes DDR at 4.8 GB/s.
+     // Hold 12.45 GB/s + ACV BIT(2) during interactive UI / active 120 Hz fast swaps while pressure < 2
+     // (reserving 16.5 GB/s for heavyCpu / ufsActive), decaying to 4.8 GB/s + ACV=0 at idle and
+-    // one-shot downshifting immediately on standby sleep.
++    // one-shot downshifting on standby, subject to UFS and panel audio guards.
+     const bool interactiveUiForDdr = !off && (interactiveUi || fastSwapActive) && (p < 2u) &&
+                                      (gGov.shutdown.latchedReason == 0u);
+     govTickDdrAuto(busiest[0], busiest[1], sumBusyPm, uiActive, interactiveUiForDdr);
