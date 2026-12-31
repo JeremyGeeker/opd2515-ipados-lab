@@ -39,8 +39,8 @@ from pathlib import Path
 from typing import Any, Iterable
 
 SKILL_NAME = "opd2515-ipados27-install"
-SKILL_VERSION = "0.1.6"
-RELEASE_TAG = "v0.1.6"
+SKILL_VERSION = "0.1.6.2"
+RELEASE_TAG = "v0.1.6.2"
 
 FLASHER_REPO = "https://github.com/aigogogo123/opd2515-ipados27-flasher.git"
 FLASHER_COMMIT = "f87ae55a6fc3d476d13d2828f30e204149156407"
@@ -53,6 +53,14 @@ WECHAT_RULES = [
     "WeChat,16484010,ebff9f926b3140918c010b8a,8c7fff101f2003d51f2003d5",
 ]
 WECHAT_RULE_PREFIXES = ("WeChat,16484000,", "WeChat,16484010,")
+
+FULLSCREEN_RULES = [
+    "dyld_shared_cache_arm64e.36,456bcc8,f62100374100e094f40300aa20030034,96000036605640f9a02dffb50c010014",
+    "dyld_shared_cache_arm64e.36,456bcd8,3a00e094401ca24e611ca34e,140300343900e0941c000014",
+]
+DEFAULT_BUILD_ID = "a37fbc5a-ag01"
+REFERENCE_MENU_SHA256 = "47478ce34a2f5d86c2fc378efc2f6087c3650dff9ac1a81a0ba3ab19df3bef01"
+NEXT_MENU_SHA256 = "52e215c0145c25657424d1b9b0cd50f643e33f99f22fa352fad9a7c104a7196d"
 
 REQUIRED_KERNEL_MARKERS = [
     "_csops_extract_teamid_from_blob",
@@ -70,6 +78,13 @@ REQUIRED_KERNEL_MARKERS = [
     "[opd-files] present=",
     "[opd-apps] union_stage=",
     "[dpu] wake bl fallback",
+    "[rproc] audLink ",
+    "[ddr] panel_audio ",
+    "[audio] micFlags: postNZ=",
+    "IOGLESBundleName",
+    "IOGLESMetalBundleName",
+    "IOGLESDefaultUseMetal",
+    "AppleMetalGLRenderer",
 ]
 SERIAL_WECHAT_APPLIED = [
     "text-fixup: WeChat+0x16484000 (16 bytes) applied",
@@ -437,6 +452,35 @@ def wechat_fixup_status(text: str) -> dict[str, Any]:
     }
 
 
+def next_menu(reference: bytes) -> bytes:
+    """Version only the NEXT title in the upgrade copy of the pinned menu."""
+    old = b'title = "NEXT - iPadOS 27"'
+    if hashlib.sha256(reference).hexdigest() != REFERENCE_MENU_SHA256 or reference.count(old) != 1:
+        raise SafetyError("参考菜单不是本版模板，停止生成 NEXT 包")
+    menu = reference.replace(old, f'title = "{SKILL_VERSION} NEXT"'.encode("ascii"), 1)
+    if hashlib.sha256(menu).hexdigest() != NEXT_MENU_SHA256:
+        raise SafetyError("NEXT 菜单校验不一致")
+    return menu
+
+
+def adt_rules(adt: bytes) -> list[str]:
+    """Validate the packed device tree property, including lengths and exact order."""
+    key = b"text-fixups".ljust(32, b"\0")
+    error = "ADT 需要原 19 条、2 条全屏和 2 条 WeChat 修复，缺失、重复或顺序不符"
+    if adt.count(key) != 1:
+        raise SafetyError(error)
+    pos = adt.index(key) + len(key)
+    length = int.from_bytes(adt[pos:pos + 4], "little")
+    prop = adt[pos + 4:pos + 4 + length]
+    if len(prop) != length or not prop.endswith(b"\0") or not prop.isascii():
+        raise SafetyError(error)
+    rules = prop[:-1].decode("ascii").split("\0")
+    if (len(rules) != 23 or len(set(rules)) != 23 or "" in rules
+            or rules[19:] != FULLSCREEN_RULES + WECHAT_RULES):
+        raise SafetyError(error)
+    return rules
+
+
 def make_first_boot_toml(reference_text: str, add_init: bool) -> str:
     """Make the baseline kit default to Stable (never Next).
 
@@ -507,6 +551,8 @@ class Context:
     def _load_state(self) -> dict[str, Any]:
         if self.state_path.is_file():
             data = read_json(self.state_path)
+            if data.get("release_version", data.get("skill_version")) != SKILL_VERSION:
+                raise UsageError("旧版任务不可跨版本续跑。请保留原备份，指定新的 --state-dir 和 --work。")
             if data.get("work") and Path(data["work"]).resolve() != self.work:
                 raise UsageError(
                     f"state {self.state_path} belongs to work={data['work']}, not {self.work}; "
@@ -1622,8 +1668,11 @@ def stage_patches(ctx: Context) -> None:
     wx = report.get("wechat_fixups") or {}
     if not wx.get("ok"):
         raise OpdError(f"微信 text_fixups 未通过校验: {wx}")
-    ctx.mark_stage("patches", report=report, wechat_fixups=wx)
-    ctx.log("patches", "补丁已应用并校验；微信两条 WeChat text_fixups 已在 iPadOS payload.text_fixups 中")
+    fs = report.get("fullscreen_fixups") or {}
+    if not fs.get("ok") or fs.get("rules") != FULLSCREEN_RULES or wx.get("count") != 23:
+        raise OpdError("全屏与微信规则组合未通过校验")
+    ctx.mark_stage("patches", report=report, wechat_fixups=wx, fullscreen_fixups=fs)
+    ctx.log("patches", "补丁已应用并校验；ag01 驱动和 iPadOS 23 条规则（含全屏、微信各两条）已就绪")
     ctx.log("patches", "注意：./unixnu kernel 每次重编都会重新准备 XNU。后续不要手工替换 board.toml；重建请重跑本 skill 或应用器。")
 
 
@@ -1632,7 +1681,7 @@ def stage_build(ctx: Context) -> None:
         return
     if not ctx.stage_done("patches"):
         raise UsageError("先运行 patches")
-    build_id = ctx.args.build_id or ctx.state.get("build_id") or "a37fbc5a-wakeindex02"
+    build_id = ctx.args.build_id or ctx.state.get("build_id") or DEFAULT_BUILD_ID
     ctx.state["build_id"] = build_id
     ctx.log("build", f"构建 172 补丁内核与 payload（OPD_BUILD_ID={build_id}）...")
     base = _build_kernel_and_payload(ctx, "build", build_id=build_id, require_172=True)
@@ -1651,14 +1700,15 @@ def stage_build(ctx: Context) -> None:
     adt_sha = sha256_file(adt)
     if meta.get("adt_sha256") and meta["adt_sha256"] != adt_sha:
         raise OpdError(f"提取的 ADT 哈希 {adt_sha} 与 payload.json {meta['adt_sha256']} 不一致")
-    adt_strings = subprocess.run(["strings", str(adt)], capture_output=True, text=True, timeout=60)
-    present = [rule for rule in WECHAT_RULES if rule in adt_strings.stdout]
-    if present != WECHAT_RULES:
-        ctx.fail_stage("build", "built ADT is missing WeChat text fixups", adt_sha256=adt_sha)
-        raise SafetyError(
-            "构建出的 ADT 缺少 WeChat text_fixups 规则；拒绝继续安装。"
-            f"present={present}; 请检查 board.toml 的 iPadOS payload.text_fixups 与 0004 补丁后重跑。"
-        )
+    try:
+        packed_rules = adt_rules(adt.read_bytes())
+        import tomllib
+        board = tomllib.loads((ctx.work / "board/opd2515/board.toml").read_text(encoding="utf-8"))
+        if packed_rules != board["os_overrides"]["ipados-27.0.1-24A446"]["payload"]["text_fixups"]:
+            raise SafetyError("实际 ADT 与 board.toml 中 24A446 规则不一致")
+    except (SafetyError, ValueError, KeyError) as exc:
+        ctx.fail_stage("build", str(exc), adt_sha256=adt_sha)
+        raise SafetyError(f"构建出的 ADT 未通过校验，停止安装。{exc}") from exc
     # Copy kernel for packaging; keep build outputs in work tree as well.
     kernel_copy = ctx.artifacts_dir / "kernel-next.macho"
     shutil.copy2(kernel, kernel_copy)
@@ -1669,10 +1719,11 @@ def stage_build(ctx: Context) -> None:
         payload=str(payload), payload_sha256=sha256_file(payload),
         adt=str(adt), adt_sha256=adt_sha, adt_bytes=adt.stat().st_size,
         vroot=str(vroot), vroot_sha256=vroot_sha,
-        markers_ok=True, wechat_fixups_present=present, saw_0061_in_log=saw_0061,
+        markers_ok=True, wechat_fixups_present=packed_rules[-2:], fullscreen_fixups_present=packed_rules[19:21],
+        saw_0061_in_log=saw_0061,
     )
     ctx.log("build", f"内核完成: sha256={base['kernel_sha256'][:16]}..., ADT={adt_sha[:16]}... "
-                     f"(含 {len(present)}/2 条 WeChat 规则)")
+                     f"(共 {len(packed_rules)} 条，含全屏和 WeChat 各两条)")
 
 
 def stage_auth(ctx: Context) -> None:
@@ -1711,8 +1762,19 @@ def stage_auth(ctx: Context) -> None:
                         "详见 auth-runtime/build_auth_runtime.json")
 
 
+def check_next_payload(esp: Path, built: dict[str, Any]) -> None:
+    """Bind resumable Next packages to this build, including the actual ADT."""
+    for name, digest in (("kernel-next.macho.adt", built.get("adt_sha256")),
+                         ("kernel-next.macho", built.get("kernel_sha256")),
+                         ("unixnu.toml", NEXT_MENU_SHA256)):
+        if not (esp / name).is_file() or sha256_file(esp / name) != digest:
+            raise SafetyError(f"NEXT 包与本次构建或发布菜单不一致: {name}")
+    adt_rules((esp / "kernel-next.macho.adt").read_bytes())
+
+
 def stage_package(ctx: Context) -> None:
     if ctx.stage_done("package") and not ctx.args.force_package:
+        check_next_payload(ctx.esp_update_dir, ctx.state["stages"]["build"])
         return
     if not ctx.stage_done("build") or not ctx.stage_done("auth"):
         raise UsageError("先运行 build 与 auth")
@@ -1721,6 +1783,8 @@ def stage_package(ctx: Context) -> None:
     ref_toml = ctx.release_dir / "reference" / "unixnu.toml"
     if not ref_toml.is_file():
         raise OpdError(f"release 缺少 reference/unixnu.toml: {ref_toml}")
+    menu = next_menu(ref_toml.read_bytes())
+    adt_rules(Path(build_stage["adt"]).read_bytes())
     esp = ctx.esp_update_dir
     if esp.exists():
         shutil.rmtree(esp)
@@ -1736,10 +1800,13 @@ def stage_package(ctx: Context) -> None:
     sums: list[str] = []
     for name, src in files.items():
         dst = esp / name
-        if src.resolve() != dst.resolve():
+        if name == "unixnu.toml":
+            dst.write_bytes(menu)
+        elif src.resolve() != dst.resolve():
             shutil.copy2(src, dst)
         sums.append(f"{sha256_file(dst)}  {name}")
     (esp / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
+    check_next_payload(esp, build_stage)
     # Upstream dry-run validates the 6-file bundle + unixnu.toml safety rules.
     rc, report = ctx.run_json("package", [
         ctx.python(), str(ctx.flasher_scripts / "atomic_upgrade_p17.py"),
@@ -1842,6 +1909,7 @@ def install_next(ctx: Context) -> int:
         raise SafetyError("preflight_check 未通过；见日志（可能 p16 空间/GPT/p17 类型不满足）")
     # Local bundle dry-run once more.
     esp = ctx.esp_update_dir
+    check_next_payload(esp, ctx.state["stages"]["build"])
     rc, dry = ctx.run_json("install", [
         ctx.python(), str(ctx.flasher_scripts / "atomic_upgrade_p17.py"),
         "--upgrade-dir", str(esp), "--slot", "next", "--dry-run", "--json",
@@ -1865,7 +1933,7 @@ def install_next(ctx: Context) -> int:
     ctx.state["install"] = ctx.stage("install")
     ctx.save()
     ctx.log("install", "Next 槽升级完成：6/6 冷读通过，Stable 未改动。")
-    ctx.log("install", "下一步：重启 → 按住音量上+电源 → 选 iPadOS 27 → 选 NEXT - iPadOS 27；"
+    ctx.log("install", "下一步：重启 → 按住音量上+电源 → 选 iPadOS 27 → 选 0.1.6.2 NEXT；"
                       "启动后可用 `verify --serial-log <串口日志>` 验证微信修复日志。")
     return EXIT_OK
 
@@ -2085,15 +2153,18 @@ def verify_artifacts(ctx: Context) -> dict[str, Any]:
         if missing:
             errors.append("内核缺少标记: " + ", ".join(missing))
     if adt.is_file():
-        blob = subprocess.run(["strings", str(adt)], capture_output=True, text=True, timeout=60).stdout
-        present = [r for r in WECHAT_RULES if r in blob]
-        checks["wechat_rules_present"] = present
-        if present != WECHAT_RULES:
-            errors.append("ADT 缺少 WeChat text_fixups 规则")
-        if "WeChat,16484000,cc2300d18c1140d1fe030daa8d0140f9,cc2300d18c0540d1fe030daa8d0140f9" not in blob:
-            errors.append("ADT 缺少 WeChat+0x16484000 修复后的指令字")
+        try:
+            rules = adt_rules(adt.read_bytes())
+            checks["wechat_rules_present"] = rules[-2:]
+            checks["fullscreen_rules_present"] = rules[19:21]
+        except SafetyError as exc:
+            errors.append(str(exc))
     esp = ctx.esp_update_dir
     if esp.is_dir():
+        try:
+            check_next_payload(esp, b)
+        except SafetyError as exc:
+            errors.append(str(exc))
         sums = esp / "SHA256SUMS.txt"
         if not sums.is_file():
             errors.append("esp-update/SHA256SUMS.txt 缺失")
@@ -2322,7 +2393,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--data-gib", type=int, default=None,
                     help="SHNGDATA size: 306 for 512GB; 128/96/64 for 256GB")
     ap.add_argument("--chip-id", default=None, help="16-hex unique_chip_id (random if omitted; never reuse maintainer's)")
-    ap.add_argument("--build-id", default=None, help="kernel OPD_BUILD_ID (default a37fbc5a-wakeindex02)")
+    ap.add_argument("--build-id", default=None, help="kernel OPD_BUILD_ID (default a37fbc5a-ag01)")
     ap.add_argument("--clang-bin", default="/opt/homebrew/opt/llvm/bin",
                     help="LLVM bin dir for unixnu.local.toml")
     ap.add_argument("--auth-src", default=None, help="existing AppleAuthStore checkout (opd2515-phase2 @ 808f303)")

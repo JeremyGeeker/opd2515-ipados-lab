@@ -1,8 +1,8 @@
 # OPD2515 当前问题与验收方法
 
-适用于 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。当前维护者设备运行 p17 Next = **v0.1.1 内核**（`a37fbc5a-wakeindex02`）+ **219eddb 运行层** + **微信修复 ADT**（p17 整盘 `7ec6ac0d…`），v0.1.1 已在本机实机启动并验证；**v0.1.6 未写入设备 p17**（仅安装 `OPD 更新` App 做 `--no-apply` 演练），组合与哈希不变。下列观察来自同一台设备。P0 优先处理，P1 保留独立验证路径。
+适用于 OPD2515 的 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。[v0.1.6.2 实机记录](release-0.1.6.2.md)对照机内 ag01 和临时全屏配置。两者都使用 ag01 内核及 219eddb 运行层。全屏规则仅在本轮 RAM 引导时加载，尚未完成持久启动验收。
 
-> 2026-12-31 凌晨更新（v0.1.6）：新增原生 iPadOS App **OPD 更新**（`OPDUpdate-0.1.6.ipa`）与 Mac 安全桥接 [`opd_bridge.py`](../skills/opd2515-ipados27-install/scripts/opd_bridge.py)，见 [tablet-updater.md](tablet-updater.md) 与[平板更新与安全桥接（v0.1.6）](#平板更新与安全桥接v016)。**主机侧**：App 共享自测 **143 项**、桥接离线测试 **68 项**、IPA 构建/静态检查 **25 项**、`--force-install` **25 项**、全量主机测试 **230 项通过**；真实 6 文件 demo 包上游 dry-run（`ok=true`，6 文件）、`opd_bridge.py --check` 与签名 HTTP feed 验证通过。**真机 `--no-apply` 演练已通过（2026-12-31 维护者设备实测；未写盘、未重启）**；**真实 ack → 重启 → 自动写盘整链未实机验证**；维护者设备未写入 v0.1.6 的 p17（仅安装 App 做演练；仍为 v0.1.1 + 219eddb + 微信修复 ADT，p17 `7ec6ac0d…`）。安全边界见 [SECURITY.md](../SECURITY.md#平板更新桥接v016安全提示)。
+> **以下为既往版本记录。** v0.1.6 的 OPD 更新与 Mac 桥接已搁置，本版不提供更新 IPA。
 >
 > 2026-12-30 晚更新（v0.1.5，历史）：新增 [一键安装 Agent Skill](oneclick-install.md) 与 `patches/0004-wechat-8.0.81-text-fixups.patch`，微信 8.0.81 修复改由 skill 每次构建自动应用并在 ADT 中校验。**issue [#7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7) 的四类外部设备问题已在 v0.1.5 的 skill 中修复**：全新 Data 的 `0061` 标记前置改为 first-time 流程（默认 STABLE、不默认 NEXT；写新 SHNGROOT 时手动选 INIT 一次，再基线 STABLE 首次启动，之后才升级 Next；**0061 内核逻辑未改，标记前置保留**）、跨机 kernel/UUID/vroot（始终本地重编 + 6 文件 `esp-update` 含本次 vroot）、`daemons` 目录顺序、干净 base addon 缺 `xpc/launchd.plist(.sig)`（从本机解密 24A446 OS 镜像提取并 4 KiB detached 签名；跨工具链 CDHash 默认记录差异，`--strict-cdhashes` 仅强制四个 AppleAuthStore 参考 CDHash，launchd 缓存因 job 数不同只记录）。**边界：v0.1.5 尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证；BL 解锁与 p16 创建（§3.3）仍人工；维护者设备未写入 v0.1.5。** 详见[外部设备安装问题（issue #7）](#外部设备安装问题issue-7v015-已修复)与 [oneclick-install.md](oneclick-install.md)。
 >
@@ -24,11 +24,34 @@
 | 已修复（skill，端到端待验证） | [外部设备安装问题（#7）](#外部设备安装问题issue-7v015-已修复) | v0.1.5 修复四类外部设备问题：首次 Data 的 0061 标记前置流程、跨机 kernel/UUID/vroot、`daemons` 目录顺序、干净 base addon 的 launchd 缓存与跨工具链 CDHash；**尚未**在第二台干净设备 + 新 IPSW 上端到端验证 | 见该节与 [issue #7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7) |
 | 跟踪中 | [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10) | 社区反馈，仍 open；本页与 v0.1.5/v0.1.6 未展开处理 | 见 issue #10 |
 | 跟踪中 | [#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) | 社区反馈，仍 open；本页与 v0.1.5/v0.1.6 未展开处理 | 见 issue #11 |
-| 真机演练通过；真实写盘待验证 | [平板更新与安全桥接（v0.1.6）](#平板更新与安全桥接v016) | 主机：App 自测 143 项、桥接 68 项、IPA 25 项、oneclick 25 项、全量 230 项、真实 6 文件 demo 包 dry-run 与 `--check` 通过；真机 `--no-apply` 演练通过（2026-12-31；未写盘/未重启）；**真实 ack → 重启 → 自动写盘整链未实机验证** | 见该节与 [tablet-updater.md](tablet-updater.md#验证与边界) |
-| 已知问题 | QQ 飞车 / 自带 Music | QQ 飞车无法下载并提示“设备不兼容”；自带 Music 无法正常播放；暂未单独立 issue | 待复现/定位 |
+| 已验证目标分支 | [#9 通用应用黑边](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/9) | 王者荣耀和哔哩哔哩通用版均已满屏，触控正常 | SenPlayer、微信输入法和其他布局路径待复测 |
+| 已验证报告中的崩溃链 | [#14 微信登录后崩溃](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/14) | 已有登录验证，合并后主界面切页正常 | 通话、支付、小程序和长期使用未覆盖 |
+| 已验证内置录音 | [#15 内置麦克风](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/15) | 一次跨熄屏录音成功，回放有声 | 更多应用的输入路由、长期待机与蓝牙输入需另测 |
+| 历史 | [平板更新与安全桥接（v0.1.6）](#平板更新与安全桥接v016) | 仅做过不写盘的真机演练 | 已搁置 |
+| 已知问题 | QQ 飞车、[自带 Music](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/12) | QQ 飞车提示设备不兼容，Music 无法正常播放 | 本次未处理 |
+| 跟踪中 | [#13 自动填充与 VPN](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/13)、[#16 显示缩放黑屏](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/16) | 全屏规则只影响应用启动时的画布选择 | 不要为验证应用全屏切换系统显示缩放 |
 | P0 | [界面流畅度](#界面流畅度) | 内屏约 120 Hz。切页与连续滚动的帧间隔分布不同；王者荣耀可 120 FPS 运行。视频无画面问题单列在应用兼容 #6 | 在同一套操作下对比响应时间和帧间隔，复测功耗与温度；视频路径按 issue 定位 |
 | P1 | [相机不能变焦](#相机与变焦) | 前后摄通过虚拟 UVC 接入，已找到对焦和曝光处理，未见变焦控制 | 后摄可调数码变焦，预览和成片取景一致，恢复 1× 正常 |
 
+## v0.1.6.2 验收方法
+
+### #9 桌面启动时的上下黑边
+
+两条显示规则共同处理系统选择 834 × 1194 点兼容画布的一条分支。只要能取得应用标识，命中该分支就改用原生边界，不按包名排除游戏。缺失标识时仍走原逻辑。手机专用布局、视频源本身的留边和系统显示缩放另行判断。
+
+1. 先在原 NEXT 从桌面普通启动并记录边距，再在相同系统和应用版本上测试合入两条规则的配置。不要附加显式启动参数。
+2. 比对系统窗口的 `bounds` 和 `sceneFrame`。本机两款应用都由 834 × 1194 点变成 840 × 1260 点，按系统竖向坐标记录。哔哩哔哩通用版 9.25.1 亮色竖屏列表上下各 57 像素降到 0，左右均为 0，重开、顶部和底部点击与滚动正常。游戏横屏满屏，机主确认摇杆与技能键触控正常。
+3. 原报告还提到 SenPlayer、微信输入法。请分别核对播放器外框、视频内容及输入法宿主，记录版本与旋转方向。以上实测不能替代这两款应用的验证。
+
+### #14 微信登录后崩溃
+
+保留微信 #4 的两条启动规则。ag01 补充 GPU 驱动的三个 GLES 属性，修复登录后创建图形上下文失败。独立图形版通过一次扫码登录，ag01 和本版全屏配置下的已登录测试均通过。本版只检查主界面和通讯录切换，未要求重新登录。完整图形栈仍有未通过的探针，见[微信复测记录](wechat-8.0.81.md)。
+
+### #15 内置麦克风与唤醒
+
+内置采集服务在场不代表有有效输入。分别检查 ADSP 返回计数、录音期间的进出样本、输入静音状态，以及熄屏前后的回放。ag01 合入通信恢复、唤醒协调和输入增益修复。
+
+本次断开耳机与蓝牙音频，用语音备忘录录轻敲声，录音中熄屏一次，唤醒后再敲两次并回放。驱动记录 2,723 个周期，样本写入 695,791、读出 694,784，增益后有信号，掉样和溢出均为 0。机主确认两段都能听见。尚未逐项复核报告中的路由 API 返回值、所有语音输入客户端或其他机型。复测只需记录计数和结果，不要上传录音。
 ## 应用兼容问题（2026-12-30，最新状态）
 
 以下问题属于应用/自研运行时与当前 OPD2515 iPadOS 27 环境的兼容性，不是 App Store 购买/下载/安装链路。当前状态：#4 微信、#5 哔哩哔哩已解决并关闭；#6 抖音仍 open；QQ 飞车与自带 Music 为已知问题。
@@ -39,7 +62,7 @@
 - **根因（已确认）**：WeChat 的 16 KiB 回调跳板模板（文件偏移 `0x16484000`，与社区 8.0.80.34 模板逐字节一致）按 16 KiB 页布局计算数据页地址；OPD2515 内核 `vm_page_size=4096`，真实分配器把数据页与代码页放在相邻 4 KiB。9 份崩溃均为同一故障指令/槽位（`ldr x13,[x12]`，PC `0x121bb500c`、FAR `0x121bb10b8`、slot `+0xb8`）。
 - **修复**：在 iPadOS profile 的 `payload.text_fixups` 增加两条 `WeChat` 规则，把 slot 距离 `0x4000` 改为 `0x1000`，并以 `adr x12,#-0x1010; nop; nop` 取代 16 KiB mask；`./unixnu payload` 重建 ADT 后写入 Next。
 - **实机验证**：串口出现 `text-fixup: WeChat+0x16484000 (16 bytes) applied` 与 `+0x16484010 (12 bytes) applied`；微信启动至扫码登录页并保持运行，无新崩溃；机主确认修复成功。第二阶段 Flutter MTLB 2.2 由 219eddb 运行层的 `0100` 补丁覆盖，未改运行层。
-- **v0.1.5 自动化**：[`patches/0004-wechat-8.0.81-text-fixups.patch`](../patches/0004-wechat-8.0.81-text-fixups.patch) 只改 iPadOS profile 的 `payload.text_fixups`（19→21 条）；[一键安装 skill](oneclick-install.md) 每次构建自动应用，`build` 阶段从 `payload.img` 提取 ADT 并断言两条规则，缺失即失败并在写设备前中止。手工步骤仍保留在 [INSTALL_FROM_ZERO §5.5](../INSTALL_FROM_ZERO.md#55-微信-8081-兼容性修复v014-新增v015-自动化) 与 [wechat-8.0.81.md](wechat-8.0.81.md)。
+- **v0.1.5 自动化**：[`patches/0004-wechat-8.0.81-text-fixups.patch`](../patches/0004-wechat-8.0.81-text-fixups.patch) 只改 iPadOS profile 的 `payload.text_fixups`（19→21 条）；[一键安装 skill](oneclick-install.md) 每次构建自动应用，`build` 阶段从 `payload.img` 提取 ADT 并断言两条规则，缺失即失败并在写设备前中止。手工步骤仍保留在 [INSTALL_FROM_ZERO §5.5](../INSTALL_FROM_ZERO.md#55-微信与自动全屏的设备树校验) 与 [wechat-8.0.81.md](wechat-8.0.81.md)。
 
 ### #5 哔哩哔哩 9.25.1 视频无法播放
 
@@ -75,8 +98,8 @@
    - 验收：全新 Data 先手动选择 `INIT`（如需）并启动基线 `STABLE` 一次，再切 NEXT；串口无 `[opd-index] skipped precheck` 与 `ls_status=-3`，主屏应用正常。详见 [SKILL §3](../skills/opd2515-ipados27-install/SKILL.md#3-first-time-device-no-p17-yet) 与 [`troubleshooting.md`](../skills/opd2515-ipados27-install/references/troubleshooting.md)。
 
 2. **跨机 kernel / UUID / vroot 不匹配（#7 第 2 点）**
-   - 内核绑定源机的 `unique_chip_id` 与卷 UUID；跨机直接使用发布包预编译内核会报 `Failed to mount root device @IOKitBSDInit.cpp:1001`。
-   - v0.1.5：skill 始终用本机随机 `unique_chip_id` 本地重编内核；`package` 固定包含从本次 `payload.img` 提取的 `kernel-next.macho.vroot`，`esp-update` 为 **6 文件**（内核、ADT、vroot、addon、trustcache、`unixnu.toml`），`atomic_upgrade_p17.py --slot next` 冷读 **6/6**。不要复用发布包预编译内核、他人 ADT 或 vroot。
+   - 内核绑定源机的 `unique_chip_id` 与卷 UUID；跨机直接使用旧版发布包的预编译内核会报 `Failed to mount root device @IOKitBSDInit.cpp:1001`。
+   - v0.1.5：skill 始终用本机随机 `unique_chip_id` 本地重编内核；`package` 固定包含从本次 `payload.img` 提取的 `kernel-next.macho.vroot`，`esp-update` 为 **6 文件**（内核、ADT、vroot、addon、trustcache、`unixnu.toml`），`atomic_upgrade_p17.py --slot next` 冷读 **6/6**。不要复用旧版发布包的预编译内核、他人 ADT 或 vroot。
 
 3. **`auth` 构建的 `daemons` 目录顺序（#7 第 3 点）**
    - 干净 AppleAuthStore 构建在复制 daemon plist 时失败，因为 `build/runtime-stage/daemons` 尚未创建。
@@ -91,7 +114,7 @@
 ## 平板更新与安全桥接（v0.1.6）
 
 > [!WARNING]
-> **已决定搁置（自下一版本起）**：OPD 更新仍依赖 Mac 桥接（设备专属更新包构建 + ColorOS 写盘），单设备更新尚未实现；下个版本不再发布或推荐 OPD 更新。以下为 v0.1.6 的历史状态与限制，保留供审计；评估依据见 [tablet-updater.md](tablet-updater.md#安全边界与后续路线)。
+> **已搁置。** 下文是 v0.1.6 的历史功能与限制。v0.1.6.2 采用[设备本地构建](oneclick-install.md)，不提供 OPD 更新 IPA。
 
 v0.1.6 新增原生 iPadOS App **OPD 更新** 与 Mac 安全桥接 [`opd_bridge.py`](../skills/opd2515-ipados27-install/scripts/opd_bridge.py)（完整说明见 [tablet-updater.md](tablet-updater.md)）。它把“确认更新”放到 iPad，但写盘仍只在 Mac 的 one-click 引擎内发生。当前状态与限制：
 

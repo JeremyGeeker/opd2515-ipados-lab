@@ -1,10 +1,10 @@
-# 微信 8.0.81 启动崩溃修复（4 KiB 页回调跳板）
+# 微信 8.0.81 启动和登录后崩溃修复
 
 > 日期：2026-12-30 晚 · 设备：OPPO Pad Mini（OPD2515，SM8845P）· iPadOS 27.0.1（24A446）  
-> 状态：**已修复并实机验证**（v0.1.1 内核 + 新 ADT；issue [#4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) 已关闭）  
-> v0.1.5：修复不再只是文档——[一键安装 Agent Skill](oneclick-install.md) 通过 [`patches/0004-wechat-8.0.81-text-fixups.patch`](../patches/0004-wechat-8.0.81-text-fixups.patch) 在每次构建自动应用到 iPadOS profile 的 `payload.text_fixups`（19→21 条），并从 `payload.img` 提取 ADT 断言两条规则存在，缺失即失败。维护者设备组合不变（v0.1.1 内核 + 219eddb 运行层 + 微信修复 ADT），**v0.1.5 未写入设备**。
+> **v0.1.6.2** 已合入登录后崩溃 [#14](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/14) 的 GLES 属性修复。此前 [#4](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4) 的两条微信启动规则仍需保留。
+> [合并版实机验证](release-0.1.6.2.md)覆盖已登录主界面、通讯录切换和两款应用的全屏回归。
 > 适用应用：微信 8.0.81（8.0.81.35，`com.tencent.xin`，主程序 Mach-O UUID `4594C25C-3EB2-3723-BC39-BDE00C472847`）
-> 2026-12-31：登录后崩溃（[issue #14](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/14)）的根因也已定位，修复候选通过隔离 RAM 内核和一次受控登录验证；**尚未纳入正式内核与发布**，见下文“登录后崩溃（#14）”。
+> 手工安装须按[安装指南](../INSTALL_FROM_ZERO.md) §5 重新构建 ag01 内核与设备树。只更新两条微信规则无法解决登录后崩溃。
 
 ## 结论
 
@@ -25,7 +25,11 @@ OPD2515 iPadOS 27 内核的 `vm_page_size` 为 4096，而微信模板按 16 KiB 
 
 > 公开 Release **不包含** ADT（设备树包含设备专属 `unique-chip-id`）。**v0.1.5 起推荐直接使用[一键安装 Agent Skill](oneclick-install.md)**：`0004` 会自动把上面两条写入你自己的 `board.toml`（iPadOS profile 的 `payload.text_fixups`），并在 `build` 阶段断言 ADT 含两条规则；缺失时在写设备前失败。手工加入两条并重建 payload/ADT 的路径仍保留，详见[复现步骤](#复现步骤)。
 
-## v0.1.5：自动应用与校验（推荐）
+## 自动应用与校验
+
+当前使用 [v0.1.6.2 安装工具](oneclick-install.md)。在 24A446 的配置中，保留原有 19 项，加入两条微信规则和两条显示规则，最终为 23 项，末两项仍为微信。实测 `/chosen/text-fixups` 长 1,410 字节。还须包含[板级 GLES 补丁](../patches/ag01/04-gles01.patch)，与三项音频改动一起重编内核。
+
+以下为 v0.1.5 引入 #4 自动化时的历史记录。
 
 - **补丁**：[`patches/0004-wechat-8.0.81-text-fixups.patch`](../patches/0004-wechat-8.0.81-text-fixups.patch) 只修改 `board/opd2515/board.toml` 中 iPadOS profile 的 `payload.text_fixups`，把规则数从 19 条增加到 21 条，并在旁边保留 4 KiB 布局的说明注释；不改顶层数组、内核或运行层。
 - **应用**：skill 的 `patches` 阶段调用 [`scripts/apply_lab_patches.py`](../skills/opd2515-ipados27-install/scripts/apply_lab_patches.py) 幂等应用 `0001`、`0002`、XNU `0056`–`0061`、`KeyStoreProbe` 与 `0004`；若规则已存在则不重复添加，遇到半应用或重复规则会拒绝继续。
@@ -98,7 +102,7 @@ bitcode SHA-256 全部通过。**运行层未改动，实机未出现 Impeller �
 
 ## 复现步骤
 
-> **v0.1.5 推荐路径**：直接使用[一键安装 Agent Skill](oneclick-install.md)，无需手工执行本节；skill 会自动应用 `0004` 并在 `build` 阶段校验 ADT 中两条 WeChat 规则。以下手工步骤保留用于复核、自定义构建或无法使用 skill 的场景。
+完整复现 v0.1.6.2 请使用[一键安装工具](oneclick-install.md)或[安装指南](../INSTALL_FROM_ZERO.md) §5。下文专门记录 #4 的旧版 ADT 单项对照，只适合复查早期问题。升级当前版本时还需重建内核与 23 条规则的设备树。
 
 1. 在本地 `board.toml` 的 `os_overrides."ipados-27.0.1-24A446".payload.text_fixups` 中加入上面两条。
    注意：顶层 `/payload` 数组被 profiles 的 iPadOS overrides 整表替换，**不要只加到顶层数组**。
@@ -124,7 +128,7 @@ bitcode SHA-256 全部通过。**运行层未改动，实机未出现 Impeller �
 
 ## 登录后崩溃（#14，2026-12-31）
 
-> 状态：**根因已定位，修复候选已通过隔离 RAM 内核与一次受控登录实测；正式内核集成和发布待完成**。v0.1.6 及此前发布不包含此修复。
+> **v0.1.6.2 已集成。** v0.1.6 及更早版本没有加入这一修复。
 
 ### 与 #4 的区别
 
@@ -141,7 +145,7 @@ bitcode SHA-256 全部通过。**运行层未改动，实机未出现 Impeller �
 
 这与社区同型先例一致：UniXNU-uke 在 Xiaomi Pad 7 / iPadOS 27.0.1 上记录了同一 `MB.AdBrandSer` 断言（[GPU-GLES-DISCOVERY-20261130.md](https://github.com/NSR-XINE/UniXNU-uke/blob/84197ad85a0c9a952d012ae9fafd451cd2c437e1/docs/GPU-GLES-DISCOVERY-20261130.md)）；vphone-cli 在 iOS 27.0.1 guest 上记录了 `[MBRELEASE_ASSERT] OpenGLContextManager: root_ctx_ != nullptr` 及全 nil 的 `EAGLContext`（[#793](https://github.com/Lakr233/vphone-cli/issues/793)、[PR #798](https://github.com/Lakr233/vphone-cli/pull/798)）；hackios-redmi-k90 记录了补齐 `IOGLES*` 后 context 恢复、完整 GLES 还需第二层 GLD/AIR 与渲染状态支持（[G40 RCA](https://github.com/iola1999/hackios-redmi-k90-annibale/blob/fe9f47e97f734c2eae177bec8ed3fe06c44d31fd/docs/analysis/2026-12-14-rca-g40-opengles-registry.md)）。
 
-### 修复候选与实测
+### 修复与分阶段验证
 
 候选改动是在 `Opd2515AgxAccelerator.cpp` 的 personality 中新增：
 
@@ -155,18 +159,20 @@ bitcode SHA-256 全部通过。**运行层未改动，实机未出现 Impeller �
 - ES1、ES2、ES3 `EAGLContext` 全部创建成功（修复前均 nil）；`GL_VENDOR=Apple Inc.`，`GL_RENDERER=Adreno (TM) 829 (raytracing disabled)`，`GL_VERSION=OpenGL ES 1.1/2.0/3.0 Metal - 105`。
 - 机主同意并亲自扫码一次完成受控登录：微信登录成功，主界面（“我”页）稳定停留约 2 分钟；微信 PID 未变化；无新增 `WeChat-*.ips`；串口与 OSLog 中无 `MBRELEASE_ASSERT`、`OpenGLContextManager`、`root_ctx_`、`context init failed` 或 `SIGABRT`。未保存或公开二维码、聊天与账号内容。
 
-因此，#14 的直接崩溃链（EAGLContext 创建失败 → `root_ctx_ != nullptr` → abort）在补齐 GPU publisher 三键后未再出现；这是对根因的实机验证。
+因此，#14 的直接崩溃链（EAGLContext 创建失败 → `root_ctx_ != nullptr` → abort）在补齐 GPU publisher 三键后未再出现。
+
+随后把该改动和三项音频改动合并到 ag01。机主在机内 NEXT 确认微信正常。再以 ag01 和新增两条全屏规则从 RAM 启动，机主打开已登录的微信，在「微信」和「通讯录」间切换成功。本轮没有重复扫码登录。
 
 ### 边界（勿外推）
 
-- **修复尚未进入正式内核/发布**：上述结果来自隔离 RAM 测试内核；正式构建、发布、安装流程与回归仍待维护者完成。
+- 本次全屏组合仅通过一次临时引导验证。机内 ag01 的验证不包含新全屏规则。
 - **完整 GLES 栈未验证**：测试探针中 ES2/ES3 最小 FBO 返回 `GL_FRAMEBUFFER_UNSUPPORTED`（`0x8CDD`），ES1 shader 编译失败；GLD shader/AIR、pipeline/encoder 状态等第二层问题本次未继续评估。微信主界面可用不代表小程序、视频、游戏等全部 GLES 功能可用。
 - **覆盖范围有限**：未验证后台切回、冷启动、长时间使用、聊天/音视频通话/支付；未回归 Camera 等可能受新增 `IOGLES*` 键影响的 Metal 客户端。
 - 微信 IPA 与 8.0.81 二进制本身未修改；本次没有保存原始崩溃报告、二维码或账号/聊天数据。
 
 ## 仍未覆盖
 
-- 登录后的聊天、支付、音视频通话与长期稳定性未在公开记录中展开；#4 的结论限于“启动不再崩溃并到达登录页”。#14 的候选修复目前只验证到“登录成功并稳定停留主界面约 2 分钟”，完整功能与长期稳定性仍未验证（见上文“登录后崩溃（#14）”）。
+- #4 验证到达登录页，#14 验证受控登录和合并后的主界面切页。聊天、支付、音视频通话和长期稳定性仍需单独测试。
 - v0.1.5 的 skill 整体（含自动应用 `0004`、ADT 断言、6 文件 Next 包）尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证；微信规则与 ADT 的实机证据来自维护者设备上的 v0.1.4 验证。BL 解锁与 p16 创建仍人工，详见 [oneclick-install.md](oneclick-install.md)。
 - 抖音卡首帧（[#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)）、QQ 飞车下载“设备不兼容”、
   自带 Music 无法正常播放与微信修复相互独立，仍按各自 issue/文档跟踪。

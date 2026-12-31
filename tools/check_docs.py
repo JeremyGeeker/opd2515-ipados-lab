@@ -231,11 +231,13 @@ def check_version_sync(root: Path) -> list[str]:
         ("CHANGELOG.md", f"v{version}"),
         ("docs/README.md", f"v{version}"),
         ("docs/oneclick-install.md", f"v{version}"),
-        ("docs/tablet-updater.md", f"v{version}"),
+        (f"docs/release-{version}.md", f"v{version}"),
+        # The retired app and bridge keep their matching historical protocol version.
+        ("docs/tablet-updater.md", "v0.1.6"),
         ("skills/opd2515-ipados27-install/SKILL.md", f"v{version}"),
         ("skills/opd2515-ipados27-install/release.json", f'"version": "{version}"'),
-        ("skills/opd2515-ipados27-install/scripts/opd_bridge.py", f'BRIDGE_VERSION = "{version}"'),
-        ("tools/ios/OPDUpdate/OPDFeed.m", f'OPDAppVersion = @"{version}"'),
+        ("skills/opd2515-ipados27-install/scripts/opd_bridge.py", 'BRIDGE_VERSION = "0.1.6"'),
+        ("tools/ios/OPDUpdate/OPDFeed.m", 'OPDAppVersion = @"0.1.6"'),
         ("tools/verify_release.py", f'EXPECTED_VERSION = "{version}"'),
     ]
     for rel, needle in checks:

@@ -37,7 +37,7 @@ continues automatically.
   Stable/Next pair with a safe first-boot menu.
 - After the mandatory INIT/STABLE first boot, a second invocation with
   `--first-boot-done --confirm-write` upgrades only Next to the final 172-patch kernel +
-  AppleAuthStore runtime + WeChat-fix ADT + matching vroot.
+  AppleAuthStore runtime + fullscreen and WeChat ADT + matching vroot.
 
 Do not run the upstream p16 commands and the skill concurrently. Do not reuse another
 device's `IDENTITY.BIN`, SHNGROOT seed, ADT or runtime.

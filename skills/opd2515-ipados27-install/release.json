@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "skill": "opd2515-ipados27-install",
-  "version": "0.1.6",
-  "tag": "v0.1.6",
-  "release_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6",
+  "version": "0.1.6.2",
+  "tag": "v0.1.6.2",
+  "release_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2",
   "repository": "https://github.com/JeremyGeeker/opd2515-ipados-lab",
-  "release_tarball_asset": "opd2515-ipados-lab-0.1.6.tar.gz",
-  "tarball_name": "opd2515-ipados-lab-0.1.6.tar.gz",
-  "tarball_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6/opd2515-ipados-lab-0.1.6.tar.gz",
+  "release_tarball_asset": "opd2515-ipados-lab-0.1.6.2.tar.gz",
+  "tarball_name": "opd2515-ipados-lab-0.1.6.2.tar.gz",
+  "tarball_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.2/opd2515-ipados-lab-0.1.6.2.tar.gz",
   "tarball_sha256": "",
   "tarball_bytes": 0,
   "bundled": true,
@@ -23,19 +23,17 @@
   ],
   "wechat_patch": "patches/0004-wechat-8.0.81-text-fixups.patch",
   "entrypoint": "scripts/opd2515_oneclick_install.py",
-  "tablet_updater": {
-    "protocol_schema": 1,
-    "app": {
-      "bundle_id": "org.unixnu.opdupdate",
-      "display_name": "OPD 更新",
-      "version": "0.1.6",
-      "build": "1",
-      "ipa_asset": "OPDUpdate-0.1.6.ipa",
-      "ipa_path": "dist/OPDUpdate-0.1.6.ipa"
-    },
-    "bridge_script": "skills/opd2515-ipados27-install/scripts/opd_bridge.py",
-    "doc": "docs/tablet-updater.md",
-    "real_apply_verified": false
-  },
-  "notes": "Standalone release builds replace tarball_sha256/tarball_bytes and set bundled=false; the copy inside the release tarball keeps bundled=true. v0.1.6 adds the optional Mac bridge (opd_bridge.py, included in the standalone skill zip) and the separate OPDUpdate-0.1.6.ipa release asset (bundled at dist/OPDUpdate-0.1.6.ipa). real_apply_verified stays false: the real ack->reboot->host-write chain is not yet hardware-verified."
+  "notes": "Build on the Mac from local inputs. The standalone skill pins the release tarball digest and size. The copy in the tarball sets bundled=true. OPD Update is retired for this release.",
+  "fullscreen_fixups": [
+    "dyld_shared_cache_arm64e.36,456bcc8,f62100374100e094f40300aa20030034,96000036605640f9a02dffb50c010014",
+    "dyld_shared_cache_arm64e.36,456bcd8,3a00e094401ca24e611ca34e,140300343900e0941c000014"
+  ],
+  "fullscreen_patch": "patches/fullscreen/auto-canvas-24A446.patch",
+  "ag01_patches": [
+    "patches/audio-ram/01-adsp-wpss.patch",
+    "patches/audio-ram/02-audio-wake.patch",
+    "patches/audio-ram/03-mic-gain.patch",
+    "patches/ag01/04-gles01.patch"
+  ],
+  "build_id": "a37fbc5a-ag01"
 }

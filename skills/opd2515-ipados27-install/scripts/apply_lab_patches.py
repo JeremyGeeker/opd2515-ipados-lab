@@ -19,6 +19,8 @@ Increments managed here, in application order:
   * ``patches/0004-wechat-8.0.81-text-fixups.patch`` -> ``board/opd2515/board.toml``
     (the two WeChat 8.0.81 rules appended to the *iPadOS payload*
     ``text_fixups`` array, never the default/macOS array)
+  * ``patches/fullscreen/auto-canvas-24A446.patch`` -> the same iPadOS profile
+  * audio-ram 01 through 03 and ag01 04 -> the board drivers
 
 ``patches/0003-apple-auth-store-guid-align.patch`` is intentionally not applied
 to the Build #51.7 workspace: the verified AppleAuthStore ``opd2515-phase2``
@@ -43,7 +45,7 @@ Behaviour:
     for duplicates/order; only missing entries are appended.
   * The two WeChat rules are validated by content in the iPadOS payload
     ``text_fixups`` array: both present exactly once and no copies elsewhere
-    with a total of 21 entries is "already applied"; both missing from a
+    with 21 entries before fullscreen and 23 after it. Both missing from a
     19-entry baseline is "ready for 0004"; one rule, duplicates, rules in the
     wrong profile, or an unexpected count are hard errors.
   * Every action is preflighted before any write.  If a write or the final
@@ -51,8 +53,8 @@ Behaviour:
     (rolled back).  Partial states that are safely completable (for example
     0001 already applied, or 0056/0057 already at the end of the series) are
     resumed without repeating work.
-  * ``--check`` is strictly read-only: it copies nothing, appends nothing and
-    modifies no files; it exits 0 only when every increment is already in its
+  * ``--check`` leaves the workspace and release untouched. The overlapping
+    ag01 driver series and dependent fullscreen patch use a temporary copy; it exits 0 only when every increment is already in its
     final verified state.
 
 Exit codes: 0 = ok; 1 = validation/apply failure; 2 = CLI/path usage error.
@@ -83,6 +85,25 @@ WECHAT_RULES: Tuple[str, ...] = (
     "WeChat,16484000,cc2300d18c1140d1fe030daa8d0140f9,cc2300d18c0540d1fe030daa8d0140f9",
     "WeChat,16484010,ebff9f926b3140918c010b8a,8c7fff101f2003d51f2003d5",
 )
+FULLSCREEN_RULES = (
+    "dyld_shared_cache_arm64e.36,456bcc8,f62100374100e094f40300aa20030034,96000036605640f9a02dffb50c010014",
+    "dyld_shared_cache_arm64e.36,456bcd8,3a00e094401ca24e611ca34e,140300343900e0941c000014",
+)
+FULLSCREEN_PATCH = "patches/fullscreen/auto-canvas-24A446.patch"
+AG01_PATCHES = (
+    "patches/audio-ram/01-adsp-wpss.patch",
+    "patches/audio-ram/02-audio-wake.patch",
+    "patches/audio-ram/03-mic-gain.patch",
+    "patches/ag01/04-gles01.patch",
+)
+BOARD_DIGESTS = {
+    "patches/audio-ram/01-adsp-wpss.patch": "2107ed8500aaf66f4dd0876234bb6a4cdd429fe29d165cfd6218625424904895",
+    "patches/audio-ram/02-audio-wake.patch": "607801def74fc239327c51abe6cad49584d38ae7cb0c7b0249a193f645b62dc0",
+    "patches/audio-ram/03-mic-gain.patch": "be4d9112641c57414fdab27d6f97c9fda147e0562fcf795fb88dc23dce4ddb35",
+    "patches/ag01/04-gles01.patch": "e5612682bdeb7be17bbdb1b896d4f19c3e0080370a11416721669eb6e1eaf71f",
+    "patches/fullscreen/auto-canvas-24A446.patch": "1abc59e586a8b3b1ea5f3007311e13fd6c5b7e46a5ddf1894be114d37d103098",
+}
+FINAL_FIXUPS = 23
 BASELINE_TEXT_FIXUPS_COUNT = 19
 EXPECTED_TEXT_FIXUPS_COUNT = 21
 
@@ -138,6 +159,8 @@ PATCH_OUTPUT_ORDER: Tuple[str, ...] = (
     *XNU_PATCHES,
     KEYSTORE_PATCH,
     PATCH_0004,
+    *AG01_PATCHES,
+    FULLSCREEN_PATCH,
 )
 
 SKIPPED_PATCHES: Tuple[Dict[str, str], ...] = (
@@ -561,7 +584,7 @@ def analyze_wechat_fixups(text: str) -> Dict[str, Any]:
 
     States:
       * ``applied``          both rules exactly once in the iPadOS payload array,
-                             nowhere else, and the payload list has 21 entries;
+                             nowhere else, with 21 entries or 23 after fullscreen;
       * ``missing``          neither rule appears anywhere and the payload list has
                              the 19-entry baseline (safe to apply 0004);
       * ``partial``          exactly one rule is present in the payload;
@@ -675,7 +698,16 @@ def analyze_wechat_fixups(text: str) -> Dict[str, Any]:
         )
         return report
 
-    if report["count"] != EXPECTED_TEXT_FIXUPS_COUNT:
+    display = [e for a in arrays for e in a["entries"]
+               if e.startswith(("dyld_shared_cache_arm64e.36,456bcc8,", "dyld_shared_cache_arm64e.36,456bcd8,"))]
+    if display:
+        if (tuple(display) != FULLSCREEN_RULES or report["count"] != FINAL_FIXUPS
+                or tuple(payload_entries[19:]) != FULLSCREEN_RULES + WECHAT_RULES):
+            report["state"] = "conflict"
+            report["errors"].append("Unexpected fullscreen rules. Require both 24A446 entries immediately before WeChat.")
+            return report
+        report["expected_count"] = FINAL_FIXUPS
+    if report["count"] != report["expected_count"]:
         report["state"] = "count_mismatch"
         report["errors"].append(
             f"iPadOS payload text_fixups has {report['count']} entries; expected "
@@ -1256,6 +1288,65 @@ def _inspect_wechat_patch(
     return entry, wechat_report
 
 
+def _inspect_board_series(release_dir, workspace, patches, pending, actions):
+    """Check interdependent patches in a scratch copy before any workspace change.
+
+    The two middle audio patches need context introduced by the preceding
+    patches. Check the installed state backwards, then replay in build order.
+    Each real change goes through the same FileBackup as 0004 and XNU.
+    """
+    paths = set()
+    series = (*AG01_PATCHES, FULLSCREEN_PATCH)
+    for rel in series:
+        src = release_dir / rel
+        if not src.is_file() or sha256_file(src) != BOARD_DIGESTS[rel]:
+            raise ApplyError(f"Missing or modified release patch: {rel}")
+        files = parse_patch_target_paths(src.read_text(encoding="utf-8"))
+        if not files or any(not f.startswith("board/opd2515/") for f in files):
+            raise ApplyError(f"Unexpected board patch target in {rel}")
+        paths.update(files)
+        patches[rel] = dict(name=rel, sha256=BOARD_DIGESTS[rel], target=", ".join(files),
+                            files=files, target_root=".", status="conflict")
+    with tempfile.TemporaryDirectory(prefix="opd2515-ag01-") as tmp:
+        trial = Path(tmp)
+        for rel in sorted(paths):
+            src = workspace / rel
+            if (rel == "board/opd2515/package/Opd2515RprocProto.h" and not src.exists()
+                    and not src.is_symlink() and src.resolve() == workspace.resolve() / rel):
+                continue  # created by 01-adsp-wpss.patch
+            if not src.is_file() or src.resolve() != workspace.resolve() / rel:
+                raise ApplyError(f"Missing or symlinked board source: {rel}")
+            (trial / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, trial / rel)
+        if patches[PATCH_0004]["status"] == "not_applied":
+            first = run_git_apply(trial, release_dir / "patches" / PATCH_0004, check=False)
+            if first.returncode:
+                raise ApplyError(f"Cannot stage 0004: {_git_message(first)}")
+        existing = set()
+        for rel in reversed(series):
+            src = release_dir / rel
+            if run_git_apply(trial, src, check=True, reverse=True).returncode == 0:
+                if run_git_apply(trial, src, check=False, reverse=True).returncode:
+                    raise ApplyError(f"Cannot reverse {rel} in preflight")
+                existing.add(rel)
+        for rel in series:
+            src = release_dir / rel
+            result = run_git_apply(trial, src, check=False)
+            if result.returncode:
+                raise ApplyError(f"Cannot replay {rel}: {_git_message(result)}")
+            entry = patches[rel]
+            if rel in existing:
+                entry["status"] = "already_applied"
+            else:
+                entry["status"] = "not_applied"
+                pending.append(rel)
+                actions.append(dict(type="git_apply", name=rel, target_root=".",
+                                    patch=str(src), sha256=BOARD_DIGESTS[rel], files=entry["files"]))
+        result = analyze_wechat_fixups((trial / BOARD_RELPATH).read_text(encoding="utf-8"))
+        if not result["ok"] or result["count"] != FINAL_FIXUPS:
+            raise ApplyError("Expected 19 base, 2 fullscreen and 2 WeChat rules in 24A446")
+
+
 def evaluate_workspace(release_dir: Path, workspace: Path) -> Dict[str, Any]:
     """Read-only evaluation of every lab increment and its release inputs."""
     release_dir = Path(release_dir)
@@ -1314,6 +1405,12 @@ def evaluate_workspace(release_dir: Path, workspace: Path) -> Dict[str, Any]:
         release_dir, workspace, errors, pending, actions
     )
     patches[PATCH_0004] = entry_0004
+    if entry_0004["status"] in ("already_applied", "not_applied"):
+        try:
+            _inspect_board_series(release_dir, workspace, patches, pending, actions)
+        except (ApplyError, OSError, ValueError, subprocess.SubprocessError) as exc:
+            errors.append(f"Board patch preflight failed: {exc}")
+    display_ok = patches.get(FULLSCREEN_PATCH, {}).get("status") == "already_applied"
 
     return {
         "release_dir": release_dir,
@@ -1322,6 +1419,7 @@ def evaluate_workspace(release_dir: Path, workspace: Path) -> Dict[str, Any]:
         "patches": patches,
         "xnu_series": xnu_series,
         "wechat_fixups": wechat_report,
+        "fullscreen_fixups": {"rules": list(FULLSCREEN_RULES), "ok": display_ok},
         "skipped_patches": [dict(item) for item in SKIPPED_PATCHES],
         "notes": list(NOTES),
         "errors": errors,
@@ -1397,6 +1495,8 @@ def execute_actions(
                 else workspace / action["target_root"]
             )
             patch_path = Path(action["patch"])
+            if "sha256" in action and sha256_file(patch_path) != action["sha256"]:
+                raise ApplyError(f"Patch changed after preflight: {action['name']}")
             for rel in action["files"]:
                 backup.backup(target_dir / rel)
             result = run_git_apply(target_dir, patch_path, check=False)
@@ -1547,6 +1647,7 @@ def build_public_report(report: Dict[str, Any], mode: str) -> Dict[str, Any]:
         "patches": ordered_patches,
         "xnu_series": report.get("xnu_series", {}),
         "wechat_fixups": report.get("wechat_fixups", {}),
+        "fullscreen_fixups": report.get("fullscreen_fixups", {}),
         "skipped_patches": report.get("skipped_patches", []),
         "notes": report.get("notes", []),
         "pending": report.get("pending", []),
@@ -1654,7 +1755,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Apply or check the OPD2515 iPadOS Lab increments (0001, 0002, XNU 0056..0061 + "
-            "series, KeyStoreProbe bootargs, 0004 WeChat fixups) on a Build #51.7 workspace. "
+            "series, KeyStoreProbe bootargs, WeChat, ag01 drivers, fullscreen) on a Build #51.7 workspace. "
             "Host-only, offline, idempotent; 0003 comes from the AppleAuthStore branch."
         ),
         epilog=(

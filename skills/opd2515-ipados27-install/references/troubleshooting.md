@@ -8,7 +8,7 @@ to skip a safety gate.
 
 | Symptom | Cause / fix |
 |---|---|
-| `release version ... != skill version` | Skill and release must be the same version. Use the `v0.1.5` release tarball or its standalone skill zip. |
+| `release version ... != skill version` | Skill and release must be the same version. Use the `v0.1.6.2` release tarball or its standalone skill zip. |
 | `flasher checkout ... != 固定提交` | Use a fresh `--state-dir` (or fresh `--flasher-dir`); the skill pins `f87ae55a6fc3d476d13d2828f30e204149156407`. |
 | `flasher ... SHA-256 与固定值不符` | Do not use a modified flasher; re-clone the pinned commit. |
 | `workspace ... 非空且不是 Board 工作区` | Use a new empty `--work` directory or an existing Build #51.7 workspace. |
@@ -34,7 +34,7 @@ to skip a safety gate.
 | `build-shngroot` fails / disk full | SHNGROOT is ~14.67 GiB plus the decrypted IPSW (~25 GiB) and build trees. Free disk and use `--until baseline --force-baseline` to retry. |
 | `runtime --init-data` fails | Check the log; the skill always restores `board.toml` to `enabled=false` and removes its temporary AdrenoMetal entry. Common causes: missing Rust 1.98.0, missing Xcode SDKs, missing `patches/mesa`, wrong IPSW build. Fix and rerun `runtime --force-runtime`. |
 | Kernel marker missing | Ensure `0001`, `0056`–`0061`, and `KeyStoreProbe-bootargs.diff` applied. Rerun `patches --force-patches` then `build --force-build`. Never hand-edit files and skip `series`. |
-| `built ADT is missing WeChat text fixups` | Hard safety failure. Check `board.toml` has both rules in `[os_overrides."ipados-27.0.1-24A446".payload].text_fixups` (not the top-level list). Run `patches --force-patches`, then `build --force-build`. |
+| `ADT rule mismatch` | Hard safety failure. Check `board.toml` has 23 unique rules (19 baseline, two fullscreen, two WeChat) in `[os_overrides."ipados-27.0.1-24A446".payload].text_fixups` (not the top-level list). Run `patches --force-patches`, then `build --force-build`. |
 
 ## Auth runtime (issue #7)
 

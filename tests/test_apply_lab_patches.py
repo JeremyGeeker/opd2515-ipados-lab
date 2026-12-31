@@ -155,6 +155,31 @@ def _release_fixture(root: Path) -> Path:
     return release
 
 
+def _driver_sources(workspace):
+    """Reconstruct only the public diff context, merging overlapping hunks backwards."""
+    files = {}
+    for rel in reversed(labs.AG01_PATCHES):
+        parts = re.split(r"^--- (.+)\n\+\+\+ b/(.+)\n", (ROOT / rel).read_text(), flags=re.M)
+        for old, path, diff in zip(parts[1::3], parts[2::3], parts[3::3]):
+            if old == "/dev/null":
+                continue
+            lines = files.setdefault(path, [])
+            hunks = []
+            for line in diff.splitlines():
+                m = HUNK_RE.match(line)
+                if m:
+                    hunks.append((int(m[3]) - 1, int(m[4] or "1"), []))
+                elif line.startswith((" ", "-")):
+                    hunks[-1][2].append(line[1:])
+            for start, size, preimage in reversed(hunks):
+                lines.extend(["// fixture"] * (start + size - len(lines)))
+                lines[start:start + size] = preimage
+    for path, lines in files.items():
+        dest = workspace / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text("\n".join(lines) + "\n")
+
+
 def _baseline_workspace(root: Path) -> Path:
     workspace = root / "workspace"
     (workspace / "board/opd2515/package").mkdir(parents=True)
@@ -175,6 +200,7 @@ def _baseline_workspace(root: Path) -> Path:
         f"{labs.XNU_SERIES_ANCHOR}\n"
     )
     (workspace / labs.XNU_DIR_RELPATH / "series").write_text(series, encoding="utf-8")
+    _driver_sources(workspace)
     _git_init_and_commit(workspace)
     return workspace
 
@@ -669,7 +695,10 @@ class ApplyLabPatchesCliTests(unittest.TestCase):
         self.assertEqual(data["xnu_series"]["status"], "applied")
         self.assertEqual(data["xnu_series"]["appended_this_run"], list(labs.XNU_PATCHES))
         self.assertEqual(data["wechat_fixups"]["state"], "applied")
-        self.assertEqual(data["wechat_fixups"]["count"], 21)
+        self.assertEqual(data["wechat_fixups"]["count"], 23)
+        self.assertTrue(data["fullscreen_fixups"]["ok"])
+        for name in (*labs.AG01_PATCHES, labs.FULLSCREEN_PATCH):
+            self.assertEqual(statuses[name], "applied")
         self.assertTrue(data["wechat_fixups"]["in_ipados_payload"])
         self.assertEqual(data["wechat_fixups"]["occurrences"], {RULE_0: 1, RULE_1: 1})
         self.assertEqual(data["skipped_patches"][0]["name"], labs.PATCH_0003)
@@ -681,8 +710,8 @@ class ApplyLabPatchesCliTests(unittest.TestCase):
         board_text = (self.workspace / labs.BOARD_RELPATH).read_text(encoding="utf-8")
         arrays = {array["table_display"]: array for array in labs.parse_text_fixups(board_text)}
         self.assertEqual(arrays["payload"]["entries"], ["default,1,aa,bb"])
-        self.assertEqual(len(arrays[PROFILE_TABLE]["entries"]), 21)
-        self.assertEqual(arrays[PROFILE_TABLE]["entries"][-2:], list(RULES))
+        self.assertEqual(len(arrays[PROFILE_TABLE]["entries"]), 23)
+        self.assertEqual(arrays[PROFILE_TABLE]["entries"][-4:], list(labs.FULLSCREEN_RULES + RULES))
         for rule in RULES:
             self.assertEqual(board_text.count(rule), 1)
 
@@ -808,6 +837,25 @@ class ApplyLabPatchesCliTests(unittest.TestCase):
         result = _cli(self.release, self.workspace, "--check", "--json")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue(json.loads(result.stdout)["ok"])
+
+    def test_corrupt_display_input_stops_before_any_write(self):
+        before = _snapshot(self.workspace)
+        src = self.release / labs.FULLSCREEN_PATCH
+        src.write_text(src.read_text().replace(labs.FULLSCREEN_RULES[1], "bad"))
+        result = _cli(self.release, self.workspace, "--json")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("modified release patch", result.stdout)
+        self.assertEqual(_snapshot(self.workspace), before)
+
+    def test_resume_existing_wechat_only(self):
+        r = labs.run_git_apply(self.workspace, PATCH_0004, check=False)
+        self.assertEqual(r.returncode, 0)
+        result = _cli(self.release, self.workspace, "--json")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        data = json.loads(result.stdout)
+        self.assertTrue(data["fullscreen_fixups"]["ok"])
+        self.assertEqual(_statuses(data)[labs.PATCH_0004], "already_applied")
+        self.assertEqual(_statuses(data)[labs.FULLSCREEN_PATCH], "applied")
 
     def test_wrong_location_board_fails_without_writing_anything(self):
         board = self.workspace / labs.BOARD_RELPATH

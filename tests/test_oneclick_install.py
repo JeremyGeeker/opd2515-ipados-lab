@@ -90,6 +90,41 @@ action = "reset"
 '''
 
 
+def synthetic_adt(rules=None):
+    default = [f"fixture,{x},aa,bb" for x in range(19)] + m.FULLSCREEN_RULES + m.WECHAT_RULES
+    data = ("\0".join(default if rules is None else rules) + "\0").encode()
+    return b"text-fixups".ljust(32, b"\0") + len(data).to_bytes(4, "little") + data
+
+
+class FullscreenTests(unittest.TestCase):
+    def test_wrong_rule_count_order_overlaps_and_malformed_property(self):
+        blob = synthetic_adt()
+        rules = m.adt_rules(blob)
+        self.assertEqual(len(rules), 23)
+        self.assertEqual(rules[-4:], m.FULLSCREEN_RULES + m.WECHAT_RULES)
+        for invalid in [blob[:-1], blob + blob, synthetic_adt(rules[:19] + rules[-2:]),
+                        synthetic_adt(rules[:19] + rules[-2:] + rules[19:21]),
+                        synthetic_adt([rules[-1]] + rules[1:])]:
+            with self.assertRaises(m.SafetyError):
+                m.adt_rules(invalid)
+
+    def test_menu_only_changes_next_title(self):
+        source = REFERENCE_TOML.encode()
+        expected = source.replace(b"NEXT - iPadOS 27", b"0.1.6.2 NEXT")
+        with mock.patch.object(m, "REFERENCE_MENU_SHA256", hashlib.sha256(source).hexdigest()), \
+                mock.patch.object(m, "NEXT_MENU_SHA256", hashlib.sha256(expected).hexdigest()):
+            self.assertEqual(m.next_menu(source), expected)
+            with self.assertRaises(m.SafetyError):
+                m.next_menu(source + b"extra")
+
+    def test_old_build_state_requires_separate_workspace(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "state.json").write_text(json.dumps({"release_version": "0.1.6"}))
+            with self.assertRaises(m.UsageError):
+                m.Context(argparse.Namespace(work=td, state_dir=td))
+
+
 class BoardConfigHelperTests(unittest.TestCase):
     def test_wechat_rules_in_ipados_payload(self):
         status = m.wechat_fixup_status(BASE_BOARD)
@@ -210,7 +245,8 @@ class LocalVerificationTests(unittest.TestCase):
         kernel = artifacts / "kernel-next.macho"
         kernel.write_bytes(("noise " + " ".join(m.REQUIRED_KERNEL_MARKERS)).encode())
         adt = artifacts / "kernel-next.macho.adt"
-        adt.write_text("\n".join(m.WECHAT_RULES) + "\n", encoding="utf-8")
+        adt.write_bytes(synthetic_adt())
+        self.enterContext(mock.patch.object(m, "NEXT_MENU_SHA256", hashlib.sha256(b"toml").hexdigest()))
         if corrupt_adt:
             adt.write_text(m.WECHAT_RULES[0] + "\n", encoding="utf-8")
         vroot = artifacts / "kernel-next.macho.vroot"
@@ -325,10 +361,14 @@ class ForceInstallTests(unittest.TestCase):
         state.mkdir()
         esp = state / "esp-update"
         esp.mkdir()
-        # Upstream scripts are mocked; a placeholder keeps the package dir non-empty.
-        (esp / "placeholder").write_text("x", encoding="utf-8")
+        adt = synthetic_adt()
+        (esp / "kernel-next.macho.adt").write_bytes(adt)
+        (esp / "kernel-next.macho").write_bytes(b"fixture")
+        (esp / "unixnu.toml").write_bytes(b"toml")
+        self.enterContext(mock.patch.object(m, "NEXT_MENU_SHA256", hashlib.sha256(b"toml").hexdigest()))
         stages = {
-            "build": {"status": "done"},
+            "build": {"status": "done", "adt_sha256": hashlib.sha256(adt).hexdigest(),
+                      "kernel_sha256": hashlib.sha256(b"fixture").hexdigest()},
             "auth": {"status": "done"},
             "package": {"status": "done", "completed_at": self.PKG_TIME, "esp_update": str(esp)},
         }

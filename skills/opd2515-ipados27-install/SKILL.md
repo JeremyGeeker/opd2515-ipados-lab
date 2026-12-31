@@ -1,52 +1,32 @@
 ---
 name: opd2515-ipados27-install
 description: >-
-  One-click, agent-executable 0→1 installation and Next-slot upgrade for OPPO Pad Mini
-  (OPD2515 / OP6548L1) running iPadOS 27.0.1 (24A446) on Apple Silicon macOS. Builds the
-  172-patch kernel, 4 KiB AppleAuthStore runtime and ADT locally from the pinned upstream
-  flasher, automatically applies and verifies the WeChat 8.0.81 text_fixups, and writes
-  only the Next slot with p17 backup/rollback. Since v0.1.6 it optionally serves the
-  locally built six-file bundle through the `opd_bridge.py` Mac bridge (signed feed, TOFU
-  fingerprint, `--no-apply` dry-run) to the `OPD 更新` iPadOS app. Use when a user asks to
-  install or upgrade OPD2515 iPadOS 27 from zero, rebuild the kernel/runtime locally, make
-  sure the WeChat 8.0.81 startup fix is included in the install, or update NEXT from the
-  iPad app through the safe Mac bridge.
-  The v0.1.6 Mac bridge / `OPD 更新` app is shelved from the next release: it requires a
-  Mac and cannot update from one device, so do not use or recommend it; use this skill's
-  one-click build/install/upgrade stages instead.
+  Install or upgrade iPadOS 27.0.1 (24A446) on OPPO Pad Mini (OPD2515 / OP6548L1)
+  from an Apple Silicon Mac. Build the 172-patch kernel, ag01 audio and GLES
+  changes, runtime and ADT locally. Verify the fullscreen and WeChat 8.0.81
+  rules before a supervised Next upgrade with p17 backup and readback.
 ---
 
-# OPD2515 iPadOS 27 One-Click Install + OPD Update Bridge (v0.1.6)
+# OPD2515 iPadOS 27 One-Click Install (v0.1.6.2)
 
-This skill is the agent-executable, deterministic front end for the public release
-[`opd2515-ipados-lab`](https://github.com/JeremyGeeker/opd2515-ipados-lab). It turns the
-long `INSTALL_FROM_ZERO.md` runbook into resumable stages while keeping the destructive
-steps gated.
+Use the [source release](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2).
+This release contains no prebuilt kernel or updater IPA. The installer builds on the Mac.
+Use fresh `--state-dir` and `--work` directories when changing versions. Keep the previous
+directories and backups for recovery.
 
-**Core guarantee:** every build applies the two WeChat 8.0.81 `text_fixups` via
-`patches/0004-wechat-8.0.81-text-fixups.patch`, then extracts the ADT from `payload.img`
-and **fails the build if either rule is missing**. A user who installs through this skill
-does not need to remember the manual §5.5 step.
-
-**v0.1.6 addition (optional):** the skill ships `scripts/opd_bridge.py`, a Mac-side bridge
-that serves only a signed manifest/status/ack to the `OPD 更新` iPadOS app and, after the
-user confirms in the app, replays `install --mode next --confirm-write --force-install`
-through the audited one-click engine. The six-file bundle stays on the Mac (no ADT/vroot/
-addon/trustcache/toml bytes over HTTP). See [§8](#8-tablet-updater-v016) and
-[docs/tablet-updater.md](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/tablet-updater.md).
-
-**SHELVED from the next release:** OPD Update still requires a Mac to build the
-device-specific six-file bundle and to write p17 from ColorOS; the iPad app only verifies the
-signed manifest and requests a reboot. Single-device update is not implemented. Do not
-install, use or recommend the `OPD 更新` app or `opd_bridge.py`; the v0.1.6 material is kept
-for audit only. Use the one-click build/upgrade stages instead.
+**Custom boot menu** — Stop at `run --until package` without `--confirm-write`. Compare
+your existing menu with the generated `unixnu.toml` before any upgrade. The installer
+creates a local copy of the pinned `reference/unixnu.toml` with the title `0.1.6.2 NEXT`.
+It preserves the template's `STABLE - iPadOS 27` title but replaces the shared menu
+on installation. It cannot merge personal changes. Use the manual upgrade instructions
+with a verified local menu copy if you need to keep those changes.
 
 ## 0. Scope and preconditions
 
 **0→1 boundary (read this first).**
 
 - **Included in automation:** release/workspace bootstrap, Build #51.7 patch application,
-  lab patches (`0001`–`0003` semantics; `0056`–`0061`), WeChat fixup `0004`, firmware
+  lab patches (`0001`–`0003` semantics; `0056`–`0061`), WeChat fixup `0004`, fullscreen, ag01 drivers, firmware
   extraction and pin alignment, IPSW fetch, runtime/Data-seed build, baseline build for a
   fresh p17, final kernel/payload/ADT/vroot build, AppleAuthStore 4 KiB runtime build and
   merge, first-time p17 setup, existing p17 Next atomic upgrade, p17 backup/readback, and
@@ -60,9 +40,8 @@ for audit only. Use the one-click build/upgrade stages instead.
 - **Requires:** Apple Silicon Mac with full Xcode, Homebrew prerequisites from INSTALL
   §2.2, Python 3.11+ (3.12 recommended), ~120 GiB free disk, an OPD2515 on ColorOS with
   unlocked BL + Root ADB, and a user-supplied official **iPadOS 27.0.1 (24A446)** IPSW.
-- **Never** flash the prebuilt `kernel-next.macho` from a release on a different device.
-  This skill always builds with your own `unixnu.local.toml` (`unique_chip_id`) and your
-  own extracted runtime/firmware.
+- Keep the locally built kernel, ADT, vroot and extracted runtime together for this device.
+  The kernel digest in the manifest identifies the tested build only.
 
 ## 1. Fast path (existing p17 Next → final build + upgrade)
 
@@ -89,7 +68,7 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
 
 ### Installing the standalone skill (hand to another agent)
 
-The release also attaches `opd2515-ipados27-install-skill-0.1.6.zip`. Unzip it and give
+The release also attaches `opd2515-ipados27-install-skill-0.1.6.2.zip`. Unzip it and give
 the directory to the agent; `release.json` pins the matching release tarball URL and
 SHA-256. The agent runs the same commands. The skill is also present inside the release
 tarball at `skills/opd2515-ipados27-install/`.
@@ -102,10 +81,10 @@ tarball at `skills/opd2515-ipados27-install/`.
 | `prepare` | Probe device/p16/p17/Data headroom; extract firmware; auto-align firmware pins; write `unixnu.local.toml`; `defconfig`, `fetch`, `ipsw fetch` | none (read-only ADB) |
 | `runtime` | Temporarily enable runtime + AdrenoMetal; `./unixnu runtime --init-data`; restore safe `board.toml`; pin runtime paths | none |
 | `baseline` | First-time only: build Build #51.7 baseline kernel/payload, SHNGROOT v2 if needed, full-kit with safe first-boot menu | none |
-| `patches` | Apply `0001`, `0002`, XNU `0056`–`0061` + `series`, `KeyStoreProbe-bootargs.diff`, and WeChat `0004`; verify rules | none |
-| `build` | `./unixnu kernel` (172 patches) + `./unixnu payload`; verify 15 markers; extract ADT + vroot; assert both WeChat rules in ADT | none |
+| `patches` | Apply `0001`, `0002`, XNU `0056`–`0061` + `series`, `KeyStoreProbe-bootargs.diff`, WeChat `0004`, fullscreen and the four ag01 driver patches | none |
+| `build` | `./unixnu kernel` (172 patches) + `./unixnu payload`; verify 22 markers, extract ADT + vroot and compare all 23 rules with the profile | none |
 | `auth` | Clone `AppleAuthStore@808f303`; build 4 KiB stage (correct `mkdir daemons` order); fetch FP engines; extract `GKCentralCache.momd`; add launchd plist to a clean base addon; call `tools/build_auth_runtime.py` | none |
-| `package` | Build 6-file `esp-update` (kernel, ADT, **vroot**, addon, trustcache, toml) + `SHA256SUMS.txt`; upstream dry-run | none |
+| `package` | Build 6-file `esp-update` (kernel, ADT, **vroot**, addon, trustcache, versioned menu) + `SHA256SUMS.txt`; upstream dry-run | none |
 | `install` | Upgrade existing p17 Next **or** set up a fresh p17 from the baseline kit (first-time) | yes (`--confirm-write`) |
 | `verify` | Re-check kernel markers, ADT rules, hashes, bundle; optionally scan a serial log | none |
 
@@ -146,22 +125,23 @@ the 172-patch Next kernel boots. This avoids the external-device failure in issu
    python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run \
      --first-boot-done --confirm-write
    ```
-   The final upgrade replaces Next and writes the normal `reference/unixnu.toml`
+   The final upgrade replaces Next and writes the local copy of the menu
    (default NEXT, Stable remains the baseline fallback).
 
 The first boot is deliberately gated: the skill never marks `--first-boot-done` on its
 own, and `install` refuses to upgrade Next without that confirmation.
 
-## 4. WeChat 8.0.81 is part of the build, not a footnote
+## 4. Fullscreen, WeChat 8.0.81 and ag01
 
-- `patches/0004-wechat-8.0.81-text-fixups.patch` adds the two `WeChat` rules and the
-  explanation comment to the **iPadOS profile's** `payload.text_fixups` (not the
-  top-level list, which `profiles.py` overwrites).
-- `apply_lab_patches.py` is idempotent and refuses partially-applied or duplicated rules.
-- `build` runs `./unixnu payload` after the rules are in `board.toml`, extracts the ADT
-  from `payload.img` with `mtype`, checks it against `payload.json`, and runs `strings`
-  over it. If `WeChat,16484000…` or `WeChat,16484010…` is absent, the build fails before
-  `package`/`install`.
+- `patches/0004-wechat-8.0.81-text-fixups.patch` adds two WeChat rules to the iPadOS
+  profile in `board.toml`. Apply `patches/fullscreen/auto-canvas-24A446.patch` next.
+  The resulting array has 19 original rules, two fullscreen rules and two WeChat rules.
+  A workspace with only 21 rules is an intermediate state. Never install it as this version.
+- `apply_lab_patches.py` also applies the three patches in `patches/audio-ram` in order
+  followed by `patches/ag01/04-gles01.patch`. It checks driver file hashes and refuses
+  incomplete or duplicate rules.
+- `build` extracts the ADT from `payload.img` and compares the complete ordered rule list
+  with the iPadOS profile. A mismatch stops the build before packaging.
 - The remaining MTLB 2.2 / Flutter Impeller requirement is in the runtime (`0100` patch in
   the 219eddb layer and the base runtime built by `./unixnu runtime --init-data`); this
   skill rebuilds the AppleAuthStore 4 KiB layer against that runtime and does not modify
@@ -237,7 +217,6 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py buil
 - [`scripts/opd2515_oneclick_install.py`](scripts/opd2515_oneclick_install.py) — stage engine.
 - [`scripts/apply_lab_patches.py`](scripts/apply_lab_patches.py) — idempotent patch/WeChat applicator.
 - [`scripts/auth_runtime.py`](scripts/auth_runtime.py) — AppleAuthStore build/merge + clean-base launchd helper.
-- [`scripts/opd_bridge.py`](scripts/opd_bridge.py) — v0.1.6 optional Mac safe bridge for the `OPD 更新` iPadOS app (signed feed/status/ack, TOFU, `--no-apply`, `--allow-reapply`).
 - [`references/safety-redlines.md`](references/safety-redlines.md) — non-negotiable gates.
 - [`references/troubleshooting.md`](references/troubleshooting.md) — failure playbook.
 - [`references/first-time-p16.md`](references/first-time-p16.md) — p16 creation and BL-unlock boundary.
@@ -246,107 +225,16 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py buil
   [docs/wechat-8.0.81.md](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/wechat-8.0.81.md),
   [docs/tablet-updater.md](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/tablet-updater.md).
 
-## 8. Tablet updater (v0.1.6)
 
-> **SHELVED from the next release:** this optional path requires a Mac bridge and ColorOS
-> ADB to write p17; single-device update is not implemented. Do not use or recommend it.
-> The commands and boundaries below are frozen v0.1.6 historical material for audit only.
+## 8. Hardware checks and limits
 
-The optional `OPD 更新` iPadOS app (`org.unixnu.opdupdate`, version `0.1.6`, build `1`) plus
-[`scripts/opd_bridge.py`](scripts/opd_bridge.py) let the owner confirm a Next update from the
-tablet. The app only verifies a signed manifest and calls `opd-debugd` `/v1/hwinfo` and
-`/v1/power`; **the app never writes p17**. The Mac bridge keeps the six-file bundle local and
-replays the audited one-click engine after a valid acknowledgement and ColorOS readiness
-checks. Full user guide, security model and troubleshooting:
-[docs/tablet-updater.md](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/tablet-updater.md).
+The combined build ran from RAM on one OPD2515. The owner confirmed that Bilibili
+9.25.1 and Honor of Kings filled the screen on normal launch and that edge taps,
+scrolling, the joystick and skills worked. Window dimensions changed from 834 × 1194
+to 840 × 1260 points. The shared layout change can affect other apps. Check each app
+individually. WeChat opened and switched tabs, and recording continued across screen
+sleep and wake without reported drops.
 
-### Commands
-
-```sh
-# 1) Build/validate the six-file package only: do NOT pass --confirm-write.
-python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run \
-  --ipsw /path/to/iPadOS_27.0.1_24A446_Restore.ipsw
-
-# 2) Read-only bridge preflight (state + package hashes + P-256 key; no server, no write).
-python3 skills/opd2515-ipados27-install/scripts/opd_bridge.py --state-dir ~/opd2515-oneclick --check
-
-# 3) Dry-run rehearsal: ack returns dry_run=true / reboot=false; no ADB, no write, no reboot.
-python3 skills/opd2515-ipados27-install/scripts/opd_bridge.py --state-dir ~/opd2515-oneclick --no-apply
-
-# 4) Real mode: waits for the app ack + ColorOS ADB, then backs up p17, writes NEXT, 6/6 cold read.
-python3 skills/opd2515-ipados27-install/scripts/opd_bridge.py --state-dir ~/opd2515-oneclick
-
-# 5) Replay the same already-applied package (backup/write/readback again; still gated).
-python3 skills/opd2515-ipados27-install/scripts/opd_bridge.py --allow-reapply
-```
-
-Other options: `--work`, `--host`, `--port`, `--advertise-host`, `--serial`, `--min-battery`,
-`--ack-timeout`, `--apply-timeout`, `--poll`, `--notes-file`, `--release`, `--reset-token`,
-`--json` (with `--check`). Defaults: state dir `~/opd2515-oneclick`, bind `0.0.0.0:8787`,
-min battery 30%, ack timeout 900 s, apply timeout 1800 s, poll 2.0 s. Exit codes: 0 ok,
-2 usage/config, 3 refused state/package/safety, 4 HTTP bind/startup.
-
-### Security model (summary)
-
-- The bridge uses a 32-character random URL token (`secrets.token_urlsafe(24)`, stored in
-  `<state-dir>/bridge/token`, mode 0600) and an
-  ECDSA P-256 key under `<state-dir>/bridge/identity/`; only `feed.json`, `status` and `ack`
-  are served. ADT/vroot/addon/trustcache/toml bytes, debugd tokens, private keys and backups
-  are never served. Wrong/missing token → 404; wrong app → 403; wrong feed/bundle → 409.
-- The feed is signed (`ecdsa-p256-sha256-der`, raw 65-byte X9.63 public key); the app verifies
-  it with Security.framework and pins the key per `scheme://host:port` after the user compares
-  the `XXXX-XXXX-XXXX-XXXX` fingerprint on first contact. A changed key is rejected until the
-  user resets pairing.
-- The app only calls debugd `/v1/hwinfo` (read-only) and `/v1/power` (`{"mode":"android"}`) —
-  and `/v1/power` only after an HTTP 200 ack with `ok=true`, `reboot=true`, `dry_run=false`.
-  It has no `/v1/exec` or `/v1/fs/write` path and embeds no token.
-- Real apply requires: valid ack (bound to current `feed_id` + `bundle_sha256`, app id
-  `org.unixnu.opdupdate`), device readiness (ColorOS ADB, `sys.boot_completed=1`,
-  OPD2515/OP6548L1, root, battery ≥ `--min-battery`), package re-validation, `flock` apply
-  lock, and the existing one-click gates (BL, p17 type 0700, preflight, local dry-run, p17
-  backup, atomic Next write, 6/6 cold read + full readback). Stable is never written.
-- `--force-install` is bridge-only: it bypasses the engine's "install already done" skip but
-  still requires `--confirm-write`, a completed package, device gates, backup and readback.
-  Without it the normal skip behaviour is unchanged. First-time flows additionally require
-  `first_boot_done` / completed Next install.
-- Transport is plain LAN HTTP for a **trusted home network only** (no TLS, no multi-user
-  auth); keep the port off the internet and do not share the token URL. See
-  [SECURITY.md](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/SECURITY.md).
-
-### Boundaries
-
-- **On-device `--no-apply` rehearsal passed (2026-12-31):** on the maintainer OPD2515 /
-  iPadOS 27.0.1 (24A446), the IPA was installed and launched; after allowing the iOS local
-  network permission and tapping 保存并检查 again, the signed feed and TOFU fingerprint
-  matched the bridge, hwinfo showed kernel `a37fbc5a-wakeindex02` and 73% charging, and the
-  dry-run confirmation produced `/status` `phase=dry_run` / `dry_run=true` /
-  `can_apply=false` with no reboot, no ADB/installer call and no p17 write. Typing the URL
-  first requires dismissing the keyboard with 完成 before tapping 保存并检查.
-- **Real chain not yet hardware-verified:** ack → reboot to ColorOS → automatic host write →
-  manual boot to iPadOS NEXT has not been executed on hardware in this release round. Host
-  tests, a real six-file package dry-run and the on-device `--no-apply` rehearsal are the
-  evidence; treat the first real run as supervised maintenance with a p17 backup and logs.
-- **Manual boot menu:** after the host writes p17, a person must hold Vol-Up+Power and choose
-  `iPadOS 27 → NEXT`. The bridge cannot select the boot entry.
-- **App is not self-updating**, does not replace AppSyncProbe, and cannot perform first-time
-  p16/p17 installation. BL unlock and p16 creation remain manual. The maintainer device's
-  p17 was not written for v0.1.6 (only the app was installed for the dry-run) and still runs
-  v0.1.1 + 219eddb + WeChat-fix ADT (p17 `7ec6ac0d…`).
-
-## 9. Status and honesty
-
-- Host-side tests, patch application, configuration toggles, WeChat rule checks, dry-runs
-  and the release verifier are covered by `tests/` in this repository/release.
-- v0.1.6 adds host and offline coverage for the tablet updater: app shared
-  crypto/feed/TOFU/power-gate self-test (**143 checks**), `tests/test_opd_bridge.py`
-  (**68 tests**), `tests/test_opd_update_ipa.py` (**25 tests**) and `--force-install` tests
-  in `tests/test_oneclick_install.py` (**25 tests**) — **230 host tests in total**. A real
-  six-file demo package passed upstream `atomic_upgrade_p17.py --slot next --dry-run`;
-  `opd_bridge.py --check` and the signed HTTP feed verified. The on-device `--no-apply`
-  rehearsal passed on 2026-12-31 (no reboot, no p17 write); the real app-confirm → reboot →
-  auto-write chain is **not** hardware-verified. See `docs/tablet-updater.md` for the
-  verification table.
-- A complete second-device/IPSW end-to-end run of this skill is **not yet claimed** as
-  hardware-verified in v0.1.6; the underlying install/upgrade commands and WeChat ADT are
-  independently verified from v0.1.1/v0.1.4. Treat the first real run as a supervised
-  maintenance operation, keep the p17 backup, and report blockers with logs.
+This test did not install the combined build permanently or validate a second device
+from a clean IPSW. Keep the p17 backup and supervise the first upgrade. The v0.1.6
+OPD Update app and Mac bridge are archived. Do not use them for this release.

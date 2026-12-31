@@ -19,6 +19,8 @@
 
 ## 其他直接参考
 
+- [上游音频修复 PR #116](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/pull/116) 为 [ADSP 与 WPSS 协调增量](patches/audio-ram/01-adsp-wpss.patch)提供参考，相关代码保留上游许可。Frame9 的窗口对照实验和 DSH 的 GLES 排查支撑了本次适配。
+
 - [Apple XNU](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/osfmk/kern/thread_call.c) 提供本次核对延时回调参数顺序的实现。感谢 [UniXNU](https://github.com/UniXNU/UniXNU) 与 [DarwinBoot](https://github.com/UniXNU/DarwinBoot) 社区的启动和内核工作。
 - 蓝牙适配参考 [Huarch 的文档 PR #4](https://github.com/aigogogo123/opd2515-ipados27-flasher/pull/4)。[板级 BlueTool.c](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/blob/a37fbc5ac46bce28b51e70884ec14977ab74fd40/board/opd2515/tools/BlueTool.c) 标明其来源为 [UniXNU/QcaBluetooth](https://github.com/UniXNU/QcaBluetooth)。
 - 当前构建沿用[板级 EFI 文件](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/tree/a37fbc5ac46bce28b51e70884ec14977ab74fd40/releases/efi)，相关贡献还包括 [TianoCore EDK2](https://github.com/tianocore/edk2) 和 UniXNURamDiskDxe。

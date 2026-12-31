@@ -23,7 +23,7 @@
 3. **日志最小化**：只摘录与现象相关的脱敏片段；保留时间线、状态码、应用 ID/版本、构建号与哈希。不要粘贴整份日志或 `.ips` 中的设备标识段。
 4. **不夸大结论**：区分“主机测试通过”“编译/标记校验”“实机验证”“推断”“待确认”。没有证据的部分请写进“待确认”。
 5. **保留上游许可与署名**：补丁保留原驱动/上游许可头与来源；新引入代码必须兼容 [LICENSE](LICENSE) 与 [UPSTREAM.md](UPSTREAM.md)。
-6. **不提交产物**：内核二进制只通过维护者发布流程进入 Release；PR 不提交 `.img`、`.bin`、`.dylib`、`.ipa`、`.dmg`、`.aea`、`.token` 等二进制或镜像。
+6. **不提交产物**：本版不发布带有本机路径或设备信息的内核；PR 不提交 `.img`、`.bin`、`.dylib`、`.ipa`、`.dmg`、`.aea`、`.token` 等二进制或镜像。
 
 ## 本地开发与检查
 
@@ -83,8 +83,8 @@ python3 tools/verify_release.py
 1. 更新版本号：`tools/verify_release.py`（`EXPECTED_VERSION`/`EXPECTED_TAG`）、`README.md`、`AGENT_README.md`、`INSTALL_FROM_ZERO.md`、`CHANGELOG.md`。
 2. 跑 `python3 -B -m unittest discover -s tests -v` 与 `python3 tools/check_docs.py`。
 3. 提交并推送 `main`；确认 `Host regression` CI 通过。
-4. 用维护者工作区的 `build_release.py` 构建发布包；该脚本打包仓库公开文件 + 内核 + `reference/unixnu.toml`，生成 `manifest.json`/`SHA256SUMS`，并在包内复跑 `verify_release.py`、单元测试与文档检查。
-5. 打 tag（`vX.Y.Z`）并推送；发布 GitHub Release，上传 tarball、独立内核、`README.md`、`AGENT_README.md`、`INSTALL_FROM_ZERO.md`、`manifest.json`、`SHA256SUMS` 及其 `.sha256` 文件。
+4. 用维护者工作区的 `build_release.py` 构建发布包；该脚本打包仓库公开文件 + `reference/unixnu.toml`，生成 `manifest.json`/`SHA256SUMS`，并在包内复跑 `verify_release.py`、单元测试与文档检查。
+5. 打 tag（`vX.Y.Z`）并推送；发布 GitHub Release，上传 tarball、独立安装工具 ZIP、`README.md`、`AGENT_README.md`、`INSTALL_FROM_ZERO.md`、`manifest.json`、`SHA256SUMS` 及其 `.sha256` 文件。
 6. 从 GitHub 重新下载资产复验，检查 Latest 与 CI；给上一版 Release 说明加“最新版见 vX.Y.Z”提示。
 7. 更新仓库描述、主页链接与 topics；只有内核/运行层实际变化时才更新内核哈希与设备状态。
 
