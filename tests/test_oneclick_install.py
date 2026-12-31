@@ -108,14 +108,21 @@ class FullscreenTests(unittest.TestCase):
             with self.assertRaises(m.SafetyError):
                 m.adt_rules(invalid)
 
-    def test_menu_only_changes_next_title(self):
-        source = REFERENCE_TOML.encode()
-        expected = source.replace(b"NEXT - iPadOS 27", b"0.1.6.2 NEXT")
-        with mock.patch.object(m, "REFERENCE_MENU_SHA256", hashlib.sha256(source).hexdigest()), \
-                mock.patch.object(m, "NEXT_MENU_SHA256", hashlib.sha256(expected).hexdigest()):
-            self.assertEqual(m.next_menu(source), expected)
+    def test_exact_menu_variants(self):
+        source = (ROOT / "reference/unixnu.toml").read_bytes()
+        for variant in ("single", "dual"):
+            expected = (ROOT / f"reference/next-{variant}.toml").read_bytes()
+            self.assertEqual(m.next_menu(source, variant), expected)
+            self.assertEqual(expected.count(b'title = "iPad OS - v0.1.6.2"'), 1)
+            self.assertEqual(b'ipados-stable' in expected, variant == "dual")
             with self.assertRaises(m.SafetyError):
-                m.next_menu(source + b"extra")
+                m.next_menu(source + b"extra", variant)
+
+    def test_same_version_old_revision_cannot_skip_upgrade(self):
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "state.json").write_text(json.dumps({"release_version": m.SKILL_VERSION}))
+            with self.assertRaises(m.UsageError):
+                m.Context(argparse.Namespace(work=td, state_dir=td))
 
     def test_old_build_state_requires_separate_workspace(self):
         with tempfile.TemporaryDirectory() as td:
@@ -246,7 +253,6 @@ class LocalVerificationTests(unittest.TestCase):
         kernel.write_bytes(("noise " + " ".join(m.REQUIRED_KERNEL_MARKERS)).encode())
         adt = artifacts / "kernel-next.macho.adt"
         adt.write_bytes(synthetic_adt())
-        self.enterContext(mock.patch.object(m, "NEXT_MENU_SHA256", hashlib.sha256(b"toml").hexdigest()))
         if corrupt_adt:
             adt.write_text(m.WECHAT_RULES[0] + "\n", encoding="utf-8")
         vroot = artifacts / "kernel-next.macho.vroot"
@@ -259,7 +265,7 @@ class LocalVerificationTests(unittest.TestCase):
             "kernel-next.macho.vroot": vroot.read_bytes(),
             "kernel-next.macho.gpuaddon": b"addon",
             "kernel-next.macho.trustcache": b"trust",
-            "unixnu.toml": b"toml",
+            "unixnu.toml": (ROOT / "reference/next-single.toml").read_bytes(),
         }
         sums = []
         for name, blob in files.items():
@@ -267,7 +273,7 @@ class LocalVerificationTests(unittest.TestCase):
             sums.append(f"{hashlib.sha256(blob).hexdigest()}  {name}")
         (esp / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
         state_doc = {
-            "schema": 1, "skill": m.SKILL_NAME, "skill_version": m.SKILL_VERSION,
+            "schema": 1, "skill": m.SKILL_NAME, "skill_version": m.SKILL_VERSION, "installer_revision": m.INSTALLER_REVISION,
             "work": str(work), "state_dir": str(state), "stages": {
                 "build": {
                     "status": "done",
@@ -278,6 +284,8 @@ class LocalVerificationTests(unittest.TestCase):
                     "vroot": str(vroot),
                     "vroot_sha256": hashlib.sha256(vroot.read_bytes()).hexdigest(),
                 },
+                "auth": {"status": "done", "addon_sha256": m.menu.sha(b"addon"),
+                         "trust_sha256": m.menu.sha(b"trust")},
                 "patches": {"status": "done"},
             },
         }
@@ -351,6 +359,7 @@ class ForceInstallTests(unittest.TestCase):
         p17_hash: str | None = OLD_HASH,
         preflight_ok: bool = True,
         local_dry_ok: bool = True,
+        layout: str = "single",
     ):
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
@@ -364,12 +373,17 @@ class ForceInstallTests(unittest.TestCase):
         adt = synthetic_adt()
         (esp / "kernel-next.macho.adt").write_bytes(adt)
         (esp / "kernel-next.macho").write_bytes(b"fixture")
-        (esp / "unixnu.toml").write_bytes(b"toml")
-        self.enterContext(mock.patch.object(m, "NEXT_MENU_SHA256", hashlib.sha256(b"toml").hexdigest()))
+        (esp / "unixnu.toml").write_bytes((ROOT / "reference/next-single.toml").read_bytes())
+        for ext in (".gpuaddon", ".trustcache", ".vroot"):
+            (esp / ("kernel-next.macho" + ext)).write_bytes(ext.encode())
+        (esp / "SHA256SUMS.txt").write_text("".join(
+            f"{m.sha256_file(esp / k)}  {k}\n" for k in FORCE_ESP_FILES))
         stages = {
             "build": {"status": "done", "adt_sha256": hashlib.sha256(adt).hexdigest(),
-                      "kernel_sha256": hashlib.sha256(b"fixture").hexdigest()},
-            "auth": {"status": "done"},
+                      "kernel_sha256": hashlib.sha256(b"fixture").hexdigest(),
+                      "vroot_sha256": m.menu.sha(b".vroot")},
+            "auth": {"status": "done", "addon_sha256": m.menu.sha(b".gpuaddon"),
+                     "trust_sha256": m.menu.sha(b".trustcache")},
             "package": {"status": "done", "completed_at": self.PKG_TIME, "esp_update": str(esp)},
         }
         if install_status is not None:
@@ -387,8 +401,8 @@ class ForceInstallTests(unittest.TestCase):
         doc = {
             "schema": 1,
             "skill": m.SKILL_NAME,
-            "skill_version": m.SKILL_VERSION,
-            "release_version": m.SKILL_VERSION,
+            "skill_version": m.SKILL_VERSION, "installer_revision": m.INSTALLER_REVISION,
+            "release_version": m.SKILL_VERSION, "release_dir": str(ROOT),
             "work": str(work),
             "state_dir": str(state),
             "flow": flow,
@@ -459,28 +473,45 @@ class ForceInstallTests(unittest.TestCase):
             if "atomic_upgrade_p17.py" in joined:
                 if "--dry-run" in cmd_s:
                     return 0, {"ok": harness["local_dry_ok"], "slot": "next"}
+                sent = Path(cmd_s[cmd_s.index("--upgrade-dir") + 1])
+                hashes = {k: m.sha256_file(sent / k) for k in FORCE_ESP_FILES}
+                harness["actual"] = hashes
                 return 0, {
-                    "ok": True,
-                    "slot": "next",
-                    "cold_verified_files": 6,
-                    "files": [{"name": name, "bytes": 1, "sha256": "c" * 64} for name in FORCE_ESP_FILES],
+                    "ok": True, "slot": "next", "identity_check": {"untouched": True},
+                    "files": {name: {"esp_rel": m.menu.DEST[name], "cold_sha256": h,
+                                     "cold_verified": True} for name, h in hashes.items()},
                 }
             raise AssertionError(f"unexpected upstream command in test: {joined}")
 
+        backup = state / "fake-before.img"
+        backup.write_bytes(b"before")
+        digest = m.sha256_file(backup)
+
         def fake_backup(c):
             harness["backups"].append(c)
-            return {"path": str(root / "backups" / "p17-before-new.img"),
-                    "bytes": 512 * 1024 * 1024, "sha256": "d" * 64}
+            return {"path": str(backup), "bytes": m.menu.SIZE, "sha256": digest}
 
         def fake_readback(c):
             harness["readbacks"].append(c)
-            return self.NEW_HASH
+            return {"path": str(state / "fake-after.img"), "bytes": m.menu.SIZE, "sha256": self.NEW_HASH}
+
+        def fake_inspect(path):
+            files = {name: "d" * 64 for name in (m.menu.SINGLE if layout == "single" else m.menu.DUAL)}
+            if path == backup:
+                return {"layout": layout, "stable_files": len(files)-11}, files
+            after = m.menu.expected_files(files, harness["actual"])
+            if harness.get("changed_efi"):
+                after["EFI/BOOT/BOOTAA64.EFI"] = "c" * 64
+            return {"layout": "single" if layout == "baseline" else layout,
+                    "stable_files": len(files)-11, "title": m.menu.TITLE}, after
 
         ctx.probe_device = fake_probe
         ctx.ensure_release = fake_ensure_release
         ctx.run_json = fake_run_json
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
+        stack.enter_context(mock.patch.object(m.menu, "inspect", fake_inspect))
+        stack.enter_context(mock.patch.object(m, "_device_digest", return_value=digest))
         stack.enter_context(mock.patch.object(m, "_backup_p17", fake_backup))
         stack.enter_context(mock.patch.object(m, "_full_p17_readback", fake_readback))
         return harness
@@ -522,6 +553,56 @@ class ForceInstallTests(unittest.TestCase):
         self.assertEqual(st["completed_at"], self.OLD_TIME)
         self.assertEqual(st["p17_after_full_sha256"], self.OLD_HASH)
 
+    def test_dual_uses_second_dry_run_and_preserves_package(self):
+        h = self._setup(layout="dual")
+        self.assertEqual(m.stage_install(h["ctx"]), m.EXIT_OK)
+        self.assertEqual(h["actual"]["unixnu.toml"], m.menu.TEMPLATES["dual"])
+        self.assertEqual(len([cmd for cmd in h["json_calls"] if "--dry-run" in cmd]), 2)
+        self.assertEqual(m.sha256_file(h["ctx"].esp_update_dir / "unixnu.toml"), m.menu.TEMPLATES["single"])
+
+    def test_first_boot_approval_is_required_for_baseline_menu(self):
+        h = self._setup(layout="baseline")
+        with self.assertRaises(m.SafetyError):
+            m.stage_install(h["ctx"])
+        self.assertNotIn("actual", h)
+        self.assertEqual(m._target_layout({"layout": "baseline"}, True), "single")
+
+    def test_cold_report_cannot_substitute_a_count_for_file_proofs(self):
+        files = {name: {"cold_verified": True, "cold_sha256": "d" * 64, "esp_rel": dest}
+                 for name, dest in m.menu.DEST.items()}
+        report = {"slot": "next", "files": files, "identity_check": {"untouched": True}}
+        expected = {name: "d" * 64 for name in files}
+        m._validate_cold_report(report, expected)
+        for change in ({"dry_run": True}, {"slot": "stable"}, {"rotate_to_next": True},
+                       {"identity_check": {"untouched": False}}, {"files": {}, "cold_verified_files": 6}):
+            with self.assertRaises(m.SafetyError):
+                m._validate_cold_report({**report, **change}, expected)
+        files["unixnu.toml"]["cold_sha256"] = "a" * 64
+        with self.assertRaises(m.SafetyError):
+            m._validate_cold_report(report, expected)
+
+    def test_disk_change_after_backup_prevents_write(self):
+        h = self._setup()
+        with mock.patch.object(m, "_device_digest", return_value="0" * 64):
+            with self.assertRaises(m.SafetyError):
+                m.install_next(h["ctx"])
+        self.assertNotIn("actual", h)
+
+    def test_changed_other_file_rejects_readback(self):
+        h = self._setup()
+        h["changed_efi"] = True
+        with self.assertRaises(m.SafetyError):
+            m.stage_install(h["ctx"])
+        self.assertEqual(self._state(h)["stages"]["install"]["p17_after_full_sha256"], self.OLD_HASH)
+
+    def test_never_accept_missing_next_and_stable_substitution(self):
+        h = self._setup()
+        esp = h["ctx"].esp_update_dir
+        (esp / "kernel-next.macho.vroot").rename(esp / "kernel-stable.macho.vroot")
+        with self.assertRaises(m.SafetyError):
+            m.stage_install(h["ctx"])
+        self.assertEqual(h["backups"], [])
+
     # -- force-install replay ----------------------------------------------
 
     def test_force_install_replays_next_with_all_gates(self):
@@ -550,7 +631,7 @@ class ForceInstallTests(unittest.TestCase):
         self.assertEqual(install["status"], "done")
         self.assertEqual(install["mode"], "next-upgrade")
         self.assertEqual(install["p17_after_full_sha256"], self.NEW_HASH)
-        self.assertEqual(install["backup"]["sha256"], "d" * 64)
+        self.assertEqual(install["backup"]["sha256"], m.menu.sha(b"before"))
         self.assertEqual(install["report"]["slot"], "next")
         self.assertEqual(install["report"]["cold_verified_files"], 6)
         self.assertNotEqual(install["completed_at"], self.OLD_TIME)
@@ -692,7 +773,7 @@ class ForceInstallTests(unittest.TestCase):
     def test_force_install_first_time_baseline_installed_still_supported(self):
         harness = self._setup(
             flow="first-time", install_status="baseline_installed", install_mode="first-time",
-            state_first_boot=True, force_install=True, mode="next", p17_hash=None,
+            state_first_boot=True, force_install=True, mode="next", p17_hash=None, layout="baseline",
         )
         self.assertEqual(m.install_next(harness["ctx"]), m.EXIT_OK)
         doc = self._state(harness)

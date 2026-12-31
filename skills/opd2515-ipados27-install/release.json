@@ -5,9 +5,9 @@
   "tag": "v0.1.6.2",
   "release_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2",
   "repository": "https://github.com/JeremyGeeker/opd2515-ipados-lab",
-  "release_tarball_asset": "opd2515-ipados-lab-0.1.6.2.tar.gz",
-  "tarball_name": "opd2515-ipados-lab-0.1.6.2.tar.gz",
-  "tarball_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.2/opd2515-ipados-lab-0.1.6.2.tar.gz",
+  "release_tarball_asset": "opd2515-ipados-lab-0.1.6.2-r1.tar.gz",
+  "tarball_name": "opd2515-ipados-lab-0.1.6.2-r1.tar.gz",
+  "tarball_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.2/opd2515-ipados-lab-0.1.6.2-r1.tar.gz",
   "tarball_sha256": "",
   "tarball_bytes": 0,
   "bundled": true,
@@ -35,5 +35,7 @@
     "patches/audio-ram/03-mic-gain.patch",
     "patches/ag01/04-gles01.patch"
   ],
-  "build_id": "a37fbc5a-ag01"
+  "build_id": "a37fbc5a-ag01",
+  "menu_title": "iPad OS - v0.1.6.2",
+  "installer_revision": "r1"
 }

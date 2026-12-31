@@ -14,12 +14,21 @@ This release contains no prebuilt kernel or updater IPA. The installer builds on
 Use fresh `--state-dir` and `--work` directories when changing versions. Keep the previous
 directories and backups for recovery.
 
-**Custom boot menu** — Stop at `run --until package` without `--confirm-write`. Compare
-your existing menu with the generated `unixnu.toml` before any upgrade. The installer
-creates a local copy of the pinned `reference/unixnu.toml` with the title `0.1.6.2 NEXT`.
-It preserves the template's `STABLE - iPadOS 27` title but replaces the shared menu
-on installation. It cannot merge personal changes. Use the manual upgrade instructions
-with a verified local menu copy if you need to keep those changes.
+**Installer revision r1.** Use the `-r1` archives on the existing v0.1.6.2 release.
+The second-level boot title is exactly `iPad OS - v0.1.6.2`. Its internal ID is
+`ipados-next`. To inspect a complete 512 MiB backup locally, with mtools installed:
+
+```sh
+python3 scripts/opd2515_oneclick_install.py inspect-menu --image /path/to/p17.img
+```
+
+- Single-menu upgrades keep one iPadOS entry whether the five Stable files are absent
+  (11 total) or still present (16 total). Dual-menu upgrades keep STABLE and its files.
+- The offline package uses the single menu. At install time the actual backup determines
+  the layout. A dual upgrade uses a separately validated temporary bundle.
+- Stop on custom settings, incomplete files or a dangling Stable entry. Retain the
+  backup and review any customizations with the owner. Never force the default template
+  onto an unrecognized partition. The upgrade does not delete Stable files.
 
 ## 0. Scope and preconditions
 
@@ -59,8 +68,8 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
   and **does not write the device**.
 - `--until <stage>` stops after `bootstrap`, `prepare`, `runtime`, `baseline`, `patches`,
   `build`, `auth`, `package`, `install`, or `verify`.
-- `run` is resumable. State, logs and backups live under `~/opd2515-oneclick/`
-  (`--state-dir`), and the workspace defaults to `~/opd2515-work` (`--work`).
+- `run` is resumable. State, logs and backups live under `~/opd2515-oneclick-r1/`
+  (`--state-dir`), and the workspace defaults to `~/opd2515-work-r1` (`--work`).
 - Before writing p17 the script runs upstream `preflight_check.py`, backs up the whole
   512 MiB p17 to `backups/p17-before-*.img`, runs `atomic_upgrade_p17.py --slot next`
   (6/6 cold-read verification, `IDENTITY.BIN` unchanged) and records a full p17 readback.
@@ -68,7 +77,7 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
 
 ### Installing the standalone skill (hand to another agent)
 
-The release also attaches `opd2515-ipados27-install-skill-0.1.6.2.zip`. Unzip it and give
+The release also attaches `opd2515-ipados27-install-skill-0.1.6.2-r1.zip`. Unzip it and give
 the directory to the agent; `release.json` pins the matching release tarball URL and
 SHA-256. The agent runs the same commands. The skill is also present inside the release
 tarball at `skills/opd2515-ipados27-install/`.
@@ -126,7 +135,7 @@ the 172-patch Next kernel boots. This avoids the external-device failure in issu
      --first-boot-done --confirm-write
    ```
    The final upgrade replaces Next and writes the local copy of the menu
-   (default NEXT, Stable remains the baseline fallback).
+   (single NEXT entry, Stable files kept offline, INIT removed).
 
 The first boot is deliberately gated: the skill never marks `--first-boot-done` on its
 own, and `install` refuses to upgrade Next without that confirmation.
@@ -190,13 +199,10 @@ Read [`references/safety-redlines.md`](references/safety-redlines.md) before any
 - Never touch `boot_a`, `boot_b`, `abl_*`, `xbl_*`, `sde88`, `persist`, or `userdata`.
 - `p16` SHNGROOT writes require `--allow-p16-write` and only happen when `SHNGROOT` magic
   is absent.
-- Before every p17 write the skill saves a 512 MiB full backup under
-  `~/opd2515-oneclick/backups/`. Restore in ColorOS Root ADB:
-  ```sh
-  adb -d exec-in "su -c 'dd of=/dev/block/sda17 bs=4M conv=fsync'" \
-    < ~/opd2515-oneclick/backups/p17-before-YYYYMMDD-HHMMSS.img
-  ```
-  Or select `STABLE - iPadOS 27` (baseline fallback) from the boot menu.
+- Before a NEXT upgrade save and verify the private p17 backup. If the boot menu
+  still has STABLE, that entry provides a fallback. On single-menu devices use
+  Normal Boot → ColorOS, then check the matching device backup and partition layout
+  before any supervised restore. Never restore an image from another device.
 - Never publish `state.json`, `unique_chip_id`, runtime addon/trust, ADT, backups, IPSW
   contents or serial logs. They are local-only by design.
 
@@ -228,13 +234,12 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py buil
 
 ## 8. Hardware checks and limits
 
-The combined build ran from RAM on one OPD2515. The owner confirmed that Bilibili
-9.25.1 and Honor of Kings filled the screen on normal launch and that edge taps,
-scrolling, the joystick and skills worked. Window dimensions changed from 834 × 1194
-to 840 × 1260 points. The shared layout change can affect other apps. Check each app
-individually. WeChat opened and switched tabs, and recording continued across screen
-sleep and wake without reported drops.
-
-This test did not install the combined build permanently or validate a second device
-from a clean IPSW. Keep the p17 backup and supervise the first upgrade. The v0.1.6
-OPD Update app and Mac bridge are archived. Do not use them for this release.
+The combined build was tested in RAM and then installed on one OPD2515.
+The first unplugged boot verified Bilibili and Honor of Kings at 840 × 1260 points,
+touch, WeChat navigation and internal recording through screen-off and wake.
+A second unplugged boot verified the single menu and Bilibili and WeChat.
+A separate title-only change, full readback and third unplugged boot confirmed the
+complete `iPad OS - v0.1.6.2` label and a usable desktop. These were supervised
+device operations. The r1 automated write path and installation on a second
+blank device still need end-to-end hardware testing. The historical OPD Update
+app and bridge are archived.

@@ -1,14 +1,14 @@
 # Troubleshooting playbook
 
-Stage logs live in `~/opd2515-oneclick/logs/<stage>.log`; state is
-`~/opd2515-oneclick/state.json`. Run `... status` to see the next stage. Never edit state
+Stage logs live in `~/opd2515-oneclick-r1/logs/<stage>.log`; state is
+`~/opd2515-oneclick-r1/state.json`. Run `... status` to see the next stage. Never edit state
 to skip a safety gate.
 
 ## Bootstrap / host
 
 | Symptom | Cause / fix |
 |---|---|
-| `release version ... != skill version` | Skill and release must be the same version. Use the `v0.1.6.2` release tarball or its standalone skill zip. |
+| `release version ... != skill version` | Skill and release must be the same version. Use the `v0.1.6.2` revision `-r1` tarball or its standalone skill zip. |
 | `flasher checkout ... != 固定提交` | Use a fresh `--state-dir` (or fresh `--flasher-dir`); the skill pins `f87ae55a6fc3d476d13d2828f30e204149156407`. |
 | `flasher ... SHA-256 与固定值不符` | Do not use a modified flasher; re-clone the pinned commit. |
 | `workspace ... 非空且不是 Board 工作区` | Use a new empty `--work` directory or an existing Build #51.7 workspace. |
@@ -40,7 +40,7 @@ to skip a safety gate.
 
 | Symptom | Cause / fix |
 |---|---|
-| `base addon has no xpc/launchd.plist(.sig)` | Fixed by `auth_runtime.py`: it mounts the decrypted `24A446` OS image read-only, extracts `/System/Library/xpc/launchd.plist`, signs it at 4096-byte pages with identifier `org.unixnu.wifi.launchd-cache`, and packs it into a temporary base addon. Check `~/opd2515-oneclick/logs/auth.log`. |
+| `base addon has no xpc/launchd.plist(.sig)` | Fixed by `auth_runtime.py`: it mounts the decrypted `24A446` OS image read-only, extracts `/System/Library/xpc/launchd.plist`, signs it at 4096-byte pages with identifier `org.unixnu.wifi.launchd-cache`, and packs it into a temporary base addon. Check `~/opd2515-oneclick-r1/logs/auth.log`. |
 | `AppleAuthStore CDHash ... [DIFF]` | Expected on a different Xcode/toolchain (issue #7). Verify `codesign --verify --strict` and `Page size=4096`; the merged runtime is used and the JSON records `verified_auth_cdhashes_match=false`. Add `--strict-cdhashes` only if you need byte-identical reference AppleAuthStore CDHashes. |
 | `launchd cache CDHash` differs | Expected when the base addon's launchd job count differs (clean Build #51.7 base: 715 + 3 = 718; maintainer base with `opd-debugd`: 716 + 3 = 719). This is recorded as `verified_launchd_cdhash_match=false` and never fails `--strict-cdhashes`; verify the merged launchd plist signature and job count instead. |
 | `AppleAuthStore` build fails at daemon plist copy | The helper creates `build/runtime-stage/daemons` after `build-sapd.py` and before copying plists; if you run upstream commands manually, reproduce that order. |
@@ -50,7 +50,7 @@ to skip a safety gate.
 
 | Symptom | Cause / fix |
 |---|---|
-| `[opd-index] skipped precheck` and/or `ls_status=-3`; SpringBoard crash loop | The Data volume has no `/private/var/ngpu/ls-store-rebuilt-4` marker. Boot **STABLE - iPadOS 27** once (baseline appsync=0) to initialize it, then reboot and select NEXT. On a fresh first-time install, use the INIT/STABLE first-boot menu described in SKILL.md; never switch to NEXT before Stable has booted. |
+| `[opd-index] skipped precheck` and/or `ls_status=-3`; SpringBoard crash loop | The Data volume has no `/private/var/ngpu/ls-store-rebuilt-4` marker. On a baseline menu with a verified fallback, boot **STABLE - iPadOS 27** once (baseline appsync=0) to initialize it, then reboot and select NEXT. On a fresh first-time install, use the INIT/STABLE first-boot menu described in SKILL.md; never switch to NEXT before Stable has booted. |
 | First boot after fresh p16 shows `device is not ready` / `errno 16` | The blank SHNGDATA region was not initialized with `data-reset=1`. Use the one-time `INIT` entry (first-time flow with freshly written SHNGROOT); do not set `data-reset=1` again after Data is initialized. |
 | Boot menu lands on NEXT unexpectedly | The baseline kit uses `unixnu-first-boot.toml` (default STABLE; INIT is a manually selected one-time entry only when SHNGROOT was just written). If you restored a normal `reference/unixnu.toml`, select STABLE manually once before NEXT. After the final upgrade, the normal menu (default NEXT) is written. |
 | Serial log has no `text-fixup: WeChat+...` lines | Confirm you booted **NEXT**, not Stable baseline, and that the installed ADT is the one built with `0004`. Run `verify --serial-log <log>`; re-check `build`/`package` logs; reinstall the Next bundle if needed. |
@@ -75,3 +75,13 @@ to skip a safety gate.
 - **Remove first-time dual boot:** use the upstream `rollback_factory.py` with the
   verified device backup directory (`backups/device/`); read its dry-run first.
 - Do not use `data-reset=1` or reformat p16 as a routine rollback.
+
+
+## Installer r1 and single-version devices
+
+Use `inspect-menu --image <local-p17.img>` to check the backup. A single menu with
+zero or five Stable files is supported. Partial sets, unknown options and entries
+pointing to missing files require manual review. Do not select INIT to repair an
+existing installation. When no STABLE entry exists, use Normal Boot to return
+to ColorOS and check the owner’s backup. Keep older state directories for recovery
+and use fresh work and state directories with r1.

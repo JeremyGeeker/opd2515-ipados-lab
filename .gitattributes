@@ -1,0 +1,4 @@
+# SHA-256 pinned menu bytes include the original final padding. Preserve on all platforms.
+reference/unixnu.toml -text whitespace=-blank-at-eol,-blank-at-eof
+reference/next-single.toml -text whitespace=-blank-at-eol,-blank-at-eof
+reference/next-dual.toml -text whitespace=-blank-at-eol,-blank-at-eof

@@ -16,14 +16,14 @@
 | v0.1.1 | 内核基线 | 172 补丁内核；v0.1.2–v0.1.6 均未改变该内核 |
 | v0.1.0 | 已被取代 | 内核缺少唤醒 `0001` 与索引 `0061` 修复，请勿继续使用其内核 |
 
-当前 ag01 已在机内验证，新增全屏规则只在临时引导下验证。v0.1.6 的更新 App 和桥接已搁置。
+全屏版已写入机内 NEXT。[三次脱线启动](docs/release-0.1.6.2.md)验证了双版本、单版本及新标题 `iPad OS - v0.1.6.2`。r1 安装脚本的自动化全流程仍待实机验证。v0.1.6 的更新 App 和桥接已搁置。
 
 ## 安全模型与信任边界
 
 - **设备所有者自行承担风险**：解锁、降级、改分区、写 p16/p17 都可能导致数据清空、保修失效、TEE/DRM 降级或设备无法启动。仅在本人设备、本人数据备份与明确授权下操作。
 - **BL 解锁前置**：解锁/降级/GBL/KernelSU Root 方法参考原项目 `GuangYiDing/OPPO-Pad-Mini-macOS-Release`；本仓库不分发解锁工具、降级 ROM 或厂商固件。
 - **内核不是独立刷机包**：必须与匹配的 AppleAuthStore 运行层 addon 与 owner trust 一起使用；未匹配时不要写入 p17。
-- **Stable 槽是回退路径**：不要写 Stable；不要写 GPT/loader/p16 根卷/数据卷头或 ColorOS。
+- **升级只改 NEXT 及匹配菜单。** 保留已有 Stable 文件。不要改 GPT、底层引导、p16 根卷或数据卷头、ColorOS。单版本菜单没有可直接选择的 Stable。
 - **只读优先**：先离线校验、备份、dry-run、逐字节/冷读回读；不要用清数据卷作为常规排错手段。
 - **运行层含设备秘密**：`kernel-next.macho.gpuaddon` 含 `opd-debugd` token，`trustcache` 为设备专属 owner trust；均由本机生成，绝不公开。
 - **文档与 Release 不含**：Apple iPadOS 源码、IPSW/DMG/OS/Cryptex 镜像、XNU/UniXNU 源码树、厂商固件、运行层 addon/trustcache、p16/p17 镜像或备份、`IDENTITY.BIN`、账号数据或完整串口日志。
@@ -92,13 +92,13 @@ v0.1.6 新增原生 `OPD 更新` App 与 [`opd_bridge.py`](skills/opd2515-ipados
 2. BL 解锁、Root、GBL 与 p16 状态满足前置；未完成则停在离线校验。
 3. p16 写 GPT 前，F2FS `blocks <= LIMIT_BLOCKS` 必须成立；GPT 先备后主、逐字节回读。
 4. p17 只在 ColorOS root ADB 下写入；先完整备份 512 MiB p17；Next 更新用 `atomic_upgrade_p17.py --slot next`，不要用 `--rotate-to-next`。
-5. 确认内核与运行层 addon/trust 匹配；冷读校验、`IDENTITY.BIN` 未变、Stable 与其他文件未动；必要时整盘回读。
-6. 回滚路径：第二层菜单选 Stable，或在 ColorOS 下写回 p17 备份；不要清数据卷试探。
+5. 先用 `inspect-menu --image` 只读核对本机 p17 备份。11 文件单版本、16 文件单版本和标准双版本升级后保持原布局。确认内核与运行层匹配，完整回读并检查 `IDENTITY.BIN`、已有 Stable 文件和其他非目标文件都未变。
+6. 只有双版本可在第二层直接选 Stable。单版本请先回 ColorOS，按[回退说明](INSTALL_FROM_ZERO.md#74-回滚)核对本机备份和文件。11 个文件的单版本备份不含 Stable。不要清数据卷试探。
 7. 使用平板更新桥接时：先在 Mac 完成 6 文件包构建/校验（不加 `--confirm-write`），运行 `opd_bridge.py --check` 与 `--no-apply` 演练；核对 App 显示的指纹与更新清单；真实写入后手动选 `iPadOS 27 → NEXT`。真实写盘整链尚未实机验证，首次运行按受控维护操作执行。
 
 ## 发布与供应链
 
-v0.1.6.2 仅提供设备本地构建所需的公开增量和工具，附参考内核摘要。勿分发本机构建产物。
+v0.1.6.2 仅提供设备本地构建所需的公开增量和工具，附参考内核摘要。[下载 r1 附件](README.md#下载与校验)时，请使用带相同修订号的 `.sha256` 核验。勿分发本机构建产物。
 
 - Release 资产由维护者在本机构建，`manifest.json` 与 `SHA256SUMS` 覆盖包内文件；下载后先运行 `python3 tools/verify_release.py`。
 - v0.1.6 新增公开 IPA `OPDUpdate-0.1.6.ipa`（343,982 B；SHA-256 `1740a5024999c08c397edbf2bbacaa67689e74766d1a0ba7201b47b720ecb3ff`；CDHash `fe0609a3ce80af95a2d9fc7337b59ccb3e03668c`；ad-hoc 签名、`Page size=4096`、`codesign --verify --strict --deep` 通过；源码见 `tools/ios/OPDUpdate/`），其 SHA-256 记录在 Release 资产 `OPDUpdate-0.1.6.ipa.sha256` 与 `manifest.json`。IPA 不含 token、私钥、ADT 或更新包字节；桥接身份、token、apply 日志与 demo 更新包不随发布。

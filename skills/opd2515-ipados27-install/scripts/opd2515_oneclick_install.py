@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import contextlib
 import hashlib
 import json
 import os
@@ -38,7 +39,13 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Iterable
 
+# Support direct CLI invocation and host tools loading this entrypoint by path.
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import p17_menu as menu
+
 SKILL_NAME = "opd2515-ipados27-install"
+INSTALLER_REVISION = "r1"
 SKILL_VERSION = "0.1.6.2"
 RELEASE_TAG = "v0.1.6.2"
 
@@ -60,7 +67,6 @@ FULLSCREEN_RULES = [
 ]
 DEFAULT_BUILD_ID = "a37fbc5a-ag01"
 REFERENCE_MENU_SHA256 = "47478ce34a2f5d86c2fc378efc2f6087c3650dff9ac1a81a0ba3ab19df3bef01"
-NEXT_MENU_SHA256 = "52e215c0145c25657424d1b9b0cd50f643e33f99f22fa352fad9a7c104a7196d"
 
 REQUIRED_KERNEL_MARKERS = [
     "_csops_extract_teamid_from_blob",
@@ -452,15 +458,19 @@ def wechat_fixup_status(text: str) -> dict[str, Any]:
     }
 
 
-def next_menu(reference: bytes) -> bytes:
-    """Version only the NEXT title in the upgrade copy of the pinned menu."""
-    old = b'title = "NEXT - iPadOS 27"'
-    if hashlib.sha256(reference).hexdigest() != REFERENCE_MENU_SHA256 or reference.count(old) != 1:
-        raise SafetyError("参考菜单不是本版模板，停止生成 NEXT 包")
-    menu = reference.replace(old, f'title = "{SKILL_VERSION} NEXT"'.encode("ascii"), 1)
-    if hashlib.sha256(menu).hexdigest() != NEXT_MENU_SHA256:
+def next_menu(reference: bytes, layout: str = "single") -> bytes:
+    """Derive both pinned upgrade layouts from the unchanged public baseline."""
+    if menu.sha(reference) != REFERENCE_MENU_SHA256 or layout not in menu.TEMPLATES:
+        raise SafetyError("参考菜单或布局未知，停止生成 NEXT 包")
+    result = reference.replace(b'NEXT - iPadOS 27', menu.TITLE.encode("ascii"), 1)
+    result = result.replace(b'STABLE - iPadOS 27', b'STABLE', 1)
+    if layout == "single":
+        first = result.index(b"[[entry]]")
+        second = result.index(b"[[entry]]", first + 1)
+        result = result[:first] + result[second:]
+    if menu.sha(result) != menu.TEMPLATES[layout]:
         raise SafetyError("NEXT 菜单校验不一致")
-    return menu
+    return result
 
 
 def adt_rules(adt: bytes) -> list[str]:
@@ -541,18 +551,19 @@ class Context:
         self.backups_dir = self.state_dir / "backups"
         self.artifacts_dir = self.state_dir / "artifacts"
         self.state = self._load_state()
-        self.state_dir.mkdir(parents=True, exist_ok=True)
+        self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.logs_dir.mkdir(parents=True, exist_ok=True)
-        self.backups_dir.mkdir(parents=True, exist_ok=True)
-        self.artifacts_dir.mkdir(parents=True, exist_ok=True)
+        self.backups_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.artifacts_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._python: str | None = None
         self._build_env: dict[str, str] | None = None
 
     def _load_state(self) -> dict[str, Any]:
         if self.state_path.is_file():
             data = read_json(self.state_path)
-            if data.get("release_version", data.get("skill_version")) != SKILL_VERSION:
-                raise UsageError("旧版任务不可跨版本续跑。请保留原备份，指定新的 --state-dir 和 --work。")
+            if (data.get("release_version", data.get("skill_version")) != SKILL_VERSION or
+                    data.get("installer_revision") != INSTALLER_REVISION):
+                raise UsageError("旧版任务不可跨版本续跑。安装工具修订号也必须匹配。请保留原备份，指定新的 --state-dir 和 --work。")
             if data.get("work") and Path(data["work"]).resolve() != self.work:
                 raise UsageError(
                     f"state {self.state_path} belongs to work={data['work']}, not {self.work}; "
@@ -563,6 +574,7 @@ class Context:
             "schema": 1,
             "skill": SKILL_NAME,
             "skill_version": SKILL_VERSION,
+            "installer_revision": INSTALLER_REVISION,
             "release_version": SKILL_VERSION,
             "created_at": now(),
             "updated_at": now(),
@@ -580,6 +592,7 @@ class Context:
         self.state["work"] = str(self.work)
         self.state["state_dir"] = str(self.state_dir)
         self.state["skill_version"] = SKILL_VERSION
+        self.state["installer_revision"] = INSTALLER_REVISION
         write_json(self.state_path, self.state)
 
     def stage(self, name: str) -> dict[str, Any]:
@@ -948,9 +961,10 @@ class Context:
         if not manifest_path.is_file() or not verifier.is_file():
             raise SafetyError(f"release 目录缺少 manifest.json/tools/verify_release.py: {path}")
         manifest = read_json(manifest_path)
-        if manifest.get("version") != SKILL_VERSION:
+        if (manifest.get("version") != SKILL_VERSION or manifest.get("tag") != RELEASE_TAG or
+                manifest.get("installer_revision") != INSTALLER_REVISION):
             raise SafetyError(
-                f"release version {manifest.get('version')!r} != skill version {SKILL_VERSION!r}; "
+                f"需要 {RELEASE_TAG} 安装工具 {INSTALLER_REVISION} 对应的构建包。 "
                 "请使用与 skill 匹配的 release 包"
             )
         rc, _, _ = self.run_text("bootstrap", [self.python(), str(verifier)], cwd=path,
@@ -983,7 +997,10 @@ class Context:
             raise BlockedError(f"未找到 release.json，且无法从当前 skill 定位 release: {rel_json}")
         meta = read_json(rel_json)
         url = meta.get("tarball_url")
-        name = meta.get("tarball_name") or f"opd2515-ipados-lab-{SKILL_VERSION}.tar.gz"
+        name = f"opd2515-ipados-lab-{SKILL_VERSION}-{INSTALLER_REVISION}.tar.gz"
+        if (meta.get("tarball_name") != name or meta.get("tag") != RELEASE_TAG or
+                meta.get("installer_revision") != INSTALLER_REVISION or meta.get("menu_title") != menu.TITLE):
+            raise SafetyError("安装工具与 release.json 的修订号、菜单或附件名不匹配")
         expected = (meta.get("tarball_sha256") or "").lower()
         if not url:
             raise BlockedError("release.json 缺少 tarball_url；请用 --release-dir 指定已解压的发布包")
@@ -991,7 +1008,7 @@ class Context:
         rel_root.mkdir(parents=True, exist_ok=True)
         tar_path = rel_root / name
         self.log("bootstrap", f"下载 release: {url}")
-        if not tar_path.is_file() or (expected and sha256_file(tar_path) != expected):
+        if not expected or not tar_path.is_file() or sha256_file(tar_path) != expected:
             tmp = tar_path.with_suffix(".part")
             with urllib.request.urlopen(url, timeout=120) as resp, tmp.open("wb") as out:
                 shutil.copyfileobj(resp, out, 8 << 20)
@@ -1008,16 +1025,17 @@ class Context:
                 tmp.unlink(missing_ok=True)
                 raise SafetyError(f"release tarball SHA-256 不匹配: got {actual}, expected {expected}")
             os.replace(tmp, tar_path)
+        if not meta.get("bundled") and tar_path.stat().st_size != meta.get("tarball_bytes"):
+            raise SafetyError("独立安装工具固定的压缩包长度不匹配")
         self.log("bootstrap", f"release tarball 校验通过: {sha256_file(tar_path)}")
         with tarfile.open(tar_path, "r:gz") as tf:
             try:
                 tf.extractall(rel_root, filter="data")
             except TypeError:
                 tf.extractall(rel_root)
-        candidates = [p for p in rel_root.iterdir() if p.is_dir() and (p / "manifest.json").is_file()]
-        if not candidates:
-            raise SafetyError("release tarball 解压后未找到 manifest.json")
-        cand = candidates[0]
+        cand = rel_root / name.removesuffix(".tar.gz")
+        if cand.is_symlink() or not (cand / "manifest.json").is_file():
+            raise SafetyError("构建包根目录或版本不匹配")
         self._verify_release_dir(cand)
         return cand
 
@@ -1137,7 +1155,7 @@ class Context:
 def cmd_doctor(ctx: Context) -> int:
     errors: list[str] = []
     warnings: list[str] = []
-    info: dict[str, Any] = {"skill": SKILL_NAME, "version": SKILL_VERSION}
+    info: dict[str, Any] = {"skill": SKILL_NAME, "version": SKILL_VERSION, "installer_revision": INSTALLER_REVISION}
 
     info["host"] = {"platform": sys.platform, "machine": platform.machine(), "python": sys.version.split()[0]}
     if sys.platform != "darwin" or platform.machine() != "arm64":
@@ -1145,7 +1163,7 @@ def cmd_doctor(ctx: Context) -> int:
     if sys.version_info < (3, 11):
         errors.append("运行本脚本需要 Python 3.11+（推荐 brew install python@3.12）")
 
-    tools = ["git", "xcrun", "codesign", "plutil", "hdiutil", "mtype", "mcopy", "rustup",
+    tools = ["git", "xcrun", "codesign", "plutil", "hdiutil", "mtype", "mcopy", "mdir", "rustup",
              "meson", "ninja", "cmake", "dtc", "unifdef", "ipsw", "make", "clang"]
     tool_paths: dict[str, str | None] = {}
     for tool in tools:
@@ -1156,7 +1174,7 @@ def cmd_doctor(ctx: Context) -> int:
             p = p or ("/usr/bin/plutil" if Path("/usr/bin/plutil").is_file() else None)
         tool_paths[tool] = p
     info["tools"] = tool_paths
-    for tool in ("git", "xcrun", "codesign", "mtype", "mcopy", "rustup", "meson", "ninja",
+    for tool in ("git", "xcrun", "codesign", "mtype", "mcopy", "mdir", "rustup", "meson", "ninja",
                  "cmake", "dtc", "unifdef", "ipsw"):
         if not tool_paths.get(tool):
             errors.append(f"缺少宿主工具: {tool}（先看 INSTALL_FROM_ZERO §2.2 / 上游 BUILD_FROM_SOURCE.md）")
@@ -1622,6 +1640,8 @@ def stage_baseline(ctx: Context) -> None:
     if not ref.is_file():
         raise OpdError(f"release 缺少 reference/unixnu.toml: {ref}")
     first_toml = ctx.artifacts_dir / "unixnu-first-boot.toml"
+    if sha256_file(ref) != REFERENCE_MENU_SHA256:
+        raise SafetyError("首次启动模板不匹配")
     first_toml.write_text(make_first_boot_toml(ref.read_text(encoding="utf-8"), add_init=need_shngroot),
                           encoding="utf-8")
     os.chmod(first_toml, 0o600)
@@ -1762,19 +1782,34 @@ def stage_auth(ctx: Context) -> None:
                         "详见 auth-runtime/build_auth_runtime.json")
 
 
-def check_next_payload(esp: Path, built: dict[str, Any]) -> None:
-    """Bind resumable Next packages to this build, including the actual ADT."""
-    for name, digest in (("kernel-next.macho.adt", built.get("adt_sha256")),
-                         ("kernel-next.macho", built.get("kernel_sha256")),
-                         ("unixnu.toml", NEXT_MENU_SHA256)):
-        if not (esp / name).is_file() or sha256_file(esp / name) != digest:
+def check_next_payload(esp: Path, built: dict[str, Any], auth: dict[str, Any],
+                       layout: str = "single") -> dict[str, str]:
+    """Never allow upstream's fallback from missing NEXT files to Stable names."""
+    expected = {
+        "kernel-next.macho": built.get("kernel_sha256"),
+        "kernel-next.macho.adt": built.get("adt_sha256"),
+        "kernel-next.macho.vroot": built.get("vroot_sha256"),
+        "kernel-next.macho.gpuaddon": auth.get("addon_sha256"),
+        "kernel-next.macho.trustcache": auth.get("trust_sha256"),
+        "unixnu.toml": menu.TEMPLATES[layout],
+    }
+    if (esp.is_symlink() or not esp.is_dir() or
+            {p.name for p in esp.iterdir()} != set(expected) | {"SHA256SUMS.txt"} or
+            any(p.is_symlink() or not p.is_file() for p in esp.iterdir())):
+        raise SafetyError("更新目录必须仅包含 NEXT 五个文件、菜单和摘要清单")
+    for name, digest in expected.items():
+        if not (esp / name).stat().st_size or sha256_file(esp / name) != digest:
             raise SafetyError(f"NEXT 包与本次构建或发布菜单不一致: {name}")
+    sums = (esp / "SHA256SUMS.txt").read_text().splitlines()
+    if sorted(sums) != sorted(f"{digest}  {name}" for name, digest in expected.items()):
+        raise SafetyError("更新目录摘要清单与本次构建不一致")
     adt_rules((esp / "kernel-next.macho.adt").read_bytes())
+    return expected
 
 
 def stage_package(ctx: Context) -> None:
     if ctx.stage_done("package") and not ctx.args.force_package:
-        check_next_payload(ctx.esp_update_dir, ctx.state["stages"]["build"])
+        check_next_payload(ctx.esp_update_dir, ctx.stage("build"), ctx.stage("auth"))
         return
     if not ctx.stage_done("build") or not ctx.stage_done("auth"):
         raise UsageError("先运行 build 与 auth")
@@ -1783,7 +1818,7 @@ def stage_package(ctx: Context) -> None:
     ref_toml = ctx.release_dir / "reference" / "unixnu.toml"
     if not ref_toml.is_file():
         raise OpdError(f"release 缺少 reference/unixnu.toml: {ref_toml}")
-    menu = next_menu(ref_toml.read_bytes())
+    menu_bytes = next_menu(ref_toml.read_bytes())
     adt_rules(Path(build_stage["adt"]).read_bytes())
     esp = ctx.esp_update_dir
     if esp.exists():
@@ -1801,12 +1836,12 @@ def stage_package(ctx: Context) -> None:
     for name, src in files.items():
         dst = esp / name
         if name == "unixnu.toml":
-            dst.write_bytes(menu)
+            dst.write_bytes(menu_bytes)
         elif src.resolve() != dst.resolve():
             shutil.copy2(src, dst)
         sums.append(f"{sha256_file(dst)}  {name}")
     (esp / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8")
-    check_next_payload(esp, build_stage)
+    check_next_payload(esp, build_stage, auth_stage)
     # Upstream dry-run validates the 6-file bundle + unixnu.toml safety rules.
     rc, report = ctx.run_json("package", [
         ctx.python(), str(ctx.flasher_scripts / "atomic_upgrade_p17.py"),
@@ -1821,48 +1856,100 @@ def stage_package(ctx: Context) -> None:
     ctx.log("package", f"Next 更新包已生成（6 文件 + SHA256SUMS.txt）: {esp}")
 
 
+def _adb_p17(ctx: Context) -> list[str]:
+    adb = shutil.which("adb")
+    if not adb:
+        raise BlockedError("缺少 adb")
+    return [adb] + (["-s", ctx.serial] if ctx.serial else [])
+
+
+def _device_digest(ctx: Context) -> str:
+    cmd = ("test $(blockdev --getsize64 /dev/block/sda17) = 536870912 && "
+           "sha256sum /dev/block/sda17")
+    proc = subprocess.run(_adb_p17(ctx) + ["shell", "su -c " + shlex.quote(cmd)],
+                          capture_output=True, text=True, timeout=240)
+    match = re.fullmatch(r"([0-9a-f]{64})\s+/dev/block/sda17", proc.stdout.strip())
+    if proc.returncode or not match:
+        raise SafetyError("无法确认 512 MiB p17 设备摘要")
+    return match[1]
+
+
+def _snapshot(ctx: Context, phase: str) -> dict[str, Any]:
+    """Stream directly into a new private local file, never a shared Android path."""
+    digest = _device_digest(ctx)
+    with tempfile.NamedTemporaryFile(prefix=f"p17-{phase}-", suffix=".img",
+                                     dir=ctx.backups_dir, delete=False) as f:
+        path = Path(f.name)
+        proc = subprocess.run(_adb_p17(ctx) + ["exec-out", "su -c 'cat /dev/block/sda17'"],
+                              stdout=f, stderr=subprocess.PIPE, timeout=300)
+        f.flush()
+        os.fsync(f.fileno())
+    if (proc.returncode or path.stat().st_size != menu.SIZE or
+            sha256_file(path) != digest or _device_digest(ctx) != digest):
+        raise SafetyError("启动分区备份或回读校验失败，请勿重启。保留副本供排查")
+    path.chmod(0o400)
+    ctx.log("install", f"p17 {phase} 整分区校验通过，文件 {path.name}")
+    return {"path": str(path), "bytes": menu.SIZE, "sha256": digest}
+
+
 def _backup_p17(ctx: Context) -> dict[str, Any]:
-    adb = shutil.which("adb")
-    if not adb:
-        raise BlockedError("缺少 adb")
-    serial_args = ["-s", ctx.serial] if ctx.serial else []
-    remote = "/data/local/tmp/p17.before.img"
-    backup = ctx.backups_dir / f"p17-before-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}.img"
-    ctx.log("install", "备份 p17（512 MiB）到本机...")
-    proc = subprocess.run([adb, *serial_args, "shell",
-                           f"su -c {shlex.quote(f'dd if=/dev/block/sda17 of={remote} bs=4M')}"],
-                          capture_output=True,
-                          text=True, timeout=300)
-    if proc.returncode != 0:
-        raise OpdError(f"p17 备份 dd 失败: {proc.stderr.strip() or proc.stdout.strip()}")
-    proc = subprocess.run([adb, *serial_args, "pull", remote, str(backup)],
-                          capture_output=True, text=True, timeout=300)
-    subprocess.run([adb, *serial_args, "shell", f"su -c {shlex.quote(f'rm -f {remote}')}"],
-                   capture_output=True, text=True, timeout=60)
-    if proc.returncode != 0 or not backup.is_file():
-        raise OpdError(f"p17 备份 pull 失败: {proc.stderr.strip() or proc.stdout.strip()}")
-    size = backup.stat().st_size
-    if size < 500 * MIB:
-        raise OpdError(f"p17 备份大小异常: {size} B")
-    digest = sha256_file(backup)
-    ctx.log("install", f"p17 备份完成: {backup} ({size} B, sha256={digest[:16]}...)")
-    return {"path": str(backup), "bytes": size, "sha256": digest}
+    return _snapshot(ctx, "before")
 
 
-def _full_p17_readback(ctx: Context) -> str:
-    adb = shutil.which("adb")
-    if not adb:
-        raise BlockedError("缺少 adb")
-    serial_args = ["-s", ctx.serial] if ctx.serial else []
-    out = ctx.backups_dir / f"p17-readback-{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}.img"
-    with out.open("wb") as fh:
-        proc = subprocess.run([adb, *serial_args, "exec-out", "su -c 'dd if=/dev/block/sda17 bs=4M 2>/dev/null'"],
-                              stdout=fh, stderr=subprocess.PIPE, timeout=300)
-    if proc.returncode != 0 or out.stat().st_size < 500 * MIB:
-        raise OpdError(f"p17 全盘回读失败/过短: rc={proc.returncode}, size={out.stat().st_size}")
-    digest = sha256_file(out)
-    ctx.log("install", f"p17 全盘回读: {out.name} ({out.stat().st_size} B, sha256={digest})")
-    return digest
+def _full_p17_readback(ctx: Context) -> dict[str, Any]:
+    return _snapshot(ctx, "readback")
+
+
+def _target_layout(info: dict, finishing_setup: bool) -> str:
+    if info["layout"] == "baseline":
+        if not finishing_setup:
+            raise SafetyError("发现首装临时菜单，请先在原首装流程确认已完成首次启动")
+        return "single"
+    if finishing_setup:
+        raise SafetyError("实际启动菜单与首装阶段不符，停止自动更新")
+    return info["layout"]
+
+
+@contextlib.contextmanager
+def _prepared_bundle(ctx: Context, layout: str):
+    """Keep the default single-version package immutable and stage dual only for dual."""
+    esp = ctx.esp_update_dir
+    if layout == "single":
+        yield esp
+        return
+    if layout != "dual":
+        raise SafetyError("未知菜单类型")
+    with tempfile.TemporaryDirectory(prefix="next-dual-", dir=ctx.state_dir) as folder:
+        staged = Path(folder)
+        for name in menu.NEXT:
+            shutil.copyfile(esp / name, staged / name)
+        reference = (ctx.release_dir / "reference" / "unixnu.toml").read_bytes()
+        (staged / "unixnu.toml").write_bytes(next_menu(reference, "dual"))
+        sums = "".join(f"{sha256_file(staged / name)}  {name}\n" for name in menu.DEST)
+        (staged / "SHA256SUMS.txt").write_text(sums)
+        yield staged
+
+
+def _validate_cold_report(report: dict, hashes: dict[str, str]) -> None:
+    files = report.get("files")
+    if (report.get("slot") != "next" or report.get("rotate_to_next") or report.get("dry_run") or
+            not isinstance(files, dict) or set(files) != set(hashes) or
+            report.get("identity_check", {}).get("untouched") is not True):
+        raise SafetyError("缺少 NEXT 或身份文件冷读凭据，请勿重启")
+    for name, expected in hashes.items():
+        entry = files[name]
+        if (entry.get("cold_verified") is not True or entry.get("cold_sha256") != expected or
+                entry.get("esp_rel") != menu.DEST[name]):
+            raise SafetyError(f"升级报告不匹配 {name}，请勿重启")
+
+
+def _dry_next(ctx: Context, esp: Path) -> None:
+    rc, dry = ctx.run_json("install", [
+        ctx.python(), str(ctx.flasher_scripts / "atomic_upgrade_p17.py"),
+        "--upgrade-dir", str(esp), "--slot", "next", "--dry-run", "--json",
+    ], timeout=120)
+    if rc != 0 or not isinstance(dry, dict) or not dry.get("ok"):
+        raise SafetyError("更新包本地 dry-run 失败")
 
 
 def install_next(ctx: Context) -> int:
@@ -1874,7 +1961,7 @@ def install_next(ctx: Context) -> int:
         return EXIT_OK
     if install_status == "done" and ctx.force_install:
         ctx.log("install", "--force-install：允许对已完成的 Next 更新包重新写入"
-                          "（仅 Next，Stable 不会改动；仍会备份 p17 并全盘回读）。")
+                          "（保留现有布局，备份 p17 并全盘回读）。")
     cli = "python3 <skill>/scripts/opd2515_oneclick_install.py run --confirm-write"
     if not ctx.args.confirm_write:
         ctx.log("install", "dry-run：已完成本地构建与包校验；未写设备。")
@@ -1886,6 +1973,8 @@ def install_next(ctx: Context) -> int:
     ctx.ensure_release()
     if not dev.get("p17_exists"):
         raise BlockedError("未发现 p17 unixnu_esp；这是首次安装，请使用 first-time 流程（去掉已有 p17 前提）")
+    if dev["p17"]["size_bytes"] != menu.SIZE:
+        raise SafetyError("r1 自动升级仅支持标准 512 MiB 启动分区")
     if ctx.state.get("flow") == "first-time":
         status = ctx.state.get("stages", {}).get("install", {}).get("status")
         first_boot = bool(ctx.args.first_boot_done or ctx.state.get("first_boot_done"))
@@ -1907,34 +1996,46 @@ def install_next(ctx: Context) -> int:
     ] + (["--serial", ctx.serial] if ctx.serial else []), timeout=120)
     if rc != 0 or not isinstance(pre, dict) or not pre.get("ok"):
         raise SafetyError("preflight_check 未通过；见日志（可能 p16 空间/GPT/p17 类型不满足）")
-    # Local bundle dry-run once more.
-    esp = ctx.esp_update_dir
-    check_next_payload(esp, ctx.state["stages"]["build"])
-    rc, dry = ctx.run_json("install", [
-        ctx.python(), str(ctx.flasher_scripts / "atomic_upgrade_p17.py"),
-        "--upgrade-dir", str(esp), "--slot", "next", "--dry-run", "--json",
-    ], timeout=120)
-    if rc != 0 or not isinstance(dry, dict) or not dry.get("ok"):
-        raise SafetyError("更新包本地 dry-run 失败")
+    # Reject stale, extra or incomplete local payloads before accessing p17.
+    build, auth = ctx.stage("build"), ctx.stage("auth")
+    check_next_payload(ctx.esp_update_dir, build, auth)
+    _dry_next(ctx, ctx.esp_update_dir)
     backup = _backup_p17(ctx)
-    rc, report = ctx.run_json("install", [
-        ctx.python(), str(ctx.flasher_scripts / "atomic_upgrade_p17.py"),
-        "--upgrade-dir", str(esp), "--slot", "next", "--json",
-    ] + (["--serial", ctx.serial] if ctx.serial else []), timeout=600)
-    if rc != 0 or not isinstance(report, dict) or not report.get("ok"):
-        err = report.get("error") if isinstance(report, dict) else ""
-        raise OpdError(f"atomic_upgrade_p17 失败: {err}")
-    after = _full_p17_readback(ctx)
+    current, inventory = menu.inspect(Path(backup["path"]))
+    finishing_setup = (ctx.state.get("flow") == "first-time" and
+                       install_status == "baseline_installed")
+    layout = _target_layout(current, finishing_setup)
+    ctx.log("install", f"p17 菜单 {current['layout']} → {layout}，保留 {current['stable_files']} 个 Stable 文件")
+    with _prepared_bundle(ctx, layout) as esp:
+        hashes = check_next_payload(esp, build, auth, layout)
+        expected = menu.expected_files(inventory, hashes)
+        if layout == "dual":
+            _dry_next(ctx, esp)
+        if (sha256_file(Path(backup["path"])) != backup["sha256"] or
+                _device_digest(ctx) != backup["sha256"]):
+            raise SafetyError("启动分区或备份在确认后发生变化，未执行升级")
+        rc, report = ctx.run_json("install", [
+            ctx.python(), str(ctx.flasher_scripts / "atomic_upgrade_p17.py"),
+            "--upgrade-dir", str(esp), "--slot", "next", "--json",
+        ] + (["--serial", ctx.serial] if ctx.serial else []), timeout=600)
+        if rc != 0 or not isinstance(report, dict) or not report.get("ok"):
+            raise OpdError("atomic_upgrade_p17 失败，请勿重启，保留备份和日志")
+        _validate_cold_report(report, hashes)
+    readback = _full_p17_readback(ctx)
+    installed, files = menu.inspect(Path(readback["path"]))
+    if (files != expected or installed["layout"] != layout or installed["title"] != menu.TITLE or
+            installed["stable_files"] != current["stable_files"]):
+        raise SafetyError("回读的启动菜单、NEXT 或保留文件与计划不一致，请勿重启")
     ctx.state["first_boot_done"] = True
     ctx.mark_stage("install", status="done", mode="next-upgrade", backup=backup,
-                   p17_after_full_sha256=after,
-                   report={k: report.get(k) for k in
-                           ("slot", "cold_verified_files", "identity_check", "files") if k in report})
+                   p17_after_full_sha256=readback["sha256"], readback=readback,
+                   menu_before=current, menu_after=installed,
+                   report={"slot": "next", "cold_verified_files": len(hashes),
+                           "identity_check": report["identity_check"], "files": report["files"]})
     ctx.state["install"] = ctx.stage("install")
     ctx.save()
-    ctx.log("install", "Next 槽升级完成：6/6 冷读通过，Stable 未改动。")
-    ctx.log("install", "下一步：重启 → 按住音量上+电源 → 选 iPadOS 27 → 选 0.1.6.2 NEXT；"
-                      "启动后可用 `verify --serial-log <串口日志>` 验证微信修复日志。")
+    ctx.log("install", f"升级通过，整盘 {len(files)} 份文件已核对，菜单 {menu.TITLE}")
+    ctx.log("install", f"重启进入 iPadOS 27 后，让 {menu.TITLE} 自动启动。")
     return EXIT_OK
 
 
@@ -2162,28 +2263,11 @@ def verify_artifacts(ctx: Context) -> dict[str, Any]:
     esp = ctx.esp_update_dir
     if esp.is_dir():
         try:
-            check_next_payload(esp, b)
+            check_next_payload(esp, b, ctx.stage("auth"))
         except SafetyError as exc:
             errors.append(str(exc))
-        sums = esp / "SHA256SUMS.txt"
-        if not sums.is_file():
-            errors.append("esp-update/SHA256SUMS.txt 缺失")
         else:
-            names = []
-            for line in sums.read_text(encoding="utf-8").splitlines():
-                parts = line.split(None, 1)
-                if len(parts) != 2:
-                    continue
-                digest, name = parts
-                names.append(name.strip())
-                p = esp / name.strip()
-                if not p.is_file() or sha256_file(p) != digest.lower():
-                    errors.append(f"esp-update 文件校验失败: {name}")
-            checks["esp_files"] = names
-            for required in ("kernel-next.macho", "kernel-next.macho.adt", "kernel-next.macho.vroot",
-                             "kernel-next.macho.gpuaddon", "kernel-next.macho.trustcache", "unixnu.toml"):
-                if required not in names:
-                    errors.append(f"esp-update 缺少 {required}")
+            checks["esp_files"] = list(menu.DEST)
     else:
         errors.append("esp-update 目录不存在")
     auth = ctx.auth_runtime_dir
@@ -2265,7 +2349,7 @@ def stage_list(ctx: Context) -> list[str]:
 def run_until(ctx: Context, until: str | None) -> int:
     if until and until not in STAGE_ORDER:
         raise UsageError(f"--until 必须是 {STAGE_ORDER} 之一")
-    ctx.log("run", f"OPD2515 one-click install {SKILL_VERSION} — work={ctx.work} state={ctx.state_dir}")
+    ctx.log("run", f"OPD2515 one-click install {SKILL_VERSION} {INSTALLER_REVISION} — work={ctx.work} state={ctx.state_dir}")
     # Host/software doctor first (no device required).
     rc = cmd_doctor(ctx)
     if rc != EXIT_OK:
@@ -2309,7 +2393,7 @@ def run_until(ctx: Context, until: str | None) -> int:
 
 def cmd_status(ctx: Context) -> int:
     info = {
-        "skill": SKILL_NAME, "version": SKILL_VERSION,
+        "skill": SKILL_NAME, "version": SKILL_VERSION, "installer_revision": INSTALLER_REVISION,
         "work": str(ctx.work), "state_dir": str(ctx.state_dir),
         "flow": ctx.state.get("flow"), "release_version": ctx.state.get("release_version"),
         "stages": {k: {"status": v.get("status"), "completed_at": v.get("completed_at"),
@@ -2346,7 +2430,7 @@ def cmd_status(ctx: Context) -> int:
     if ctx.args.json:
         print(json.dumps(info, ensure_ascii=False, indent=2))
     else:
-        print(f"OPD2515 one-click install {SKILL_VERSION}")
+        print(f"OPD2515 one-click install {SKILL_VERSION} {INSTALLER_REVISION}")
         print(f"  work: {ctx.work}")
         print(f"  state: {ctx.state_dir}")
         print(f"  flow: {info['flow']}")
@@ -2376,12 +2460,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("command", nargs="?", default="run", choices=[
         "doctor", "run", "bootstrap", "prepare", "runtime", "baseline", "patches", "build",
-        "auth", "package", "install", "verify", "status",
+        "auth", "package", "install", "verify", "status", "inspect-menu",
     ])
-    ap.add_argument("--work", default=str(Path.home() / "opd2515-work"),
-                    help="workspace (Build #51.7 checkout); default ~/opd2515-work")
-    ap.add_argument("--state-dir", default=str(Path.home() / "opd2515-oneclick"),
-                    help="state/logs/backups/release/flasher dir; default ~/opd2515-oneclick")
+    ap.add_argument("--image", help="本机 512 MiB p17 备份路径，仅供 inspect-menu 只读检查")
+    ap.add_argument("--work", default=str(Path.home() / "opd2515-work-r1"),
+                    help="workspace (Build #51.7 checkout); default ~/opd2515-work-r1")
+    ap.add_argument("--state-dir", default=str(Path.home() / "opd2515-oneclick-r1"),
+                    help="state/logs/backups/release/flasher dir; default ~/opd2515-oneclick-r1")
     ap.add_argument("--release-dir", default=None,
                     help="extracted release root (contains manifest.json and tools/)")
     ap.add_argument("--flasher-dir", default=None,
@@ -2434,8 +2519,16 @@ def main(argv: list[str] | None = None) -> int:
     ap = build_parser()
     args = ap.parse_args(argv)
     try:
-        ctx = Context(args)
         cmd = args.command
+        if cmd == "inspect-menu":
+            if not args.image or args.confirm_write or args.force_install or args.allow_p16_write:
+                raise UsageError("inspect-menu --image <p17.img> 只检查本机文件，不接受写入选项")
+            info, _ = menu.inspect(Path(args.image).expanduser())
+            print(json.dumps({"ok": True, **info}, ensure_ascii=False))
+            return EXIT_OK
+        if args.image:
+            raise UsageError("--image 仅供 inspect-menu")
+        ctx = Context(args)
         if cmd == "doctor":
             return cmd_doctor(ctx)
         if cmd == "status":
@@ -2469,6 +2562,9 @@ def main(argv: list[str] | None = None) -> int:
     except OpdError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return exc.exit_code
+    except menu.LayoutError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_BLOCKED
     except KeyboardInterrupt:
         print("INTERRUPTED: 已中止；状态已保存，可重跑续航。", file=sys.stderr)
         return 130

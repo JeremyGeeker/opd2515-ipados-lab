@@ -29,8 +29,7 @@ state or running upstream scripts manually without understanding the gate.
 
 ## 3. Stable vs Next
 
-- **Existing p17:** write only the Next slot. Stable stays the untouched baseline
-  fallback. The skill runs `atomic_upgrade_p17.py --slot next` without
+- **Existing p17:** write only the Next slot. Preserve existing Stable files and only retain its menu entry if it was visible. The skill runs `atomic_upgrade_p17.py --slot next` without
   `--rotate-to-next`.
 - **First-time p17:** the initial baseline install writes both Stable and Next from the
   Build #51.7 baseline (before project patches). The later skill run upgrades only Next
@@ -40,7 +39,7 @@ state or running upstream scripts manually without understanding the gate.
 ## 4. Backups before writes
 
 - Existing p17 upgrade: the skill dumps the full 512 MiB p17 to
-  `~/opd2515-oneclick/backups/p17-before-*.img` and records its SHA-256. The file contains
+  `~/opd2515-oneclick-r1/backups/p17-before-*.img` and records its SHA-256. The file contains
   device identity material; keep it local and never upload it.
 - First-time p17: the skill runs the upstream `backup_device.py` (GPT primary/backup,
   efisp, BOOTENTRIES, 4/4 SHA-256 verified) and passes it to `setup_dualboot_p17.py`.
@@ -64,11 +63,12 @@ state or running upstream scripts manually without understanding the gate.
 ## 6. If something goes wrong
 
 1. Do not rerun writes blindly.
-2. Existing p17: restore `p17-before-*.img` to `/dev/block/sda17` in ColorOS Root ADB, or
-   choose `STABLE - iPadOS 27` at the boot menu.
+2. Existing p17: only select STABLE if the menu has that working entry. For a
+   single-version menu, first use Normal Boot to enter ColorOS, preserve the current
+   state, and check the same-device backup and partition layout before any restore.
 3. First-time p17: restore the GPT/efisp/BOOTENTRIES backup via the upstream
    `rollback_factory.py --backup-dir <device-backup-dir>` after reading its dry-run.
-4. Keep logs under `~/opd2515-oneclick/logs/`; report the failing stage and command.
+4. Keep logs under `~/opd2515-oneclick-r1/logs/`; report the failing stage and command.
 5. A failed host build never touches the device. Fix the host issue and rerun the stage.
 
 ## 7. Authorization and compliance

@@ -1,6 +1,7 @@
 # Keep unreviewed files out of public commits by default.
 *
 !/.gitignore
+!/.gitattributes
 !/README.md
 !/AGENT_README.md
 !/INSTALL_FROM_ZERO.md
@@ -53,3 +54,9 @@
 !/patches/fullscreen/
 !/patches/fullscreen/auto-canvas-24A446.patch
 !/patches/fullscreen/*.py
+
+# Public menu templates, pinned by tools/verify_release.py
+!/reference/
+!/reference/unixnu.toml
+!/reference/next-single.toml
+!/reference/next-dual.toml

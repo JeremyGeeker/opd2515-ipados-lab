@@ -1,0 +1,61 @@
+# OPPO Pad Mini (OPD2515) Untethered Dual-Boot UniXNU Menu (iPadOS 27.0.1)
+# Installed on LUN0 p17 `unixnu_esp` (512 MiB FAT32, 4096 B sectors, GPT 0700)
+# Target path on p17: \EFI\UniXNU\unixnu.toml
+#
+# IMPORTANT:
+# - Boot Guard keys (`fallback`, `max_failures`, `boot_guard_platform`) are
+#   intentionally OMITTED because Opd2515BootGuard only disarms on macOS
+#   WindowServer (not iPadOS SpringBoard).
+# - Keep `fb-bgra=1` (8-bit) and `tu-cb=0`; do NOT add `fb-10bit=1`.
+# - Keep each `args` string strictly < 1020 bytes (DarwinBoot CommandLine[1024]).
+
+version = 1
+
+[boot]
+timeout = 3
+default = "ipados-next"
+
+[ui]
+scale = 4
+
+[kits]
+autoload = false
+
+[[driver]]
+path = "Drivers/DarwinBoot.efi"
+connect = false
+
+[[entry]]
+id = "ipados-stable"
+title = "STABLE - iPadOS 27"
+type = "xnu"
+path = "Payloads/kernel-stable.macho"
+initrd = "Payloads/scratch-data.img"
+args = "cpus=8 smp=1 armcpu-self-ipi=1 armcpu-edge=1 debug=0x14e kt_fixed_zones=120 -no_slto_panic sched_preemption_disable_debug_mode=0 interrupt-masked-debug-mode=0 validation_disables=0x11040 disable-watchdogd=1 use_contiguous_hint=0 reclaim-bs=1 outside-splash-tail=0 offline-mobile-graphics-load=1 offline-mobile-graphics-client=1 offline-legacy-register=1 offline-legacy-gop=1 offline-legacy-unit-scale=2 offline-legacy-pm=1 offline-legacy-validate=1 offline-legacy-transfer=1 offline-legacy-cpu-present=1 offline-legacy-phase=4 fb-bgra=1 dpu-scanout=2 vsync=120 vsync-fixed=1 fb-half=2 ca-triple-buffer=1 offline-key-events=1 aks=1 aks-sls=3 native-source-storage=1 gpu-addon=1 no-lc=1 timebase-hz=24000000 usbcon=1 ufsprobe=1 data-persist=2 gpuprobe=215 touchprobe=2 touchmode=1 buttons=1 tu-cb=0 rproc=3 awdl=1 opd-stage7=2 opd-fastchg=61 vt-paravirt=1 owner-staged-apps=1 owner-dataprotect=1 appsync=0 lite=1"
+
+[[entry]]
+id = "ipados-next"
+title = "NEXT - iPadOS 27"
+type = "xnu"
+path = "Payloads/kernel-next.macho"
+initrd = "Payloads/scratch-data.img"
+args = "cpus=8 smp=1 armcpu-self-ipi=1 armcpu-edge=1 debug=0x14e kt_fixed_zones=120 -no_slto_panic sched_preemption_disable_debug_mode=0 interrupt-masked-debug-mode=0 validation_disables=0x11040 disable-watchdogd=1 use_contiguous_hint=0 reclaim-bs=1 outside-splash-tail=0 offline-mobile-graphics-load=1 offline-mobile-graphics-client=1 offline-legacy-register=1 offline-legacy-gop=1 offline-legacy-unit-scale=2 offline-legacy-pm=1 offline-legacy-validate=1 offline-legacy-transfer=1 offline-legacy-cpu-present=1 offline-legacy-phase=4 fb-bgra=1 dpu-scanout=2 vsync=120 vsync-fixed=1 fb-half=2 ca-triple-buffer=1 offline-key-events=1 aks=1 aks-sls=3 native-source-storage=1 gpu-addon=1 no-lc=1 timebase-hz=24000000 usbcon=1 ufsprobe=1 data-persist=2 gpuprobe=215 touchprobe=2 touchmode=1 buttons=1 tu-cb=0 rproc=3 awdl=1 opd-stage7=2 opd-fastchg=61 vt-paravirt=1 owner-staged-apps=1 owner-dataprotect=1 appsync=1 lite=1"
+
+[[entry]]
+id = "reset"
+title = "Restart to Android (ABL_normal)"
+type = "action"
+action = "reset"
+
+[[entry]]
+id = "shutdown"
+title = "Power off"
+type = "action"
+action = "shutdown"
+
+[[entry]]
+id = "tools"
+title = "UEFI Tools"
+type = "action"
+action = "tools"
+                                                              

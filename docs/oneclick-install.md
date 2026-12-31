@@ -1,10 +1,10 @@
-# 本机安装与升级工具 · v0.1.6.2
+# 本机安装与升级工具 · v0.1.6.2 · r1
 
 仅限 OPD2515、iPadOS 27.0.1（24A446）。先阅读[实机边界](release-0.1.6.2.md)、[安装指南](../INSTALL_FROM_ZERO.md)和[安全要求](../SECURITY.md)。
 
 ## 交付物
 
-[下载发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2)。构建包带有 `skills/opd2515-ipados27-install/`。独立工具 ZIP 中的 `release.json` 固定构建包的下载地址、大小和 SHA-256。GitHub 自动生成的源码快照缺少发行清单。
+[下载发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2)。在同一页面选择带 `-r1` 的构建包或独立安装工具。原附件保留供复现。构建包带有 `skills/opd2515-ipados27-install/`。独立工具 ZIP 中的 `release.json` 固定构建包的下载地址、大小和 SHA-256。GitHub 自动生成的源码快照缺少发行清单。
 
 v0.1.6.2 在保留 172 项 XNU 基线和微信启动修复的同时，合入三份音频补丁、一份 GLES 补丁和两条自动全屏规则。参考设备的最终配置有 23 条规则，包含原有 19 条、微信 2 条、显示 2 条。内核和设备配套组件须在本机生成。
 
@@ -17,7 +17,26 @@ python3 -B tools/verify_release.py
 python3 -B skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py doctor --device
 ```
 
-请依据 [SKILL.md](../skills/opd2515-ipados27-install/SKILL.md) 选择已有安装升级或首次安装。已有设备先核对本机备份、回退入口和当前分区。使用新的构建目录，避免复用旧版本产物。准备阶段不要传入写入确认参数。升级前核对所选设备和全部六个文件，保留 Stable。
+请依据 [SKILL.md](../skills/opd2515-ipados27-install/SKILL.md) 选择已有安装升级或首次安装。已有设备先核对本机备份、回退入口和当前分区。使用新的构建目录，避免复用旧版本产物。准备阶段不要传入写入确认参数。升级前核对所选设备和全部六个文件。旧版和 r1 请使用不同的 `--work` 与 `--state-dir`，保留原备份。
+
+## 菜单和升级
+
+第二层显示 **`iPad OS - v0.1.6.2`**，内部标识仍为 `ipados-next`，3 秒后默认启动。ColorOS 保留在第一层。可在 Mac 上安装 mtools 后，离线检查已有的完整启动分区备份。此命令不需要平板，不会写入设备或创建安装任务。
+
+```sh
+python3 -B skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py inspect-menu --image /path/to/p17.img
+```
+
+| 当前布局 | 识别结果 | 升级后的系统入口 |
+|---|---|---|
+| 11 个文件，只有 NEXT | `single`，Stable 文件数 0 | 仍然只显示一个版本 |
+| 16 个文件，只有 NEXT 入口 | `single`，Stable 文件数 5 | 仍然只显示一个版本，5 个文件原样保留 |
+| 16 个文件，标准双入口 | `dual` | 新标题和 STABLE，保留原回退入口 |
+| 首装过渡菜单 | `baseline` | 需先完成 INIT（若有）及 STABLE 启动，原任务确认后切到单版本菜单，保留 5 个文件 |
+
+离线 `package` 默认生成单版本模板。实际写入前先将完整 512 MiB 启动分区直接备份到本机，校验摘要并识别布局。双入口另建临时升级包并重做预检。发现自定义参数、悬空入口、部分缺失、额外文件或未知布局时，停止自动升级。工具不会删除或补回 Stable 组件。
+
+升级只写 NEXT 五个文件和菜单。冷读校验后再回读整个分区，核对每个文件的摘要。单版本盘若没有 Stable 入口，回退需从第一层 Normal Boot 返回 ColorOS，用本机同一台设备的备份恢复。请先保存当前状态并核对分区和资料归属。
 
 ## 它解决的四类“下一位用户”问题
 
@@ -37,7 +56,7 @@ python3 -B skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py d
 
 ## 边界：哪些仍然不是“一键”
 
-Bootloader 解锁和分区准备依然需要人工完成。系统文件由使用者自行提供。初次引导需要现场确认。一次实机 RAM 启动不覆盖另一台全新设备从零安装，也不覆盖多轮重启。v0.1.6 的 [OPD 更新桥接](tablet-updater.md) 已搁置。
+Bootloader 解锁和分区准备依然需要人工完成。系统文件由使用者自行提供。初次引导需要现场确认。同一台设备已通过两轮机内脱线功能测试和一次改名后启动。新工具的完整写入流程、第二台空白设备首装仍待实测。v0.1.6 的 [OPD 更新桥接](tablet-updater.md) 已搁置。
 
 ## 校验与发布
 

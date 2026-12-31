@@ -17,8 +17,18 @@ from pathlib import Path
 
 EXPECTED_VERSION = "0.1.6.2"
 EXPECTED_TAG = "v0.1.6.2"
+INSTALLER_REVISION = "r1"
 EXPECTED_RELEASE_KIND = "ag01_audio_gles_fullscreen"
-EXPECTED_KERNEL_RELEASE = EXPECTED_TAG
+EXPECTED_KERNEL_RELEASE = "v0.1.6.2"
+MENU_TITLE = "iPad OS - v0.1.6.2"
+TARBALL_NAME = f"opd2515-ipados-lab-{EXPECTED_VERSION}-{INSTALLER_REVISION}.tar.gz"
+STANDALONE_ASSET = f"opd2515-ipados27-install-skill-{EXPECTED_VERSION}-{INSTALLER_REVISION}.zip"
+REPOSITORY = "https://github.com/JeremyGeeker/opd2515-ipados-lab"
+PINNED_MENUS = {
+    "reference/unixnu.toml": "47478ce34a2f5d86c2fc378efc2f6087c3650dff9ac1a81a0ba3ab19df3bef01",
+    "reference/next-single.toml": "b1da74a920c1dc32787df1f4481e63f7d43c80e442b9d93a26f593f50a8fdd7d",
+    "reference/next-dual.toml": "3f9946cdc804e44c7d241bbf5a92e43bdca3eaba6bcb8ea90a783595977741a4",
+}
 BUILD_ID = "a37fbc5a-ag01"
 KERNEL_SHA256 = "458acf4300009bdca183fbcbae773187f1f53deb81863bb485f94aeb3f7a1038"
 KERNEL_SIZE = 97320960
@@ -156,6 +166,53 @@ def verify_sources(root: Path) -> list[str]:
     return errors
 
 
+def verify_menus(root: Path) -> list[str]:
+    """Pin the baseline separately from both upgrade layouts."""
+    errors = []
+    for name, digest in PINNED_MENUS.items():
+        path = root / name
+        if not path.is_file() or path.is_symlink() or sha256_file(path) != digest:
+            errors.append(f"missing or modified boot menu: {name}")
+    return errors
+
+
+def verify_revision(manifest: dict, skill: dict) -> list[str]:
+    """Keep the shipped installer revision distinct from the tested OS build."""
+    release_url = f"{REPOSITORY}/releases/tag/{EXPECTED_TAG}"
+    sections = [
+        ("manifest", manifest, {
+            "version": EXPECTED_VERSION, "tag": EXPECTED_TAG, "release_url": release_url,
+            "installer_revision": INSTALLER_REVISION,
+            "kernel_release": EXPECTED_KERNEL_RELEASE,
+        }),
+        ("manifest.oneclick_install", manifest.get("oneclick_install"), {
+            "version": EXPECTED_VERSION, "standalone_asset": STANDALONE_ASSET,
+            "menu_title": MENU_TITLE, "device_end_to_end_verified": False,
+        }),
+        ("manifest.device_state", manifest.get("device_state"), {
+            "persistent_fullscreen_verified": True, "untethered_boot_count": 3,
+            "onboard": "single", "tested_title": MENU_TITLE,
+        }),
+        ("skill release.json", skill, {
+            "version": EXPECTED_VERSION, "tag": EXPECTED_TAG, "release_url": release_url,
+            "installer_revision": INSTALLER_REVISION,
+            "menu_title": MENU_TITLE, "tarball_name": TARBALL_NAME,
+            "release_tarball_asset": TARBALL_NAME,
+            "tarball_url": f"{REPOSITORY}/releases/download/{EXPECTED_TAG}/{TARBALL_NAME}",
+        }),
+    ]
+    errors = []
+    for section, data, fields in sections:
+        if not isinstance(data, dict):
+            errors.append(f"{section} must be an object")
+            continue
+        for field, expected in fields.items():
+            value = data.get(field)
+            if type(value) is not type(expected) or value != expected:
+                errors.append(f"{section}.{field}={value!r}, expected {expected!r}")
+    return errors
+
+
 def inventory_errors(root: Path, actual_files: set[str]) -> list[str]:
     """Reject private files even when the package inventories list them."""
     errors = []
@@ -209,14 +266,8 @@ def main() -> int:
         return 1
 
     # --- Version / identity fields -------------------------------------------------
-    check(manifest.get("version") == EXPECTED_VERSION,
-          f"manifest.version={manifest.get('version')!r}, expected {EXPECTED_VERSION!r}")
-    check(manifest.get("tag") == EXPECTED_TAG,
-          f"manifest.tag={manifest.get('tag')!r}, expected {EXPECTED_TAG!r}")
     check(manifest.get("release_kind") == EXPECTED_RELEASE_KIND,
           f"manifest.release_kind={manifest.get('release_kind')!r}, expected {EXPECTED_RELEASE_KIND!r}")
-    check(manifest.get("kernel_release") == EXPECTED_KERNEL_RELEASE,
-          f"manifest.kernel_release={manifest.get('kernel_release')!r}, expected {EXPECTED_KERNEL_RELEASE!r}")
     check(manifest.get("agent_guide") == "AGENT_README.md",
           f"manifest.agent_guide={manifest.get('agent_guide')!r}, expected 'AGENT_README.md'")
     check(manifest.get("install_guide") == "INSTALL_FROM_ZERO.md",
@@ -245,6 +296,7 @@ def main() -> int:
     check(disclosure.get("local_build_path_occurrences") == 0,
           "source release must not include kernel build paths")
     errors.extend(verify_sources(ROOT))
+    errors.extend(verify_menus(ROOT))
     if args.reference_kernel is not None:
         ref_errors = verify_reference(args.reference_kernel)
         errors.extend(ref_errors)
@@ -333,7 +385,8 @@ def main() -> int:
         "UPSTREAM.md",
         "upstreams.json",
         "LICENSE",
-        "reference/unixnu.toml",
+        "docs/release-0.1.6.2.md",
+        "tests/test_release_source.py",
         "tools/verify_release.py",
         "tools/check_docs.py",
         "tools/check_apps.py",
@@ -364,6 +417,7 @@ def main() -> int:
         "skills/opd2515-ipados27-install/references/troubleshooting.md",
         "skills/opd2515-ipados27-install/references/first-time-p16.md",
         "skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py",
+        "skills/opd2515-ipados27-install/scripts/p17_menu.py",
         "skills/opd2515-ipados27-install/scripts/apply_lab_patches.py",
         "skills/opd2515-ipados27-install/scripts/auth_runtime.py",
         "tests/test_apps.py",
@@ -426,15 +480,13 @@ def main() -> int:
     check(f"releases/tag/{EXPECTED_TAG}" in readme, f"README.md does not link release {EXPECTED_TAG}")
 
     # --- One-click installer, board patches and automatic display rules -------------
-    skill_manifest = manifest.get("oneclick_install") or {}
+    skill_manifest = manifest.get("oneclick_install")
+    if not isinstance(skill_manifest, dict):
+        skill_manifest = {}
     check(skill_manifest.get("skill_path") == "skills/opd2515-ipados27-install/SKILL.md",
           "manifest.oneclick_install.skill_path missing/wrong")
     check(skill_manifest.get("auto_wechat_fix") is True,
           "manifest.oneclick_install.auto_wechat_fix must be true")
-    check(skill_manifest.get("standalone_asset") == f"opd2515-ipados27-install-skill-{EXPECTED_VERSION}.zip",
-          "manifest.oneclick_install.standalone_asset missing/wrong")
-    check(skill_manifest.get("version") == EXPECTED_VERSION,
-          "manifest.oneclick_install.version missing/wrong")
     check(skill_manifest.get("wechat_patch") == "patches/0004-wechat-8.0.81-text-fixups.patch",
           "manifest.oneclick_install.wechat_patch missing/wrong")
     check(skill_manifest.get("auto_fullscreen_fix") is True,
@@ -443,16 +495,15 @@ def main() -> int:
           and "tablet_updater_doc" not in skill_manifest,
           "retired tablet updater must not be advertised by the release")
     skill_dir = ROOT / "skills/opd2515-ipados27-install"
+    skill_release = {}
     if (skill_dir / "release.json").is_file():
         try:
             skill_release = json.loads((skill_dir / "release.json").read_text(encoding="utf-8"))
+            if not isinstance(skill_release, dict):
+                raise ValueError("expected a JSON object")
         except Exception as exc:  # noqa: BLE001
             skill_release = {}
             errors.append(f"skill release.json invalid: {exc}")
-        check(skill_release.get("version") == EXPECTED_VERSION,
-              f"skill release.json version={skill_release.get('version')!r}")
-        check(skill_release.get("tag") == EXPECTED_TAG,
-              f"skill release.json tag={skill_release.get('tag')!r}")
         check(skill_release.get("skill") == "opd2515-ipados27-install",
               "skill release.json skill name wrong")
         check(skill_release.get("wechat_fixups") == WECHAT_RULES,
@@ -478,6 +529,7 @@ def main() -> int:
         else:
             check(bool(re.fullmatch(r"[0-9a-f]{64}", str(skill_release.get("tarball_sha256", "")))),
                   "standalone skill release.json must pin tarball_sha256")
+    errors.extend(verify_revision(manifest, skill_release))
     patch_path = ROOT / "patches/0004-wechat-8.0.81-text-fixups.patch"
     if patch_path.is_file():
         patch_text = patch_path.read_text(encoding="utf-8")
@@ -523,12 +575,12 @@ def main() -> int:
     for note in notes:
         print(f"INFO: {note}")
     if errors:
-        print(f"FAIL: release {EXPECTED_VERSION} verification found {len(errors)} problem(s):")
+        print(f"FAIL: release {EXPECTED_TAG} verification found {len(errors)} problem(s):")
         for err in errors:
             print(f"  - {err}")
         return 1
-    print(f"PASS: source release {EXPECTED_VERSION} verified ({len(actual_files)} files, "
-          f"{len(PINNED_PATCHES)} pinned board/configuration patches)")
+    print(f"PASS: source release {EXPECTED_TAG} verified ({len(actual_files)} files, "
+          f"{len(PINNED_PATCHES)} pinned board/configuration patches, {len(PINNED_MENUS)} menus)")
     print("NOTE: build the kernel, matching runtime addon and owner trust locally. "
           "The reference kernel hash describes one tested build only.")
     return 0

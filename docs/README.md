@@ -12,15 +12,16 @@
 
 | 项目 | 状态 | 详情 |
 |---|---|---|
-| 最新发布 | [v0.1.6.2](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2) · 本机重建 | [发布说明](release-0.1.6.2.md) · [变更日志](../CHANGELOG.md) |
+| 最新发布 | [v0.1.6.2](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2) · [r1 下载与校验](../README.md#下载与校验) | [发布说明](release-0.1.6.2.md) · [变更日志](../CHANGELOG.md) |
 | 内核 | `a37fbc5a-ag01`，172 项 XNU 补丁和 4 项板级增量 | [构建与验收](../INSTALL_FROM_ZERO.md) · [维护指南](../AGENT_README.md) |
-| 自动全屏 | 王者荣耀和哔哩哔哩通用版 9.25.1 的窗口均从 834 × 1194 变为 840 × 1260 点 | 机内 NEXT 为 ag01，自动全屏由两条新设备树规则提供，实机通过一次 RAM 临时启动，未持久化 |
+| 自动全屏 | 王者荣耀和哔哩哔哩通用版 9.25.1 的窗口均从 834 × 1194 变为 840 × 1260 点 | 全屏版已写入 NEXT，双版本、单版本均通过脱线验收 |
+| 启动菜单 | 第三次脱线启动确认标题 `iPad OS - v0.1.6.2` 并正常进入桌面 | [改名验证](release-0.1.6.2.md#第三次脱线启动与菜单改名) · [r1 布局兼容与回退](../INSTALL_FROM_ZERO.md#74-回滚) |
 | 录音与微信 | 内置麦克风录音跨熄屏和唤醒，回放有声。微信已登录主界面可正常切页 | [验证范围与未测项](known-issues.md) · [微信两阶段修复](wechat-8.0.81.md) |
 | 一键安装 / 外部设备（[#7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7)） | 🧪 skill 主机测试与包校验通过；四类 #7 问题已修复；**尚未**在第二台干净设备 + 新 IPSW 上完成端到端硬件验证；BL 解锁与 p16 创建仍人工 | [一键安装 Agent Skill](oneclick-install.md) · [SKILL.md](../skills/opd2515-ipados27-install/SKILL.md) · [known-issues · issue #7](known-issues.md#外部设备安装问题issue-7v015-已修复) |
 | 原生 App Store | 此前版本已实测免费应用登录、获取、下载、安装，本次未重测 | [商店 Phase 2 实测](store-phase2.md) |
 | 显示唤醒 / 应用索引 | ✅ 已在 v0.1.1 内核中实机启动验证 | [wakeroll02 验证](wakeroll02-verification.md) · [唤醒](display-wake.md) · [索引](app-index.md) |
 | 应用兼容 | ✅ [#4 微信](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)（已关闭）、[#5 哔哩哔哩](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)（已关闭）已解决；⚠️ [#6 抖音卡首帧](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) 仍 open；QQ 飞车下载不兼容、自带 Music 无法正常播放待处理；社区 [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10)、[#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) 仍 open（本版未处理） | [known-issues](known-issues.md#应用兼容问题2026-12-30最新状态) · [微信 8.0.81 修复](wechat-8.0.81.md) |
-| 仍未验证 | 全屏配置持久启动、多轮待机与更多设备，以及第二台干净设备和新 IPSW 的端到端安装 | [当前问题](known-issues.md) · [后续工作](../AGENT_README.md#5-仍需完成handoff-todo) |
+| 仍未验证 | r1 自动化全流程、长期待机、第二台设备使用全新 IPSW 的从零安装 | [当前问题](known-issues.md) · [后续工作](../AGENT_README.md#5-仍需完成handoff-todo) |
 
 > **证据边界**：本仓库把“主机侧测试通过”“实机验证”“推断/待确认”分开记录。历史报告保留当时结论，并用顶部状态注记指向后续变化；不要把历史记录当作当前设备状态。统一约定见[文档约定](#文档约定)。
 
@@ -29,11 +30,11 @@
 ### 1. 第一次接触本项目（设备机主 / 读者）
 
 1. [README](../README.md) — 项目是什么、当前能做什么、不能做什么。
-2. [本次实测](release-0.1.6.2.md) — 区分机内基线和从内存运行的全屏配置。
+2. [本次实测](release-0.1.6.2.md) — 区分临时启动、机内两轮功能测试和第三次标题验证。
 3. [一键安装 Agent Skill](oneclick-install.md) — 交给 Agent 复核并本地构建。BL 解锁与 p16 创建仍需人工完成。
 4. [从 0 到 1 安装指南](../INSTALL_FROM_ZERO.md) — 只有 BL 解锁本身参考原项目；解锁后的 GBL/Root 核验、p16 分区、SHNGROOT、Data 种子、p17、172 补丁内核、AppleAuthStore、Next 更新、验收与回滚全部直接收录；也可作为 skill 的手工复核路径。
 5. [当前问题与验收方法](known-issues.md) — 复测条件和各应用的已知限制。
-6. [下载发布包与独立 Skill](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2) — 不含设备专用内核、系统镜像或更新 IPA。
+6. [下载带 `-r1` 的发布包与独立 Skill](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2) — 不含设备专用内核、系统镜像或更新 IPA。
 
 ### 2. 接手执行的 AI Agent / 维护者
 

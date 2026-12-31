@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -19,6 +21,63 @@ SPEC.loader.exec_module(verifier)
 
 
 class SourceBundleTests(unittest.TestCase):
+    def test_boot_menu_pins_and_layouts(self):
+        self.assertEqual(verifier.verify_menus(ROOT), [])
+        reference = ROOT / "reference"
+        base = tomllib.loads((reference / "unixnu.toml").read_text(encoding="utf-8"))
+        self.assertEqual(base["boot"], {"timeout": 3, "default": "ipados-next"})
+        stable, next_os = [e for e in base["entry"] if e["type"] == "xnu"]
+        self.assertEqual([stable["id"], next_os["id"]], ["ipados-stable", "ipados-next"])
+        stable["title"] = "STABLE"
+        next_os["title"] = "iPad OS - v0.1.6.2"
+        self.assertEqual(tomllib.loads((reference / "next-dual.toml").read_text(encoding="utf-8")), base)
+        base["entry"].remove(stable)
+        self.assertEqual(tomllib.loads((reference / "next-single.toml").read_text(encoding="utf-8")), base)
+        with tempfile.TemporaryDirectory() as temp:
+            dest = Path(temp)
+            shutil.copytree(reference, dest / "reference")
+            single = dest / "reference/next-single.toml"
+            single.write_bytes((reference / "next-dual.toml").read_bytes())
+            self.assertEqual(len(verifier.verify_menus(dest)), 1)
+            (dest / "reference/next-dual.toml").unlink()
+            self.assertEqual(len(verifier.verify_menus(dest)), 2)
+
+    def test_installer_revision_is_separate_from_tested_build(self):
+        manifest = {
+            "version": "0.1.6.2", "kernel_release": "v0.1.6.2", "tag": "v0.1.6.2",
+            "installer_revision": "r1",
+            "release_url": f"{verifier.REPOSITORY}/releases/tag/v0.1.6.2",
+            "device_state": {
+                "persistent_fullscreen_verified": True, "untethered_boot_count": 3,
+                "onboard": "single", "tested_title": "iPad OS - v0.1.6.2",
+            },
+            "oneclick_install": {
+                "version": "0.1.6.2", "menu_title": "iPad OS - v0.1.6.2",
+                "standalone_asset": "opd2515-ipados27-install-skill-0.1.6.2-r1.zip",
+                "device_end_to_end_verified": False,
+            },
+        }
+        path = ROOT / "skills/opd2515-ipados27-install/release.json"
+        skill = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(verifier.verify_revision(manifest, skill), [])
+        for section, name, bad in [
+            (manifest, "kernel_release", "v0.1.6.2-r1"),
+            (manifest, "tag", "v0.1.6.2-r1"),
+            (manifest, "installer_revision", "r0"),
+            (skill, "installer_revision", "r0"),
+            (manifest["device_state"], "persistent_fullscreen_verified", False),
+            (manifest["device_state"], "untethered_boot_count", 1),
+            (manifest["device_state"], "tested_title", "0.1.6.2"),
+            (manifest["oneclick_install"], "device_end_to_end_verified", True),
+            (manifest["oneclick_install"], "menu_title", "0.1.6.2 NEXT"),
+            (manifest["oneclick_install"], "standalone_asset", "old.zip"),
+            (skill, "menu_title", "iPadOS - v0.1.6.2"),
+            (skill, "tarball_name", "opd2515-ipados-lab-0.1.6.2.tar.gz"),
+            (skill, "tarball_url", "old.tar.gz"),
+        ]:
+            with self.subTest(field=name), patch.dict(section, {name: bad}):
+                self.assertEqual(len(verifier.verify_revision(manifest, skill)), 1)
+
     def test_cli_exposes_private_reference_option(self):
         proc = subprocess.run(
             [sys.executable, "-B", str(ROOT / "tools/verify_release.py"), "--help"],
