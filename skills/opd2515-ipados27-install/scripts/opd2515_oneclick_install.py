@@ -47,7 +47,8 @@ import motion_adt
 import p17_menu as menu
 
 SKILL_NAME = "opd2515-ipados27-install"
-INSTALLER_REVISION = "r2"
+INSTALLER_REVISION = "r3"
+PROJECT_LICENSE = "LicenseRef-OPD2515-NC-1.0"
 SKILL_VERSION = "0.1.6.3"
 RELEASE_TAG = "v0.1.6.3"
 
@@ -465,7 +466,7 @@ def check_release_metadata(meta: dict[str, Any]) -> None:
     repository = "https://github.com/JeremyGeeker/opd2515-ipados-lab"
     required = {
         "schema": 1, "skill": SKILL_NAME, "version": SKILL_VERSION, "tag": RELEASE_TAG,
-        "installer_revision": INSTALLER_REVISION, "menu_title": menu.TITLE,
+        "license": PROJECT_LICENSE, "installer_revision": INSTALLER_REVISION, "menu_title": menu.TITLE,
         "repository": repository, "release_url": f"{repository}/releases/tag/{RELEASE_TAG}",
         "build_id": DEFAULT_BUILD_ID, "motion_patch": "patches/nt04/motion-nodes.patch",
         "motion_nodes": ["accel", "gyro"], "aweme_args": menu.AWEME_FLAGS.split(),
@@ -988,6 +989,8 @@ class Context:
             raise SafetyError(f"release 目录缺少 manifest.json/tools/verify_release.py: {path}")
         check_release_metadata(read_json(path / "skills" / SKILL_NAME / "release.json"))
         manifest = read_json(manifest_path)
+        if manifest.get("license") != PROJECT_LICENSE:
+            raise SafetyError(f"发行清单的许可标识与安装工具不一致，应为 {PROJECT_LICENSE}")
         if (manifest.get("version") != SKILL_VERSION or manifest.get("tag") != RELEASE_TAG or
                 manifest.get("installer_revision") != INSTALLER_REVISION):
             raise SafetyError(
@@ -2095,7 +2098,7 @@ def install_next(ctx: Context) -> int:
     if not dev.get("p17_exists"):
         raise BlockedError("未发现 p17 unixnu_esp；这是首次安装，请使用 first-time 流程（去掉已有 p17 前提）")
     if dev["p17"]["size_bytes"] != menu.SIZE:
-        raise SafetyError("r2 自动升级仅支持标准 512 MiB 启动分区")
+        raise SafetyError(f"{INSTALLER_REVISION} 自动升级仅支持标准 512 MiB 启动分区")
     if ctx.state.get("flow") == "first-time":
         status = ctx.state.get("stages", {}).get("install", {}).get("status")
         first_boot = bool(ctx.args.first_boot_done or ctx.state.get("first_boot_done"))
@@ -2597,10 +2600,10 @@ def build_parser() -> argparse.ArgumentParser:
         "auth", "package", "install", "verify", "status", "inspect-menu",
     ])
     ap.add_argument("--image", help="本机 512 MiB p17 备份路径，仅供 inspect-menu 只读检查")
-    ap.add_argument("--work", default=str(Path.home() / "opd2515-work-r2"),
-                    help="workspace (Build #51.7 checkout); default ~/opd2515-work-r2")
-    ap.add_argument("--state-dir", default=str(Path.home() / "opd2515-oneclick-r2"),
-                    help="state/logs/backups/release/flasher dir; default ~/opd2515-oneclick-r2")
+    ap.add_argument("--work", default=str(Path.home() / f"opd2515-work-{INSTALLER_REVISION}"),
+                    help="workspace (Build #51.7 checkout); default ~/opd2515-work-r3")
+    ap.add_argument("--state-dir", default=str(Path.home() / f"opd2515-oneclick-{INSTALLER_REVISION}"),
+                    help="state/logs/backups/release/flasher dir; default ~/opd2515-oneclick-r3")
     ap.add_argument("--release-dir", default=None,
                     help="extracted release root (contains manifest.json and tools/)")
     ap.add_argument("--flasher-dir", default=None,

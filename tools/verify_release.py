@@ -19,7 +19,7 @@ from pathlib import Path
 PROJECT_LICENSE = "LicenseRef-OPD2515-NC-1.0"
 EXPECTED_VERSION = "0.1.6.3"
 EXPECTED_TAG = "v0.1.6.3"
-INSTALLER_REVISION = "r2"
+INSTALLER_REVISION = "r3"
 EXPECTED_RELEASE_KIND = "ag01_aweme_motion"
 # The onboard ag01 kernel is unchanged. The NEXT configuration and driver are new.
 EXPECTED_KERNEL_RELEASE = "v0.1.6.3"

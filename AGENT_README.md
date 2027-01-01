@@ -1,10 +1,10 @@
 # OPD2515 iPadOS Lab v0.1.6.3 · Agent 与维护者指南
 
-2026-12-31 · OPPO Pad Mini（OPD2515）· iPadOS 27.0.1（24A446）
+2027-01-01 · OPPO Pad Mini（OPD2515）· iPadOS 27.0.1（24A446）
 
-**v0.1.6.3 r2** 使用机内 ag01，默认配置[抖音专用插件和运动传感器节点](docs/release-0.1.6.3.md)。旧任务请保留备份并另选新的 `--work` 和 `--state-dir`。仅用于历史对照的 nt04 临时镜像不能写到 p17。
+**v0.1.6.3 r3** 使用机内 ag01，默认配置[抖音专用插件和运动传感器节点](docs/release-0.1.6.3.md)。旧任务请保留备份并另选新的 `--work` 和 `--state-dir`。仅用于历史对照的 nt04 临时镜像不能写到 p17。
 
-**先看[机内部署与三次脱线验收](docs/release-0.1.6.2.md)。** 前两轮验证双版本和单版本，NEXT 标题均为 `0.1.6.2`。第三轮只改标题，确认 `iPad OS - v0.1.6.2` 完整显示并进入桌面。内核版本保持不变。手工验证结果不涵盖 r2 自动化全流程。
+**先看[机内部署与三次脱线验收](docs/release-0.1.6.2.md)。** 前两轮验证双版本和单版本，NEXT 标题均为 `0.1.6.2`。第三轮只改标题，确认 `iPad OS - v0.1.6.2` 完整显示并进入桌面。内核版本保持不变。手工验证结果不涵盖 r3 自动化全流程。
 
 无自备 Mac 时，见[Windows 与个人私有云构建](docs/cloud-build.md)。此路径只打包常规安装目标，上传前须取得设备所有人对个人私仓处理固件和 Actions 费用的授权。
 
@@ -71,11 +71,11 @@
 | `tools/check_apps.py`、`tools/check_store.py`、`tools/check_wake.py`、`tools/make_app_probe.py` | 只读检查与唤醒回归工具（`check_wake.py --fetch` 需要网络） |
 | `tests/` | 主机回归测试（含一键安装、`test_opd_bridge.py`、`test_opd_update_ipa.py`、补丁应用、运行层辅助、`test_docs.py` 与 `test_probe.py` 等）；离线运行 |
 | `reference/unixnu.toml` | 生成首装过渡菜单的双入口参考。不要直接覆盖已有菜单 |
-| `reference/next-single.toml`、`reference/next-dual.toml` | r2 单版本和双版本菜单样例，按 §2.1 识别实际布局后对照 |
+| `reference/next-single.toml`、`reference/next-dual.toml` | r3 单版本和双版本菜单样例，按 §2.1 识别实际布局后对照 |
 | `.github/` | Issue 表单、PR 模板与 Host regression CI 配置 |
 | `UPSTREAM.md`、`upstreams.json`、`LICENSE` | 构建来源、版本校验与许可 |
 
-**下载**　选择 [v0.1.6.3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) 的 `opd2515-ipados-lab-0.1.6.3-r2.tar.gz` 或 `opd2515-ipados27-install-skill-0.1.6.3-r2.zip`。先核对对应的 SHA-256。下列命令在完整包解压目录 `opd2515-ipados-lab-0.1.6.3-r2/` 执行。GitHub 自动生成的源码归档没有发行清单。
+**下载**　选择 [v0.1.6.3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) 的 `opd2515-ipados-lab-0.1.6.3-r3.tar.gz` 或 `opd2515-ipados27-install-skill-0.1.6.3-r3.zip`。先核对对应的 SHA-256。下列命令在完整包解压目录 `opd2515-ipados-lab-0.1.6.3-r3/` 执行。GitHub 自动生成的源码归档没有发行清单。
 
 离线校验与自检（任何 Agent 都可以先执行；前三条不需要网络）：
 
@@ -105,7 +105,7 @@ python3 tools/check_docs.py
 - 内核内置 `PE_builtin_boot_args` 默认启用 `ios-auth-compat=1 ios-store-compat=1 unixnu-fp-pager=1`，不依赖 `unixnu.toml` 显式出现
 - 持久化配置：`/private/var/db/unixnu-auth/store_align.txt` = `guid`（数据卷上）；上游源码默认同样是 `guid`
 
-### 2.1 安装工具 r2 的菜单选择
+### 2.1 安装工具 r3 的菜单选择
 
 | 当前 p17 布局 | 升级完成时显示的版本 | 原 Stable 文件 |
 |---|---|---|
@@ -140,7 +140,7 @@ python3 tools/check_docs.py
 
 > 写入须有机主授权，并已完成 BL 解锁、GBL 与 Root 验证。确认 ColorOS Root ADB 可用，已备妥匹配的运行层。已有 p17 的设备还要先备份当前 p17。条件不满足时停在检查阶段。
 
-> 推荐使用 [v0.1.6.3 发布页中的 r2 安装工具](docs/oneclick-install.md)。首次安装和已有 NEXT 的升级顺序不同。按[安装指南](INSTALL_FROM_ZERO.md)选择路线。
+> 推荐使用 [v0.1.6.3 发布页中的 r3 安装工具](docs/oneclick-install.md)。首次安装和已有 NEXT 的升级顺序不同。按[安装指南](INSTALL_FROM_ZERO.md)选择路线。
 
 ### Step 0 — 离线校验（所有 Agent 必做）
 
@@ -152,12 +152,12 @@ python3 tools/check_docs.py
 
 遇到校验失败先排除版本或文件不匹配。可选的 `python3 tools/check_wake.py --fetch` 需要网络。
 
-**工具入口**　r2 使用新的 `--work` 和 `--state-dir`。保留旧任务与备份，不复用旧菜单和构建缓存。以下命令在完整发行包根目录运行。同一任务后续仍须指定同一对目录。
+**工具入口**　r3 使用新的 `--work` 和 `--state-dir`。保留旧任务与备份，不复用旧菜单和构建缓存。以下命令在完整发行包根目录运行。同一任务后续仍须指定同一对目录。
 
 ```sh
 tool="$PWD/skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py"
-work="$HOME/opd2515-work-r2"
-state="$HOME/opd2515-oneclick-r2"
+work="$HOME/opd2515-work-r3"
+state="$HOME/opd2515-oneclick-r3"
 python3 -B "$tool" doctor --device --work "$work" --state-dir "$state"
 python3 -B "$tool" run --work "$work" --state-dir "$state" \
   --ipsw /path/to/iPadOS_27.0.1_24A446_Restore.ipsw
@@ -213,7 +213,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 
 ## 5. 仍需完成（Handoff TODO）
 
-1. 对照[机内实测](docs/release-0.1.6.2.md)，继续核验 r2 自动化首装、单版本和双版本升级、长待机及多轮唤醒。
+1. 对照[机内实测](docs/release-0.1.6.2.md)，继续核验 r3 自动化首装、单版本和双版本升级、长待机及多轮唤醒。
 2. 在另一台干净设备和新 IPSW 上验证整套工具。SenPlayer、微信输入法、第三方语音客户端、微信通话与支付需单独验收。
 3. 在持久启动状态下再下载/安装一个免费 App，补齐“重启后新下载/安装”验收。
 4. 多轮重启与长时间稳定性；核对登录会话、收据持久化与应用更新。
@@ -259,7 +259,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 
 ## English quick summary (for agents)
 
-- **v0.1.6.3, installer r2.** The final NEXT build uses ag01 with the Aweme-only A829 driver and two sensor nodes. See [tests and rollback](docs/release-0.1.6.3.md). Use fresh work and state directories. Build the kernel, device tree, vroot and matching runtime locally.
+- **v0.1.6.3, installer r3.** The final NEXT build uses ag01 with the Aweme-only A829 driver and two sensor nodes. See [tests and rollback](docs/release-0.1.6.3.md). Use fresh work and state directories. Build the kernel, device tree, vroot and matching runtime locally.
 - Apply the 172 XNU series and the four ag01 board changes. Apply the WeChat board patch before the display patch. The final 24A446 configuration contains 23 entries, including the two display rules and the two WeChat rules. Then apply the two sensor nodes and verify their HID usages separately from the 23 rules.
-- The full-screen build booted without USB three times. The first two boots used the title `0.1.6.2`, first with two iPadOS entries and then with one. After a manual title-only change, the third boot displayed `iPad OS - v0.1.6.2` in full and reached the desktop. The complete r2 installer still needs hardware validation.
+- The full-screen build booted without USB three times. The first two boots used the title `0.1.6.2`, first with two iPadOS entries and then with one. After a manual title-only change, the third boot displayed `iPad OS - v0.1.6.2` in full and reached the desktop. The complete r3 installer still needs hardware validation.
 - Inspect a complete local p17 backup before updating. Keep existing single or dual layouts and leave any Stable files intact. A fresh installation first boots Stable, then shows only the new version after the initial NEXT update. For unsupported layouts, stop and check the [recovery instructions](INSTALL_FROM_ZERO.md#74-回滚).

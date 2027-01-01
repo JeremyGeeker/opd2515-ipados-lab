@@ -2,7 +2,7 @@
 
 本页是仓库与发布包内所有文档的入口。先看[当前状态快照](#当前状态快照)，再按你的身份选择阅读路径。
 
-> **v0.1.6.3 · 2027-01-01** · OPD2515 · iPadOS 27.0.1（24A446）。先看[正式版实测和回退](release-0.1.6.3.md)。r2 的 NEXT 同时包含抖音专用图形插件和运动传感器修复。
+> **v0.1.6.3 · 2027-01-01** · OPD2515 · iPadOS 27.0.1（24A446）。先看[正式版实测和回退](release-0.1.6.3.md)。r3 的 NEXT 同时包含抖音专用图形插件和运动传感器修复。
 >
 > 本版提供源码补丁、工具和本地构建流程。每台平板需单独生成内核、设备树与匹配的运行层。v0.1.6 的 OPD 更新 App 和 Mac 桥接已搁置，本版不发 IPA。
 
@@ -13,7 +13,7 @@
 | 项目 | 状态 | 详情 |
 |---|---|---|
 | Windows 云构建 | 主分支实验功能，私仓构建、WSL2 校验，仍需实际安装验收 | [免自备 Mac 指南](cloud-build.md) |
-| 最新发布 | [v0.1.6.3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) · [r2 下载与校验](../README.md#下载与校验) | [发布说明](release-0.1.6.3.md) · [变更日志](../CHANGELOG.md) |
+| 最新发布 | [v0.1.6.3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) · [r3 下载与校验](../README.md#下载与校验) | [发布说明](release-0.1.6.3.md) · [变更日志](../CHANGELOG.md) |
 | 内核 | `a37fbc5a-ag01`，172 项 XNU 补丁和 4 项板级增量 | [构建与验收](../INSTALL_FROM_ZERO.md) · [维护指南](../AGENT_README.md) |
 | 自动全屏 | 王者荣耀和哔哩哔哩通用版 9.25.1 的窗口均从 834 × 1194 变为 840 × 1260 点 | 全屏版已写入 NEXT，双版本、单版本均通过脱线验收 |
 | 启动菜单 | 正式版显示 `iPad OS - v0.1.6.3`，三秒后启动 NEXT | [布局兼容与回退](oneclick-install.md) |
@@ -22,7 +22,7 @@
 | 原生 App Store | 此前版本已实测免费应用登录、获取、下载、安装，本次未重测 | [商店 Phase 2 实测](store-phase2.md) |
 | 显示唤醒 / 应用索引 | ✅ 已在 v0.1.1 内核中实机启动验证 | [wakeroll02 验证](wakeroll02-verification.md) · [唤醒](display-wake.md) · [索引](app-index.md) |
 | 应用兼容 | ✅ [#4 微信](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)（已关闭）、[#5 哔哩哔哩](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)（已关闭）已解决；✅ [#6 抖音卡首帧](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) 在 机内版通过；QQ 飞车下载不兼容、自带 Music 无法正常播放待处理；社区 [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10)、[#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) 仍 open（本版未处理） | [known-issues](known-issues.md#应用兼容问题) · [微信 8.0.81 修复](wechat-8.0.81.md) |
-| 仍未验证 | r2 自动化全流程、长期待机、第二台设备使用全新 IPSW 的从零安装 | [当前问题](known-issues.md) · [后续工作](../AGENT_README.md#5-仍需完成handoff-todo) |
+| 仍未验证 | r3 自动化全流程、长期待机、第二台设备使用全新 IPSW 的从零安装 | [当前问题](known-issues.md) · [后续工作](../AGENT_README.md#5-仍需完成handoff-todo) |
 
 > **证据边界**：本仓库把“主机侧测试通过”“实机验证”“推断/待确认”分开记录。历史报告保留当时结论，并用顶部状态注记指向后续变化；不要把历史记录当作当前设备状态。统一约定见[文档约定](#文档约定)。
 
@@ -35,7 +35,7 @@
 3. [一键安装 Agent Skill](oneclick-install.md) — 交给 Agent 复核并本地构建。BL 解锁与 p16 创建仍需人工完成。
 4. [从 0 到 1 安装指南](../INSTALL_FROM_ZERO.md) — 只有 BL 解锁本身参考原项目；解锁后的 GBL/Root 核验、p16 分区、SHNGROOT、Data 种子、p17、172 补丁内核、AppleAuthStore、Next 更新、验收与回滚全部直接收录；也可作为 skill 的手工复核路径。
 5. [当前问题与验收方法](known-issues.md) — 复测条件和各应用的已知限制。
-6. [下载带 `-r2` 的发布包与独立 Skill](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) — 不含设备专用内核、系统镜像或更新 IPA。
+6. [下载带 `-r3` 的发布包与独立 Skill](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) — 不含设备专用内核、系统镜像或更新 IPA。
 
 ### 2. 接手执行的 AI Agent / 维护者
 

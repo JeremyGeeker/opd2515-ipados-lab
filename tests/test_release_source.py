@@ -56,11 +56,11 @@ class SourceBundleTests(unittest.TestCase):
             (dest / "reference/next-dual.toml").unlink()
             self.assertEqual(len(verifier.verify_menus(dest)), 2)
 
-    def test_r2_installer_targets_the_onboard_profile(self):
+    def test_r3_installer_targets_the_onboard_profile(self):
         manifest = {
             "license": verifier.PROJECT_LICENSE,
             "version": "0.1.6.3", "kernel_release": "v0.1.6.3", "tag": "v0.1.6.3",
-            "installer_revision": "r2",
+            "installer_revision": "r3",
             "release_url": f"{verifier.REPOSITORY}/releases/tag/v0.1.6.3",
             "device_state": {
                 "persistent_fullscreen_verified": True, "prior_0162_untethered_boot_count": 3,
@@ -69,7 +69,7 @@ class SourceBundleTests(unittest.TestCase):
             },
             "oneclick_install": {
                 "version": "0.1.6.3", "menu_title": "iPad OS - v0.1.6.3",
-                "standalone_asset": "opd2515-ipados27-install-skill-0.1.6.3-r2.zip",
+                "standalone_asset": "opd2515-ipados27-install-skill-0.1.6.3-r3.zip",
                 "device_end_to_end_verified": False,
                 "auto_aweme_fix": True, "auto_motion_nodes": True, **verifier.PROFILE,
             },
@@ -85,6 +85,8 @@ class SourceBundleTests(unittest.TestCase):
             (manifest, "version", "0.1.6.2"),
             (manifest, "tag", "v0.1.6.2"),
             (manifest, "tag", "v0.1.6.3-r1"),
+            (manifest, "installer_revision", "r2"),
+            (skill, "installer_revision", "r2"),
             (manifest, "installer_revision", "r0"),
             (skill, "installer_revision", "r0"),
             (skill, "version", "0.1.6.2"),

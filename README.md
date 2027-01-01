@@ -7,7 +7,7 @@
 [![App Store](https://img.shields.io/badge/App%20Store-working-brightgreen)](docs/store-phase2.md)
 [![Honor of Kings](https://img.shields.io/badge/Honor%20of%20Kings-120%20FPS-brightgreen)](docs/store-phase2.md)
 [![Agent guide](https://img.shields.io/badge/agent-guide%200.1.6.3-blue)](AGENT_README.md)
-[![安装工具](https://img.shields.io/badge/install-0.1.6.3%20r2-blue)](docs/oneclick-install.md)
+[![安装工具](https://img.shields.io/badge/install-0.1.6.3%20r3-blue)](docs/oneclick-install.md)
 
 **OPPO Pad Mini（OPD2515）上的 iPadOS 27.0.1 社区移植。** 本仓库提供相对上游 Build #51.7 的增量补丁、主机构建工具和实机记录。
 
@@ -18,7 +18,7 @@
 
 **[v0.1.6.3 发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3)** · [抖音、运动传感器修复与实测](docs/release-0.1.6.3.md) · [更新日志](CHANGELOG.md)
 
-**v0.1.6.3 正式版已修复抖音卡首帧，以及加速度计和陀螺仪可用却被系统报告为不支持的问题。** 一键安装工具 r2 默认将两项修复装入 NEXT。已在同一台 OPD2515 上验证正常重启和传感器取样。
+**v0.1.6.3 正式版已修复抖音卡首帧，以及加速度计和陀螺仪可用却被系统报告为不支持的问题。** 一键安装工具 r3 默认将两项修复装入 NEXT。已在同一台 OPD2515 上验证正常重启和传感器取样。
 
 从桌面打开哔哩哔哩和《王者荣耀》即可满屏。内置录音可以跨熄屏持续，微信 8.0.81 登录后的图形初始化崩溃已有修复。前版的[三次脱线启动记录](docs/release-0.1.6.2.md)涵盖单、双版本布局。
 
@@ -37,19 +37,19 @@
 
 **只有 Windows？** 请从主分支的[个人云构建指南](docs/cloud-build.md)开始。WSL2 采集和接收，个人私有 GitHub Actions 负责 macOS 编译，无需自备 Mac。最终 NEXT 目标为 v0.1.6.3，尚待真实私有构建和 Windows 实机验收。[进度 #19](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/19)
 
-**本地 Mac 构建**可使用下列 v0.1.6.3 发布附件。它们早于本次许可变更，适用[发布时的许可](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/v0.1.6.3-r2/LICENSE)及各文件的原有条款。
+**本地 Mac 构建**请使用 v0.1.6.3 的 r3 附件。源码包和独立工具都附有[非商业许可 1.0](LICENSE)。r3 沿用 r2 的内核、补丁和启动配置，已安装 r2 的设备无需为许可更新重装。历史 r1、r2 仍按各自发布时的条款使用。
 
-**请选择带 `-r2` 的附件。** 完整包适合本地构建和审阅源码，独立 ZIP 用于一键安装，会获取相同的源码包。两者均保留原有 Stable 文件。请使用新的工作目录，保留旧版备份。GitHub 自动生成的源码快照不含发行清单。
+**请选择带 `-r3` 的附件。** 完整包适合本地构建和审阅源码，独立 ZIP 用于一键安装，会获取相同的源码包。两者均保留原有 Stable 文件。请使用新的工作目录，保留旧版备份。GitHub 自动生成的源码快照不含发行清单。
 
-- [源码构建包 r2](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r2.tar.gz) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r2.tar.gz.sha256)
-- [独立安装工具 r2](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados27-install-skill-0.1.6.3-r2.zip) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados27-install-skill-0.1.6.3-r2.zip.sha256)
+- [源码构建包 r3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r3.tar.gz) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r3.tar.gz.sha256)
+- [独立安装工具 r3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados27-install-skill-0.1.6.3-r3.zip) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados27-install-skill-0.1.6.3-r3.zip.sha256)
 
 将第一个压缩包和对应校验文件下载到同一目录。在 Mac 上先核对摘要，再解包验证。这组命令不会访问平板。
 
 ```sh
-shasum -a 256 -c opd2515-ipados-lab-0.1.6.3-r2.tar.gz.sha256 &&
-tar -xzf opd2515-ipados-lab-0.1.6.3-r2.tar.gz &&
-cd opd2515-ipados-lab-0.1.6.3-r2 &&
+shasum -a 256 -c opd2515-ipados-lab-0.1.6.3-r3.tar.gz.sha256 &&
+tar -xzf opd2515-ipados-lab-0.1.6.3-r3.tar.gz &&
+cd opd2515-ipados-lab-0.1.6.3-r3 &&
 python3 -B tools/verify_release.py
 ```
 
@@ -122,6 +122,7 @@ flowchart LR
 
 ## 近期更新
 
+- **工具修订 r3**　源码包和安装工具均附非商业许可，安装器校验两份清单的许可标识。
 - **工具修订 r2**　可用 [`inspect-menu --image`](INSTALL_FROM_ZERO.md#72-主机端-dry-run-和备份) 只读检查本机启动分区备份。已有单版本升级后仍为单版本。
 - **v0.1.6.3**　[抖音插件和运动节点已纳入常规升级](docs/release-0.1.6.3.md)。首次安装仍先完成 Stable 引导。
 - **v0.1.6.2**　新增自动全屏、内置录音及微信登录后图形修复。[实测数据](docs/release-0.1.6.2.md)

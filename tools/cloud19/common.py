@@ -24,9 +24,9 @@ FIRST = {"kernel-stable.macho" + ext for ext in installer.menu.SUFFIXES} | {
 HEADERS = {"vroot/" + name + "/manifest.header.bin" for name in ("OS", "SystemOS")}
 INPUT = FW | {"request.json"}
 MIB = 1024 ** 2
-# Revision 1 also reported 0.1.6.3, but shipped a different kernel and menu.
-SCHEMA = "opd2515-personal-24A446-r2"
-ARCHIVE = "opd2515-ipados-lab-0.1.6.3-r2.tar.gz"
+# Previous revisions used the same version but different archives and licensing metadata.
+SCHEMA = "opd2515-personal-24A446-r3"
+ARCHIVE = "opd2515-ipados-lab-0.1.6.3-r3.tar.gz"
 
 
 def require(ok, why):
@@ -38,7 +38,7 @@ def release_digest():
     """Only Git checkouts pin the final tarball. Never trust a downloaded sidecar."""
     pin = ROOT / "tools/cloud19/release.sha256"
     require(pin.is_file() and not pin.is_symlink() and pin.stat().st_size < 256,
-            "Missing source pin. Use the r2 main checkout")
+            "Missing source pin. Use the r3 main checkout")
     match = re.fullmatch(r"([0-9a-f]{64})  " + re.escape(ARCHIVE) + r"\n?", pin.read_text("ascii"))
     require(match and int(match[1], 16), "Unexpected public source pin")
     require(ARCHIVE == f"opd2515-ipados-lab-{installer.SKILL_VERSION}-{installer.INSTALLER_REVISION}.tar.gz",

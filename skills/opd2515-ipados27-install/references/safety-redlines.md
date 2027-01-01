@@ -39,7 +39,7 @@ state or running upstream scripts manually without understanding the gate.
 ## 4. Backups before writes
 
 - Existing p17 upgrade: the skill dumps the full 512 MiB p17 to
-  `~/opd2515-oneclick-r1/backups/p17-before-*.img` and records its SHA-256. The file contains
+  `~/opd2515-oneclick-r3/backups/p17-before-*.img` and records its SHA-256. The file contains
   device identity material; keep it local and never upload it.
 - First-time p17: the skill runs the upstream `backup_device.py` (GPT primary/backup,
   efisp, BOOTENTRIES, 4/4 SHA-256 verified) and passes it to `setup_dualboot_p17.py`.
@@ -68,7 +68,7 @@ state or running upstream scripts manually without understanding the gate.
    state, and check the same-device backup and partition layout before any restore.
 3. First-time p17: restore the GPT/efisp/BOOTENTRIES backup via the upstream
    `rollback_factory.py --backup-dir <device-backup-dir>` after reading its dry-run.
-4. Keep logs under `~/opd2515-oneclick-r1/logs/`; report the failing stage and command.
+4. Keep logs under `~/opd2515-oneclick-r3/logs/`; report the failing stage and command.
 5. A failed host build never touches the device. Fix the host issue and rerun the stage.
 
 ## 7. Authorization and compliance

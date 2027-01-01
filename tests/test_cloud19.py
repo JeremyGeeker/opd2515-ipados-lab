@@ -120,7 +120,7 @@ class TransferTests(unittest.TestCase):
         self.enterContext(mock.patch.object(build, "ROOT", checkout))
         source = self.base / c.ARCHIVE
         prefix = c.ARCHIVE.removesuffix(".tar.gz")
-        self.assertEqual(prefix, "opd2515-ipados-lab-0.1.6.3-r2")
+        self.assertEqual(prefix, "opd2515-ipados-lab-0.1.6.3-r3")
         with tarfile.open(source, "w:gz") as archive:
             archive.addfile(tarfile.TarInfo(prefix + "/manifest.json"))
         line = c.digest(source) + "  " + c.ARCHIVE + "\n"
@@ -129,7 +129,7 @@ class TransferTests(unittest.TestCase):
             self.assertEqual(command[-1], build.SOURCE + c.ARCHIVE)
             shutil.copyfile(source, command[-2])
         download = self.enterContext(mock.patch.object(subprocess, "run", side_effect=fetch))
-        for text in (None, line.replace("-r2.", "-r1."), line * 2, "0" * 64 + line[64:]):
+        for text in (None, line.replace("-r3.", "-r2."), line.replace("-r3.", "-r1."), line * 2, "0" * 64 + line[64:]):
             if text is not None:
                 pin.write_text(text)
             with self.assertRaises(ValueError):
@@ -164,8 +164,8 @@ class TransferTests(unittest.TestCase):
         c.seal_delivery(root, self.p)
         path = root / "delivery.json"
         data = json.loads(path.read_bytes())
-        self.assertEqual(data["revision"], "r2")
-        for change in ({"revision": "r1"}, {"schema": "opd2515-personal-24A446-1"}):
+        self.assertEqual(data["revision"], "r3")
+        for change in ({"revision": "r2"}, {"revision": "r1"}, {"schema": "opd2515-personal-24A446-1"}):
             path.write_text(json.dumps(dict(data, **change)))
             with self.assertRaisesRegex(ValueError, "Different version"):
                 c.verify_delivery(root)

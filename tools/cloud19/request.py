@@ -119,7 +119,7 @@ def private_repo(repo, check_commit):
             and info["full_name"].lower() == repo.lower() and info["default_branch"] == "main",
             "Use your own independent PRIVATE repository with main as default")
     if check_commit:
-        # Fail before sending a request when using a pre-r2 or unpacked tree.
+        # Fail before sending a request when using a pre-r3 or unpacked tree.
         release_digest()
         others = gh("api", "--paginate", f"repos/{repo}/collaborators", "--jq", ".[].login")
         require(not set(others.splitlines()) - {user}, "Use a private repo without collaborators")

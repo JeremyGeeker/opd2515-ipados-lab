@@ -9,17 +9,19 @@ description: >-
 
 # OPD2515 iPadOS 27 One-Click Install (v0.1.6.3)
 
-This checkout's original installer code and documentation are for
+This r3 installer's original code and documentation are for
 [noncommercial use only](references/license.md). Do not use them for paid
 installation or other commercial services. Upstream components and earlier
-releases retain their original licenses.
+releases retain their original licenses. The installer checks the r3
+revision and `LicenseRef-OPD2515-NC-1.0` in both release manifests.
+An existing r2 installation needs no device update for this revision.
 
 Use the [source release](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3).
 This release contains no prebuilt kernel or updater IPA. The installer builds on the Mac.
 Use fresh `--state-dir` and `--work` directories when changing versions. Keep the previous
 directories and backups for recovery.
 
-**Installer revision r2.** Use the `-r2` source archive or the matching standalone ZIP.
+**Installer revision r3.** Use the `-r3` source archive or the matching standalone ZIP.
 The final ag01 NEXT profile includes the Aweme-only A829 plugin and both motion nodes.
 Keep first boot on the original Stable path. Never flash a RAM image.
 The auth stage builds the plugin using pinned NativeMetal-A829 and Mesa sources.
@@ -82,8 +84,8 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
   and **does not write the device**.
 - `--until <stage>` stops after `bootstrap`, `prepare`, `runtime`, `baseline`, `patches`,
   `build`, `auth`, `package`, `install`, or `verify`.
-- `run` is resumable. State, logs and backups live under `~/opd2515-oneclick-r2/`
-  (`--state-dir`), and the workspace defaults to `~/opd2515-work-r2` (`--work`).
+- `run` is resumable. State, logs and backups live under `~/opd2515-oneclick-r3/`
+  (`--state-dir`), and the workspace defaults to `~/opd2515-work-r3` (`--work`).
 - Before writing p17 the script runs upstream `preflight_check.py`, backs up the whole
   512 MiB p17 to `backups/p17-before-*.img`, runs `atomic_upgrade_p17.py --slot next`
   (6/6 cold-read verification, `IDENTITY.BIN` unchanged) and records a full p17 readback.
@@ -91,7 +93,7 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
 
 ### Installing the standalone skill (hand to another agent)
 
-The release also attaches `opd2515-ipados27-install-skill-0.1.6.3-r2.zip`. Unzip it and give
+The release also attaches `opd2515-ipados27-install-skill-0.1.6.3-r3.zip`. Unzip it and give
 the directory to the agent; `release.json` pins the matching release tarball URL and
 SHA-256. The agent runs the same commands. The skill is also present inside the release
 tarball at `skills/opd2515-ipados27-install/`.
@@ -256,6 +258,6 @@ touch, WeChat navigation and internal recording through screen-off and wake.
 A second unplugged boot verified the single menu and Bilibili and WeChat.
 A separate title-only change, full readback and third unplugged boot confirmed the
 complete `iPad OS - v0.1.6.2` label and a usable desktop. These were supervised
-device operations. The r2 automated write path and installation on a second
+device operations. The r3 automated write path and installation on a second
 blank device still need end-to-end hardware testing. The historical OPD Update
 app and bridge are archived.

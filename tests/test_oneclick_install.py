@@ -163,7 +163,7 @@ class FullscreenTests(unittest.TestCase):
 
     def test_same_version_old_revision_cannot_skip_upgrade(self):
         with tempfile.TemporaryDirectory() as td:
-            (Path(td) / "state.json").write_text(json.dumps({"release_version": m.SKILL_VERSION, "installer_revision": "r1"}))
+            (Path(td) / "state.json").write_text(json.dumps({"release_version": m.SKILL_VERSION, "installer_revision": "r2"}))
             with self.assertRaises(m.UsageError):
                 m.Context(argparse.Namespace(work=td, state_dir=td))
 
@@ -182,6 +182,7 @@ class AwemeTests(unittest.TestCase):
         standalone = dict(meta, bundled=False, tarball_sha256="f" * 64, tarball_bytes=2048)
         m.check_release_metadata(standalone)
         for key, wrong in (("version", "0.1.6.2"), ("installer_revision", "r1"),
+                           ("installer_revision", "r2"), ("license", "BSD-2-Clause-Patent"),
                            ("menu_title", "old"), ("tarball_url", "https://example.org/archive"),
                            ("tarball_name", "old.tar.gz"), ("release_tarball_asset", "other.tar.gz"),
                            ("motion_nodes", ["accel"]), ("aweme_args", []),
@@ -191,9 +192,26 @@ class AwemeTests(unittest.TestCase):
         with mock.patch.dict(os.environ, A829_REPO="a", MESA_REPO="m", AWEME_BUNDLE="b"):
             args = m.build_parser().parse_args([])
             self.assertEqual((args.a829_repo, args.mesa_repo, args.aweme_bundle), ("a", "m", "b"))
-            self.assertTrue(args.work.endswith("work-r2") and args.state_dir.endswith("oneclick-r2"))
+            self.assertTrue(args.work.endswith("work-r3") and args.state_dir.endswith("oneclick-r3"))
             override = m.build_parser().parse_args(["--a829-repo", "x", "--mesa-repo", "y", "--aweme-bundle", "z"])
             self.assertEqual((override.a829_repo, override.mesa_repo, override.aweme_bundle), ("x", "y", "z"))
+
+    def test_wrong_source_license_stops_before_verifier(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            skill = root / "skills" / m.SKILL_NAME
+            skill.mkdir(parents=True)
+            (skill / "release.json").write_bytes((SCRIPT.parents[1] / "release.json").read_bytes())
+            (root / "tools").mkdir()
+            (root / "tools/verify_release.py").touch()
+            ctx = mock.Mock()
+            for license_id in (None, "BSD-2-Clause-Patent"):
+                manifest = dict(version=m.SKILL_VERSION, tag=m.RELEASE_TAG,
+                                installer_revision=m.INSTALLER_REVISION, license=license_id)
+                (root / "manifest.json").write_text(json.dumps(manifest))
+                with self.assertRaisesRegex(m.SafetyError, "许可标识"):
+                    m.Context._verify_release_dir(ctx, root)
+            ctx.run_text.assert_not_called()
 
     def test_pinned_sources_and_no_fallback(self):
         rt = m.aweme_runtime

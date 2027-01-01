@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - name: Check the r2 source pin and runner
+      - name: Check the r3 source pin and runner
         run: |
           set -euo pipefail
           [[ "${{ runner.environment }}" == github-hosted ]]

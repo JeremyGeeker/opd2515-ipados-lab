@@ -3,10 +3,10 @@
 > [!IMPORTANT]
 > 安装前请阅读[免责声明与非商业引用声明](docs/disclaimer.md)。[非商业许可](LICENSE)禁止任何第三方将本项目的原创代码、补丁和文档用于收费代装等商业活动。请先备份数据并确认能从同机备份恢复。
 
-> **v0.1.6.3 · 工具修订 r2** · OPD2515 本地构建与单版本升级
+> **v0.1.6.3 · 工具修订 r3** · OPD2515 本地构建与单版本升级
 > 目标设备：**OPPO Pad Mini（OPD2515 / OP6548L1，SM8845P，256 GB / 512 GB）**  
 > 目标系统：**iPadOS 27.0.1（24A446）**  
-> **没有 Mac 的 Windows 用户**请先读[个人云构建指南](docs/cloud-build.md)。该实验路径通过 WSL2 和个人私仓运行，仍需先在本地完成 BL、Root 和 p16 准备。下文的本地编译步骤使用 Mac。常规 NEXT 目标为 [v0.1.6.3 正式版](docs/release-0.1.6.3.md)。用 r2 完整包或独立安装工具，保留旧任务和备份，改用新的 `--work` 和 `--state-dir`。请先准备 [A829 构建依赖](docs/oneclick-install.md#准备抖音插件)。
+> **没有 Mac 的 Windows 用户**请先读[个人云构建指南](docs/cloud-build.md)。该实验路径通过 WSL2 和个人私仓运行，仍需先在本地完成 BL、Root 和 p16 准备。下文的本地编译步骤使用 Mac。常规 NEXT 目标为 [v0.1.6.3 正式版](docs/release-0.1.6.3.md)。用 r3 完整包或独立安装工具，保留旧任务和备份，改用新的 `--work` 和 `--state-dir`。请先准备 [A829 构建依赖](docs/oneclick-install.md#准备抖音插件)。
 >
 > **机内基线实测**　全屏版已写入机内 NEXT。第一次脱线启动保留双入口，验证了王者荣耀、哔哩哔哩、微信和跨熄屏录音。第二次仅保留一个 iPadOS 版本，复核了哔哩哔哩和微信。第三次只改标题，确认 `iPad OS - v0.1.6.2` 完整显示并进入桌面。详见[实机记录](docs/release-0.1.6.2.md)。
 
@@ -27,12 +27,12 @@
 
 ### 0.1 v0.1.6.3 发行包
 
-在 [v0.1.6.3 发布页](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) 选 `opd2515-ipados-lab-0.1.6.3-r2.tar.gz` 和同名 `.sha256`。GitHub 自动生成的源码快照缺少发行清单。
+在 [v0.1.6.3 发布页](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) 选 `opd2515-ipados-lab-0.1.6.3-r3.tar.gz` 和同名 `.sha256`。GitHub 自动生成的源码快照缺少发行清单。
 
 ```sh
-shasum -a 256 -c opd2515-ipados-lab-0.1.6.3-r2.tar.gz.sha256 &&
-tar -xzf opd2515-ipados-lab-0.1.6.3-r2.tar.gz &&
-cd opd2515-ipados-lab-0.1.6.3-r2
+shasum -a 256 -c opd2515-ipados-lab-0.1.6.3-r3.tar.gz.sha256 &&
+tar -xzf opd2515-ipados-lab-0.1.6.3-r3.tar.gz &&
+cd opd2515-ipados-lab-0.1.6.3-r3
 ```
 
 下文的 `<release>` 指这个解压目录，`<flasher>` 指 §4.1 的上游仓库，`<WORK>` 指 §4.2 的源码工作区。请使用绝对路径。
@@ -89,12 +89,12 @@ python3 tools/check_docs.py
 
 ### 0.4 一键安装 Agent Skill
 
-r2 需要**全新的 `--work` 和 `--state-dir`**。保留旧备份，不复用上版任务记录、菜单或构建缓存。在完整发行包根目录运行以下命令。把示例路径换成自己的路径，后续同一任务始终使用同一对目录。
+r3 需要**全新的 `--work` 和 `--state-dir`**。保留旧备份，不复用上版任务记录、菜单或构建缓存。在完整发行包根目录运行以下命令。把示例路径换成自己的路径，后续同一任务始终使用同一对目录。
 
 ```sh
 tool="$PWD/skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py"
-work="$HOME/opd2515-work-r2"
-state="$HOME/opd2515-oneclick-r2"
+work="$HOME/opd2515-work-r3"
+state="$HOME/opd2515-oneclick-r3"
 python3 -B "$tool" doctor --device --work "$work" --state-dir "$state"
 python3 -B "$tool" run --work "$work" --state-dir "$state" \
   --ipsw /path/to/iPadOS_27.0.1_24A446_Restore.ipsw
@@ -102,7 +102,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 
 上例只做检查和本地构建。写入前请确认当前设备、数据备份、回退路径和机主授权。
 
-| p17 当前状态 | r2 更新后的 iPadOS 版本选项 | Stable 文件 |
+| p17 当前状态 | r3 更新后的 iPadOS 版本选项 | Stable 文件 |
 |---|---|---|
 | 单版本，11 个文件 | `iPad OS - v0.1.6.3` | 不补建文件 |
 | 单版本，16 个文件，含完整的 5 个 Stable 文件 | `iPad OS - v0.1.6.3` | 五个文件保留，菜单继续隐藏 Stable |
@@ -113,7 +113,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 
 - **已有 p17**　用 §7.2 的 `inspect-menu` 核对本机备份，再按[升级说明](docs/oneclick-install.md)确认写入。不要重新分区或初始化数据卷。
 - **首次安装**　仅适用于已有 p16、尚无 p17 的设备。需要写入全新 SHNGROOT 时，除 `--confirm-write` 外还需要 `--allow-p16-write`。按 §4.6 完成基线首启，回 ColorOS 后才可运行 `python3 -B "$tool" run --work "$work" --state-dir "$state" --first-boot-done --confirm-write`。
-- **独立工具**　发行页另提供 `opd2515-ipados27-install-skill-0.1.6.3-r2.zip`。检查 `release.json` 的构建包地址与摘要。详见[安装工具说明](skills/opd2515-ipados27-install/SKILL.md)。BL 解锁与创建 p16 仍需按 §3 处理。
+- **独立工具**　发行页另提供 `opd2515-ipados27-install-skill-0.1.6.3-r3.zip`。检查 `release.json` 的构建包地址与摘要。详见[安装工具说明](skills/opd2515-ipados27-install/SKILL.md)。BL 解锁与创建 p16 仍需按 §3 处理。
 
 ---
 
@@ -134,7 +134,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 [S7] 启动 Next，复核版本、实际窗口、录音和既有功能（§8）
 ```
 
-> 首次使用 [r2 安装工具](docs/oneclick-install.md)时，请按 §0.4 指定独立工作和状态目录。
+> 首次使用 [r3 安装工具](docs/oneclick-install.md)时，请按 §0.4 指定独立工作和状态目录。
 
 ### 路线选择
 
@@ -194,8 +194,8 @@ fastboot getvar product    # 必须是 canoe
 brew install python@3.12 llvm lld zstd mtools dtc cmake unifdef android-platform-tools blacktop/tap/ipsw bison glslang shaderc spirv-tools meson ninja flex rustup
 export PATH="$(brew --prefix rustup)/bin:$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$PATH"
 rustup toolchain install 1.98.0 --profile minimal --component rust-src
-python3.12 -m venv "$HOME/.venvs/opd2515-r2"
-. "$HOME/.venvs/opd2515-r2/bin/activate"
+python3.12 -m venv "$HOME/.venvs/opd2515-r3"
+. "$HOME/.venvs/opd2515-r3/bin/activate"
 python3 -m pip install meson==1.9.1 Mako==1.3.10 MarkupSafe==3.0.4 packaging==25.0 PyYAML==6.0.3 ply==3.11
 ```
 
@@ -409,7 +409,7 @@ python3 "$S/apply_build50_patches.py" --verify-only --json
 
 ```sh
 python3 "$S/apply_build50_patches.py" \
-  --workspace "$HOME/opd2515-work-r2" --clone --apply --json
+  --workspace "$HOME/opd2515-work-r3" --clone --apply --json
 ```
 
 这会克隆 6 个固定上游仓库（OPPO-Pad-Mini-macOS-Release、UniXNU、AdrenoMetal、GopFramebuffer、SoftwareAES、XnuPrelink）及 UniXNU 子模块，并原子应用 Build #51.7 的 6 份纯文本补丁。后续命令中 `<WORK>` 指该目录，`<release>` 指解压后的发布包根目录（含 `patches/`、`tools/`、`reference/`），`<flasher>` 指 §4.1 的 `$FLASHER` 目录；新开终端请重新设置这些变量。
@@ -430,9 +430,9 @@ python3 "$S/extract_vendor_fw.py" \
 ### 4.4 配置工作区、拉取开源依赖与官方 IPSW
 
 ```sh
-cd "$HOME/opd2515-work-r2/work/UniXNU"
-python3.12 -m venv "$HOME/.venvs/opd2515-r2"
-. "$HOME/.venvs/opd2515-r2/bin/activate"
+cd "$HOME/opd2515-work-r3/work/UniXNU"
+python3.12 -m venv "$HOME/.venvs/opd2515-r3"
+. "$HOME/.venvs/opd2515-r3/bin/activate"
 python3 -m pip install meson==1.9.1 Mako==1.3.10 MarkupSafe==3.0.4 packaging==25.0 PyYAML==6.0.3 ply==3.11
 unset SDKROOT
 
@@ -453,7 +453,7 @@ EOF
 
 ### 4.5 构建基准运行层、SHNGROOT v2 与基线内核
 
-以下命令在 `<WORK>/work/UniXNU`（即 `$HOME/opd2515-work-r2/work/UniXNU`）执行；先按 §4.4 设置 `PATH` 并 `unset SDKROOT`。
+以下命令在 `<WORK>/work/UniXNU`（即 `$HOME/opd2515-work-r3/work/UniXNU`）执行；先按 §4.4 设置 `PATH` 并 `unset SDKROOT`。
 
 #### 4.5.1 首次生成 Data 种子与基准运行层（只做一次）
 
@@ -482,7 +482,7 @@ data_ramdisk      = "<WORK>/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515
 #### 4.5.2 构建基线内核与 payload
 
 ```sh
-cd "$HOME/opd2515-work-r2/work/UniXNU"
+cd "$HOME/opd2515-work-r3/work/UniXNU"
 ./unixnu kernel
 ./unixnu payload
 ```
@@ -495,12 +495,12 @@ p16 分区本身由 §3.3 创建。以下命令先在宿主机生成镜像，再
 
 ```sh
 # 4a. 核对本地已解密的 OS/SystemOS 与 VROOT01 头（路径以实际构建输出为准）
-DEC="$HOME/opd2515-work-r2/work/UniXNU/out/ipsw/24A446"
-VROOT="$HOME/opd2515-work-r2/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/tree/build/verified-root-24A446"
+DEC="$HOME/opd2515-work-r3/work/UniXNU/out/ipsw/24A446"
+VROOT="$HOME/opd2515-work-r3/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/tree/build/verified-root-24A446"
 ls -lh "$DEC" "$VROOT/OS/manifest.header.bin" "$VROOT/SystemOS/manifest.header.bin"
 
 # 4b. 构建 SHNGROOT v2（host-only；脚本拒绝直接写 /dev/*）
-cd "$HOME/opd2515-work-r2"
+cd "$HOME/opd2515-work-r3"
 python3 "$S/extract_ipsw_ipados27.py" --mode build-shngroot \
   --decrypted-dir "$DEC" --vroot-dir "$VROOT" \
   --out ./shngroot-opd2515-24A446.img --dry-run
@@ -526,7 +526,7 @@ adb exec-out "su -c 'dd if=/dev/block/by-name/unixnu bs=4096 count=1 2>/dev/null
 先打包基线启动镜像并生成 `local-ipados27-kit`。
 
 ```sh
-cd "$HOME/opd2515-work-r2"
+cd "$HOME/opd2515-work-r3"
 python3 scripts/pack_bootimg.py \
   --unixnu-efi releases/efi/UniXNU.efi \
   --payload work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/payload/payload.img \
@@ -631,8 +631,8 @@ git -C "<WORK>" apply "<release>/patches/xnu/KeyStoreProbe-bootargs.diff"
 
 ```sh
 cd "<WORK>/work/UniXNU"
-python3.12 -m venv "$HOME/.venvs/opd2515-r2"
-. "$HOME/.venvs/opd2515-r2/bin/activate"
+python3.12 -m venv "$HOME/.venvs/opd2515-r3"
+. "$HOME/.venvs/opd2515-r3/bin/activate"
 python3 -m pip install meson==1.9.1 Mako==1.3.10 MarkupSafe==3.0.4 packaging==25.0 PyYAML==6.0.3 ply==3.11
 unset SDKROOT
 export OPD_BUILD_ID=a37fbc5a-ag01   # 自行修改构建号时保留实际记录
@@ -816,9 +816,9 @@ python3 tools/build_auth_runtime.py \
 - 启动时 `lsof`/日志会显示 `store alignment mode=0x1 guid_len=12`（六个商店/账号进程）。
 
 ---
-### 6.5 r2 的抖音插件与运动节点
+### 6.5 r3 的抖音插件与运动节点
 
-一键安装的 `patches` 和 `build` 会应用并检查[运动传感器节点](patches/nt04/motion-nodes.patch)。`auth` 在原运行层上增加 A829 插件和配套模块。使用 `package` 时请选择同一任务完成的产物，旧版 98 项运行层不能搭配 r2 菜单。
+一键安装的 `patches` 和 `build` 会应用并检查[运动传感器节点](patches/nt04/motion-nodes.patch)。`auth` 在原运行层上增加 A829 插件和配套模块。使用 `package` 时请选择同一任务完成的产物，旧版 98 项运行层不能搭配 r3 菜单。
 
 手工维护时，请在完整包根目录准备与本机匹配的 [A829 插件](tools/nt04/driver/README.md)。以下仅在本地生成配套文件，`WORK` 指向本次板级构建目录，`AWEME_BUNDLE` 指向本机构建的插件。使用 `export WORK AWEME_BUNDLE` 将已设置的变量传给 Python。要求 §6.4 的两个原文件已在 `auth-runtime`，输出另存至新目录。
 
@@ -963,7 +963,7 @@ python3 -B "$tool" inspect-menu --image ./p17.after.img
 
 历史版本曾完成商店免费应用获取、安装、游戏帧率与视频播放测试。本次没有重跑这些项目。
 
-测试机曾单独备份并移除五个 Stable 原文件。r2 升级保留已有 Stable 文件。手工部署结果不能替代对新版安装脚本的端到端实测。
+测试机曾单独备份并移除五个 Stable 原文件。r3 升级保留已有 Stable 文件。手工部署结果不能替代对新版安装脚本的端到端实测。
 
 v0.1.6 的更新器与桥接仅做过无写盘演练，历史资料见[平板更新说明](docs/tablet-updater.md)。
 

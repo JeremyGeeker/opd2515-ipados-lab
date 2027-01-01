@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
-"""Build the r2 Aweme driver on Mac and verify NEXT on any host, without USB."""
+"""Build the r3 Aweme driver on Mac and verify NEXT on any host, without USB."""
 from __future__ import annotations
 
 import hashlib

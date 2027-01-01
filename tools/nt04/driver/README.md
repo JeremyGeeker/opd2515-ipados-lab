@@ -10,7 +10,7 @@ codesign --verify --strict "$NEW_OUTPUT/NMAdrenoMetal.bundle"
 - `A829_REPO` 指向 [Weverses/NativeMetal-A829](https://github.com/Weverses/NativeMetal-A829/tree/9f2197324cabb64b8ae1f18028b92e6d210c0b8f) 的本地仓库，需有提交 `9f2197324cabb64b8ae1f18028b92e6d210c0b8f`。
 - `MESA_REPO` 指向 [Mesa](https://gitlab.freedesktop.org/mesa/mesa) 的本地仓库，需有提交 `1b7dfc3d56f45fedf0c2c76cf12c6804b3c45e49`。使用 A829 的 `tools/a830-build-config` 核对源码树并应用该版本自带的三份补丁。
 - `UNIXNU_SCRIPTS` 指向本项目上游 UniXNU 的 `scripts` 目录。脚本会核对 `rust-pac-rewrite.py` 的 SHA-256。
-- `NEW_OUTPUT` 是尚不存在的目录，父目录应已创建。失败后换一个新目录重试。将生成的 `NMAdrenoMetal.bundle` 通过 `--aweme-bundle` 交给 r2 安装器，构建目录不要上传。
+- `NEW_OUTPUT` 是尚不存在的目录，父目录应已创建。失败后换一个新目录重试。将生成的 `NMAdrenoMetal.bundle` 通过 `--aweme-bundle` 交给 r3 安装器，构建目录不要上传。
 
 测试使用 Xcode 的 iPhoneOS 27.3 SDK、Rust 1.98.0（rustup、rust-src 和 rust-src 自带的 vendor 依赖）、LLVM 的 `llvm-objcopy`、Python 3.12、Meson 1.9.1、Ninja、Mako、PyYAML、packaging、Bison 和 Flex。请先将这些命令和 Mesa 所用 Python 环境加入 `PATH`。构建关闭 Cargo 联网，禁用 Meson 自动下载。两份 Git 仓库的对象须在本地齐全。
 

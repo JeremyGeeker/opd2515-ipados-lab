@@ -1,14 +1,15 @@
 # Troubleshooting playbook
 
-Stage logs live in `~/opd2515-oneclick-r1/logs/<stage>.log`; state is
-`~/opd2515-oneclick-r1/state.json`. Run `... status` to see the next stage. Never edit state
+Stage logs live in `~/opd2515-oneclick-r3/logs/<stage>.log`; state is
+`~/opd2515-oneclick-r3/state.json`. Run `... status` to see the next stage. Never edit state
 to skip a safety gate.
 
 ## Bootstrap / host
 
 | Symptom | Cause / fix |
 |---|---|
-| `release version ... != skill version` | Skill and release must be the same version. Use the `v0.1.6.3` revision `-r1` tarball or its standalone skill zip. |
+| `release version ... != skill version` | Skill and release must be the same version. Use the `v0.1.6.3` revision `-r3` tarball or its standalone skill zip. |
+| License or revision mismatch | Get both r3 files from the same release. Check their SHA-256 sidecars. Use new work and state directories. Keep earlier backups and do not edit the license or manifest. |
 | `flasher checkout ... != 固定提交` | Use a fresh `--state-dir` (or fresh `--flasher-dir`); the skill pins `f87ae55a6fc3d476d13d2828f30e204149156407`. |
 | `flasher ... SHA-256 与固定值不符` | Do not use a modified flasher; re-clone the pinned commit. |
 | `workspace ... 非空且不是 Board 工作区` | Use a new empty `--work` directory or an existing Build #51.7 workspace. |
@@ -40,7 +41,7 @@ to skip a safety gate.
 
 | Symptom | Cause / fix |
 |---|---|
-| `base addon has no xpc/launchd.plist(.sig)` | Fixed by `auth_runtime.py`: it mounts the decrypted `24A446` OS image read-only, extracts `/System/Library/xpc/launchd.plist`, signs it at 4096-byte pages with identifier `org.unixnu.wifi.launchd-cache`, and packs it into a temporary base addon. Check `~/opd2515-oneclick-r1/logs/auth.log`. |
+| `base addon has no xpc/launchd.plist(.sig)` | Fixed by `auth_runtime.py`: it mounts the decrypted `24A446` OS image read-only, extracts `/System/Library/xpc/launchd.plist`, signs it at 4096-byte pages with identifier `org.unixnu.wifi.launchd-cache`, and packs it into a temporary base addon. Check `~/opd2515-oneclick-r3/logs/auth.log`. |
 | `AppleAuthStore CDHash ... [DIFF]` | Expected on a different Xcode/toolchain (issue #7). Verify `codesign --verify --strict` and `Page size=4096`; the merged runtime is used and the JSON records `verified_auth_cdhashes_match=false`. Add `--strict-cdhashes` only if you need byte-identical reference AppleAuthStore CDHashes. |
 | `launchd cache CDHash` differs | Expected when the base addon's launchd job count differs (clean Build #51.7 base: 715 + 3 = 718; maintainer base with `opd-debugd`: 716 + 3 = 719). This is recorded as `verified_launchd_cdhash_match=false` and never fails `--strict-cdhashes`; verify the merged launchd plist signature and job count instead. |
 | `AppleAuthStore` build fails at daemon plist copy | The helper creates `build/runtime-stage/daemons` after `build-sapd.py` and before copying plists; if you run upstream commands manually, reproduce that order. |
@@ -61,7 +62,7 @@ to skip a safety gate.
 |---|---|
 | `esp-update 未通过 atomic_upgrade_p17 --dry-run` | Re-run `package --force-package`; check all 6 files and `SHA256SUMS.txt`, especially `kernel-next.macho.vroot` (extracted from the local payload). |
 | `p17 backup size abnormal` | Backup must be ~512 MiB; check `/data/local/tmp` free space and USB stability, then rerun. Never proceed without a verified backup. |
-| `validate_upgrade_dir` or `unixnu.toml` rejection | The package always uses `reference/unixnu.toml`; do not substitute a modified toml with Boot Guard keys, `fb-10bit=1`, or args ≥ 1020 bytes. |
+| `validate_upgrade_dir` or `unixnu.toml` rejection | The package uses the verified single or dual NEXT template for the detected menu layout; do not substitute a modified toml with Boot Guard keys, `fb-10bit=1`, or args ≥ 1020 bytes. |
 | Full-disk p17 readback hash differs from a previous device hash | Expected on FAT metadata/timestamps and across devices. The authoritative checks are the upstream 6/6 cold-read matches and `IDENTITY.BIN` unchanged, plus your own backup hash. |
 | First-time `setup_dualboot_p17` says `PHASE 1 COMPLETE (REBOOT REQUIRED)` | Run `adb reboot`; after ColorOS returns, rerun `run --confirm-write`. The skill resumes Phase 2 with `--skip-partition --format-p17`. |
 | `等待首次启动完成` | Finish the INIT/STABLE boot and return to ColorOS, then run `run --first-boot-done --confirm-write`. This is intentional. |
@@ -77,11 +78,11 @@ to skip a safety gate.
 - Do not use `data-reset=1` or reformat p16 as a routine rollback.
 
 
-## Installer r1 and single-version devices
+## Installer r3 and single-version devices
 
 Use `inspect-menu --image <local-p17.img>` to check the backup. A single menu with
 zero or five Stable files is supported. Partial sets, unknown options and entries
 pointing to missing files require manual review. Do not select INIT to repair an
 existing installation. When no STABLE entry exists, use Normal Boot to return
 to ColorOS and check the owner’s backup. Keep older state directories for recovery
-and use fresh work and state directories with r1.
+and use fresh work and state directories with r3.
