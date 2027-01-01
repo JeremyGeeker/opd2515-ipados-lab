@@ -31,7 +31,19 @@ jobs:
         run: bash tools/cloud19/setup-macos.sh --preflight
       - name: Prepare compiler and dependencies
         run: bash tools/cloud19/setup-macos.sh --install
-      - name: Check toolchain and run tests with synthetic data
+      - name: Verify installed toolchain
+        run: bash tools/cloud19/setup-macos.sh --check
+      - name: Verify the pinned public source package without a device
         run: |
-          bash tools/cloud19/setup-macos.sh --check
-          python3 -B -m unittest discover -s tests -v
+          python3 -B - <<'PYTHON'
+          import os, tempfile
+          from pathlib import Path
+          from tools.cloud19.build import Cloud, inst, release
+          with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
+              args = inst.build_parser().parse_args([
+                  "package", "--work", tmp + "/board", "--state-dir", tmp + "/state",
+                  "--release-dir", str(release(Path(tmp))), "--clang-bin", os.environ["CLANG_BIN"]])
+              Cloud(args).ensure_release()
+          PYTHON
+      - name: Run synthetic regression tests
+        run: python3 -B -m unittest discover -s tests -v

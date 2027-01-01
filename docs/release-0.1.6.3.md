@@ -34,7 +34,7 @@ agx-nmone=0 agx-nmv2=Aweme nm-disk-cache=0
 
 ## 在 Mac 上复现
 
-本节面向已经在本人 OPD2515 上跑通 v0.1.6.2 的维护者。先核对[安装指南](../INSTALL_FROM_ZERO.md)、同一设备的备份和恢复路径。只有 Windows 时，目前没有受支持的完整安装流程。不要将个人镜像、设备身份、运行层或原始日志上传至 GitHub。
+本节面向已经在本人 OPD2515 上跑通 v0.1.6.2 的维护者。先核对[安装指南](../INSTALL_FROM_ZERO.md)、同一设备的备份和恢复路径。只有 Windows 时，常规基线可尝试主分支的[个人云构建](cloud-build.md)。本节的 nt04 临时引导仍需 Mac。不要将个人镜像、设备身份、运行层或原始日志上传至 GitHub。
 
 1. 从[下载与校验](../README.md#下载与校验)取得完整源码包并校验。在包根目录操作，使用 Python 3.11 或更新版本、mtools、Xcode、iPhoneOS SDK 和[插件构建依赖](../tools/nt04/driver/README.md)。自行指定以下变量，均为绝对路径。
 

@@ -3177,7 +3177,10 @@ class CLIEndToEndTests(unittest.TestCase):
             "--state-dir", str(fx["state_dir"]), "--no-apply", "--host", "127.0.0.1", "--port", "0",
         ])
         try:
-            url, port, token = bp.wait_for_url(timeout=20.0)
+            # A cold hosted macOS VM can take over 30 seconds to start the
+            # first loopback HTTP server. Keep the local and HTTP deadlines.
+            hosted_mac = sys.platform == "darwin" and os.getenv("GITHUB_ACTIONS") == "true"
+            url, port, token = bp.wait_for_url(timeout=90.0 if hosted_mac else 20.0)
             client = LocalClient(port)
             # Feed: signed with raw key, verifiable by both pure Python and openssl.
             status, hdrs, data = client.raw("GET", f"/u/{token}/feed.json")
