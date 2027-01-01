@@ -61,11 +61,12 @@ class Cloud(inst.Context):
         raise RuntimeError("Cloud builders cannot access a device")
 
     def build_env(self, extra=None):
-        env = super().build_env(extra)
-        # setup-macos exports LLVM_BIN and a tool-specific CLANG_BIN. Keep
-        # Apple clang and the hosted Python venv ahead of Homebrew's LLVM.
-        env["PATH"] = str(self.state_dir / "bin") + os.pathsep + os.environ["PATH"]
-        env.update(UNIXNU_IPSW=IPSW, UNIXNU_IPSW_JOBS="8")
+        # Use the exact environment checked by setup-macos. Resolving python3
+        # via another symlink outside this venv loses its site-packages.
+        env = dict(os.environ)
+        env.pop("SDKROOT", None)
+        env.update(UNIXNU_IPSW=IPSW, UNIXNU_IPSW_JOBS="8", PYTHONDONTWRITEBYTECODE="1")
+        env.update(extra or {})
         return env
 
 

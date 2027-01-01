@@ -10,6 +10,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Install the Linux client encryption tool
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -y -qq install --no-install-recommends age
+          age --version
+          command -v age-keygen
       - name: Run Python unit tests
         run: python3 -B -m unittest discover -s tests -v
       - name: Check documentation links, privacy patterns and version sync

@@ -1,6 +1,7 @@
 """No device, GitHub account, proprietary binaries or network required."""
 import argparse
 import contextlib
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -92,6 +93,14 @@ class TransferTests(unittest.TestCase):
             receive.assert_called_once()
             write.assert_not_called()
 
+    def test_hosted_toolchain_keeps_venv(self):
+        with mock.patch.dict(build.os.environ, {"SDKROOT": "unused", "PATH": "/test/venv/bin:/usr/bin"}):
+            env = build.Cloud.build_env(None, {"TEST_BUILD": "yes"})
+        self.assertEqual(env["PATH"], "/test/venv/bin:/usr/bin")
+        self.assertNotIn("SDKROOT", env)
+        self.assertEqual(env["UNIXNU_IPSW"], build.IPSW)
+        self.assertEqual(env["TEST_BUILD"], "yes")
+
     def test_no_probe_in_cloud(self):
         with self.assertRaises(RuntimeError):
             build.Cloud.probe_device(None)
@@ -120,7 +129,6 @@ class TransferTests(unittest.TestCase):
             with zipfile.ZipFile(folder / "request.zip", "w") as z:
                 for n in c.FW:
                     z.writestr(n, "test")
-                import hashlib
                 sha = hashlib.sha256(b"test").hexdigest() if i == 0 else "0" * 64
                 z.writestr("request.json", json.dumps(dict(schema=c.SCHEMA, recipient=recipient,
                            profile=self.p, files={n: sha for n in c.FW})))
