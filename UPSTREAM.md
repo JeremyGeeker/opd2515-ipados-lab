@@ -17,6 +17,12 @@
 | [UniXNU/SoftwareAES](https://github.com/UniXNU/SoftwareAES/tree/e060206f9128b40569edf12b46991828fa4633d3) | `e060206f91` | 软件 AES 实现 | `BSD-2-Clause-Patent` |
 | [GuangYiDing/XnuPrelink](https://github.com/GuangYiDing/XnuPrelink/tree/13de59f8d644a3748385f6f0757e0cb9cf4ba52f) | `13de59f8d6` | 内核预链接 | `BSD-2-Clause-Patent` |
 
+## v0.1.6.3 可选抖音驱动
+
+- [Weverses / NativeMetal-A829](https://github.com/Weverses/NativeMetal-A829/tree/9f2197324cabb64b8ae1f18028b92e6d210c0b8f) 提供 Adreno 829 的编译和执行路径。上游构建配置固定 Mesa 提交 `1b7dfc3d56f45fedf0c2c76cf12c6804b3c45e49`。
+- [FengCi0 / UniXNU-erhai-ipados](https://github.com/FengCi0/UniXNU-erhai-ipados/blob/a27484afacc99abfd338ef7c42e58e140b424337/scripts/build-native-metal-plugin.py) 提供 iPhoneOS 前端适配与插件布局参考。
+- 本项目提供 [iPadOS 插件构建差异](tools/nt04/driver/README.md)和 [OPD2515 的 nt04 验证记录](docs/release-0.1.6.3.md)。这些输入单独构建，不改变原始基线清单。保留各上游许可与署名。
+
 ## 其他直接参考
 
 - [上游音频修复 PR #116](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/pull/116) 为 [ADSP 与 WPSS 协调增量](patches/audio-ram/01-adsp-wpss.patch)提供参考，相关代码保留上游许可。Frame9 的窗口对照实验和 DSH 的 GLES 排查支撑了本次适配。

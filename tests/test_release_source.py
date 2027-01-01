@@ -44,16 +44,16 @@ class SourceBundleTests(unittest.TestCase):
 
     def test_installer_revision_is_separate_from_tested_build(self):
         manifest = {
-            "version": "0.1.6.2", "kernel_release": "v0.1.6.2", "tag": "v0.1.6.2",
+            "version": "0.1.6.3", "kernel_release": "v0.1.6.2", "tag": "v0.1.6.3",
             "installer_revision": "r1",
-            "release_url": f"{verifier.REPOSITORY}/releases/tag/v0.1.6.2",
+            "release_url": f"{verifier.REPOSITORY}/releases/tag/v0.1.6.3",
             "device_state": {
                 "persistent_fullscreen_verified": True, "untethered_boot_count": 3,
                 "onboard": "single", "tested_title": "iPad OS - v0.1.6.2",
             },
             "oneclick_install": {
-                "version": "0.1.6.2", "menu_title": "iPad OS - v0.1.6.2",
-                "standalone_asset": "opd2515-ipados27-install-skill-0.1.6.2-r1.zip",
+                "version": "0.1.6.3", "menu_title": "iPad OS - v0.1.6.2",
+                "standalone_asset": "opd2515-ipados27-install-skill-0.1.6.3-r1.zip",
                 "device_end_to_end_verified": False,
             },
         }
@@ -62,17 +62,24 @@ class SourceBundleTests(unittest.TestCase):
         self.assertEqual(verifier.verify_revision(manifest, skill), [])
         for section, name, bad in [
             (manifest, "kernel_release", "v0.1.6.2-r1"),
-            (manifest, "tag", "v0.1.6.2-r1"),
+            (manifest, "kernel_release", "v0.1.6.3"),
+            (manifest, "version", "0.1.6.2"),
+            (manifest, "tag", "v0.1.6.2"),
+            (manifest, "tag", "v0.1.6.3-r1"),
             (manifest, "installer_revision", "r0"),
             (skill, "installer_revision", "r0"),
+            (skill, "version", "0.1.6.2"),
+            (skill, "tag", "v0.1.6.2"),
             (manifest["device_state"], "persistent_fullscreen_verified", False),
             (manifest["device_state"], "untethered_boot_count", 1),
             (manifest["device_state"], "tested_title", "0.1.6.2"),
+            (manifest["device_state"], "tested_title", "iPad OS - v0.1.6.3"),
             (manifest["oneclick_install"], "device_end_to_end_verified", True),
             (manifest["oneclick_install"], "menu_title", "0.1.6.2 NEXT"),
             (manifest["oneclick_install"], "standalone_asset", "old.zip"),
             (skill, "menu_title", "iPadOS - v0.1.6.2"),
-            (skill, "tarball_name", "opd2515-ipados-lab-0.1.6.2.tar.gz"),
+            (skill, "tarball_name", "opd2515-ipados-lab-0.1.6.2-r1.tar.gz"),
+            (skill, "tarball_name", "opd2515-ipados-lab-0.1.6.3.tar.gz"),
             (skill, "tarball_url", "old.tar.gz"),
         ]:
             with self.subTest(field=name), patch.dict(section, {name: bad}):

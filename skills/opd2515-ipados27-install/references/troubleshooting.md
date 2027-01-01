@@ -8,7 +8,7 @@ to skip a safety gate.
 
 | Symptom | Cause / fix |
 |---|---|
-| `release version ... != skill version` | Skill and release must be the same version. Use the `v0.1.6.2` revision `-r1` tarball or its standalone skill zip. |
+| `release version ... != skill version` | Skill and release must be the same version. Use the `v0.1.6.3` revision `-r1` tarball or its standalone skill zip. |
 | `flasher checkout ... != 固定提交` | Use a fresh `--state-dir` (or fresh `--flasher-dir`); the skill pins `f87ae55a6fc3d476d13d2828f30e204149156407`. |
 | `flasher ... SHA-256 与固定值不符` | Do not use a modified flasher; re-clone the pinned commit. |
 | `workspace ... 非空且不是 Board 工作区` | Use a new empty `--work` directory or an existing Build #51.7 workspace. |

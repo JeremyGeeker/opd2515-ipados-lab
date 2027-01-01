@@ -60,3 +60,15 @@
 !/reference/unixnu.toml
 !/reference/next-single.toml
 !/reference/next-dual.toml
+
+# nt04 public source only. Keep generated driver and device files outside this tree.
+!/patches/nt04/
+!/patches/nt04/*.patch
+!/tools/nt04/
+!/tools/nt04/prepare.py
+!/tools/nt04/driver/
+!/tools/nt04/driver/*.md
+!/tools/nt04/driver/*.sh
+!/tools/nt04/driver/*.py
+!/tools/nt04/driver/*.patch
+!/tools/nt04/driver/*.h

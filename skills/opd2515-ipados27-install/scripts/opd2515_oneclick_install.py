@@ -46,8 +46,8 @@ import p17_menu as menu
 
 SKILL_NAME = "opd2515-ipados27-install"
 INSTALLER_REVISION = "r1"
-SKILL_VERSION = "0.1.6.2"
-RELEASE_TAG = "v0.1.6.2"
+SKILL_VERSION = "0.1.6.3"
+RELEASE_TAG = "v0.1.6.3"
 
 FLASHER_REPO = "https://github.com/aigogogo123/opd2515-ipados27-flasher.git"
 FLASHER_COMMIT = "f87ae55a6fc3d476d13d2828f30e204149156407"
@@ -2448,7 +2448,10 @@ def cmd_status(ctx: Context) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        description="OPD2515 iPadOS 27 one-click installer (0->1 after BL unlock + p16).",
+        description=(
+            "OPD2515 iPadOS 27 one-click installer (0->1 after BL unlock + p16).\n"
+            f"稳定安装沿用 ag01（{menu.TITLE}）。抖音 nt04 需单独构建并临时启动。"
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "示例：\n"

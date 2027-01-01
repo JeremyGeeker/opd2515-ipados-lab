@@ -1,0 +1,264 @@
+--- a/board/opd2515/package/Opd2515TouchProbe.cpp
++++ b/board/opd2515/package/Opd2515TouchProbe.cpp
+@@ -830,6 +830,110 @@
+ static volatile uint32_t gLastIrqIo      = 0;
+ static volatile uint32_t gLastRstIo      = 0;
+ 
++enum TouchSample : uint8_t { kTouchQuiet, kTouchDown, kTouchUp, kTouchBreak };
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++// iPadOS, direct touch only. A serial command can arm one 90-second trial.
++// Continuous time includes sleep. Never extend the trial on input or retries.
++static constexpr uint64_t kTouchTailWindowNs = 90000000000ULL;
++static volatile uint64_t gTouchTailDeadlineNs = 0ULL;
++
++static uint64_t touchTailNowNs() {
++    uint64_t ns = 0ULL;
++    absolutetime_to_nanoseconds(mach_continuous_time(), &ns);
++    return ns;
++}
++
++static uint32_t touchTailRemainingMs() {
++    uint64_t deadline = __atomic_load_n(&gTouchTailDeadlineNs, __ATOMIC_ACQUIRE);
++    if (!deadline) return 0u;
++    const uint64_t now = touchTailNowNs();
++    if (deadline > now && deadline - now <= kTouchTailWindowNs)
++        return static_cast<uint32_t>((deadline - now + 999999ULL) / 1000000ULL);
++    // An old reader must not clear a newer trial.
++    (void)__atomic_compare_exchange_n(&gTouchTailDeadlineNs, &deadline, 0ULL, false,
++                                      __ATOMIC_ACQ_REL, __ATOMIC_RELAXED);
++    return 0u;
++}
++
++// Single writer: the touch sampling thread. Never read the predictor from USB.
++// Retain no coordinates, only one down/up interval. The effect is capped at
++// 850 ms from a real release, even if unrelated sensor activity resets lastActiveNs.
++struct TouchCadence {
++    uint64_t downNs;
++    uint64_t releaseNs;
++    uint32_t gapMs;
++    uint32_t epoch;
++};
++static TouchCadence gTouchCadence = {};
++static volatile uint32_t gTouchAuto = 1u;
++static volatile uint32_t gTouchAutoEpoch = 0u;
++static volatile uint32_t gTouchAutoPolls = 0u;
++
++static void setTouchAuto(uint32_t enabled) {
++    __atomic_store_n(&gTouchAuto, enabled, __ATOMIC_RELEASE);
++    (void)__atomic_fetch_add(&gTouchAutoEpoch, 1u, __ATOMIC_RELEASE);
++}
++
++static inline bool touchRepeatBoost(uint64_t now, TouchSample sample, bool eligible) {
++    auto &s = gTouchCadence;
++    const uint32_t epoch = __atomic_load_n(&gTouchAutoEpoch, __ATOMIC_ACQUIRE);
++    if (!eligible || sample == kTouchBreak || !__atomic_load_n(&gTouchAuto, __ATOMIC_ACQUIRE) ||
++        __atomic_load_n(&gTouchSleeping, __ATOMIC_ACQUIRE)) {
++        s = {};
++        return false;
++    }
++    if (epoch != s.epoch || now < s.downNs || now < s.releaseNs ||
++        (s.downNs && now - s.downNs > 280000000ULL) ||
++        (s.releaseNs && now - s.releaseNs >= 850000000ULL)) {
++        s = {};
++        s.epoch = epoch;
++    }
++    if (sample == kTouchDown) {
++        s.gapMs = s.releaseNs ? static_cast<uint32_t>((now - s.releaseNs) / 1000000ULL) : 0u;
++        s.releaseNs = 0ULL;
++        s.downNs = now;
++        return false;
++    }
++    if (sample == kTouchUp) {
++        if (!s.downNs) return false; // Cancelled, long, multi-touch or interrupted sequence.
++        s.downNs = 0ULL;
++        s.releaseNs = now;
++        return false;
++    }
++    if (!s.releaseNs || s.gapMs <= 304u) return false;
++    const uint64_t idleNs = now - s.releaseNs;
++    // A short allowance for a slower next tap. No extension on isolated taps.
++    const uint32_t tailMs = s.gapMs < 754u ? s.gapMs + 96u : 850u;
++    return idleNs >= 400000000ULL && idleNs < static_cast<uint64_t>(tailMs) * 1000000ULL;
++}
++#endif
++
++static inline void updateTouchPollWithTail(opd2515_touch::TouchPollState &st,
++                                           const opd2515_touch::TouchPollConfig &cfg,
++                                           uint64_t nowNs, bool active,
++                                           TouchSample sample = kTouchQuiet) {
++    const uint32_t mode = opd2515_touch_hid_get_mode();
++    const uint32_t cap = __atomic_load_n(&gIdleMaxStride, __ATOMIC_RELAXED);
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++    const bool trial850 = mode == 1u && !active && touchTailRemainingMs() != 0u;
++    const bool boost = touchRepeatBoost(nowNs, sample,
++                                        mode == 1u && cap > 1u && !trial850 &&
++                                        cfg.targetPeriodUs == 6944u && cfg.activeTailTouchMs == 400u);
++    if (!active && (trial850 || boost)) {
++        if (boost && nowNs >= st.lastActiveNs && nowNs - st.lastActiveNs >= 400000000ULL)
++            (void)__atomic_fetch_add(&gTouchAutoPolls, 1u, __ATOMIC_RELAXED);
++        // Keep session config immutable. Only the direct idle transition changes.
++        auto trial = cfg;
++        trial.activeTailTouchMs = 850u;
++        opd2515_touch::touchPollUpdateMode(st, trial, nowNs, false, false, cap);
++        return;
++    }
++#else
++    (void)sample;
++#endif
++    opd2515_touch::touchPollUpdateMode(st, cfg, nowNs, active, mode == 4u, cap);
++}
++
+ static const char *skipSpaces(const char *p) {
+     while (*p == ' ' || *p == '\t') ++p;
+     return p;
+@@ -1069,6 +1173,9 @@
+             "  touch swap/flipx/flipy <0|1> - live axis transform\r\n"
+             "  touch raw <0-2> | hid <0|1>  - logging & HID enable\r\n"
+             "  touch mode <touch|mouse|both|trackpad> - hot-switch HID mode\r\n"
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++            "  touch tail [auto|400|850]    - tap cadence, stock or 90s trial\r\n"
++#endif
+             "  touch gesture | sim <move_tap|rclick|scroll|3f_up|4f_toggle|drag>\r\n"
+             "  touch tap <x> <y>            - inject 80ms tap/click\r\n"
+             "  touch frame <hid|gest> <n> [id x y...] - raw 0..5-finger frame (n=0 release)\r\n"
+@@ -1229,6 +1336,38 @@
+         opd2515_touch_hid_print_gesture_status();
+         return 1;
+     }
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++    if (strcmp(arg, "tail") == 0 || strncmp(arg, "tail ", 5) == 0) {
++        const uint32_t mode = opd2515_touch_hid_get_mode();
++        if (strcmp(arg, "tail 400") == 0 || strcmp(arg, "tail auto") == 0) {
++            setTouchAuto(strcmp(arg, "tail auto") == 0 ? 1u : 0u);
++            __atomic_store_n(&gTouchTailDeadlineNs, 0ULL, __ATOMIC_RELEASE);
++        } else if (strcmp(arg, "tail 850") == 0) {
++            if (mode != 1u || __atomic_load_n(&gTouchSleeping, __ATOMIC_ACQUIRE)) {
++                sm8845_usbcon_printf("\r\n[touch] tail requires awake touch mode\r\n");
++                return 1;
++            }
++            setTouchAuto(0u); // A manually armed fixed trial always expires back to stock.
++            if (touchTailRemainingMs() == 0u) {
++                const uint64_t now = touchTailNowNs();
++                uint64_t empty = 0ULL;
++                if (now <= ~0ULL - kTouchTailWindowNs)
++                    (void)__atomic_compare_exchange_n(&gTouchTailDeadlineNs, &empty,
++                        now + kTouchTailWindowNs, false, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED);
++            }
++        } else if (arg[4] != '\0') {
++            sm8845_usbcon_printf("\r\n[touch] usage: touch tail [auto|400|850]\r\n");
++            return 1;
++        }
++        const uint32_t left = touchTailRemainingMs();
++        sm8845_usbcon_printf("\r\n[touch] directTailMs=%u remainingMs=%u mode=%s applied=%u adaptive=%u extraPolls=%u\r\n",
++                             left ? 850u : 400u, left, modeName(mode),
++                             (left && mode == 1u && !__atomic_load_n(&gTouchSleeping, __ATOMIC_ACQUIRE)) ? 1u : 0u,
++                             __atomic_load_n(&gTouchAuto, __ATOMIC_ACQUIRE),
++                             __atomic_load_n(&gTouchAutoPolls, __ATOMIC_RELAXED));
++        return 1;
++    }
++#endif
+     if (strcmp(arg, "perf") == 0) {
+         uint32_t p50 = 0, p95 = 0, p99 = 0;
+         if (gSession) {
+@@ -1975,6 +2114,9 @@
+         gHbpProtoVer = 0u;
+         memset(s->baseFp, 0, sizeof(s->baseFp));
+         opd2515_touch::resetHbpTracks(s->hbp);
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++        gTouchCadence = {};
++#endif
+         opd2515_touch::resetTouchPollOnWake(s->pollSt, resetNs);
+         gStylusFilter.reset();
+         gStylusLastInR = 0u;
+@@ -2293,6 +2435,9 @@
+     opd2515_touch::initTouchPollState(s->pollSt, s->pollCfg, absToNs(mach_absolute_time()));
+     for (;;) {
+         if (__atomic_load_n(&gTouchSleeping, __ATOMIC_ACQUIRE) != 0u) {
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++            if (!wasSleeping) gTouchCadence = {};
++#endif
+             wasSleeping = true;
+             if (prevCount > 0u) {
+                 opd2515_touch_seq = opd2515_touch_seq + 1;
+@@ -2315,6 +2460,9 @@
+         if (wasSleeping) {
+             wasSleeping = false;
+             pollMissStreak = 0u;
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++            gTouchCadence = {};
++#endif
+             opd2515_touch::resetTouchPollOnWake(s->pollSt, absToNs(mach_absolute_time()));
+         }
+         gLastIrqIo = s->tlmmIrq.rd32(0x04);
+@@ -2893,9 +3041,7 @@
+                 opd2515_touch_hid_tick();
+             }
+             const uint64_t nowPenNs = absToNs(mach_absolute_time());
+-            opd2515_touch::touchPollUpdateMode(s->pollSt, s->pollCfg, nowPenNs, true,
+-                                               opd2515_touch_hid_get_mode() == 4u,
+-                                               __atomic_load_n(&gIdleMaxStride, __ATOMIC_RELAXED));
++            updateTouchPollWithTail(s->pollSt, s->pollCfg, nowPenNs, true, kTouchBreak);
+             sleepUntilNs(opd2515_touch::touchPollNextWakeNs(s->pollSt, s->pollCfg, spiT0Ns, nowPenNs));
+             continue;
+         }
+@@ -2912,9 +3058,7 @@
+         }
+         if (reqReadLen < GoodixSession::kFrameReadLen) {
+             const uint64_t nowShortNs = absToNs(mach_absolute_time());
+-            opd2515_touch::touchPollUpdateMode(s->pollSt, s->pollCfg, nowShortNs, hasPenUplink,
+-                                               opd2515_touch_hid_get_mode() == 4u,
+-                                               __atomic_load_n(&gIdleMaxStride, __ATOMIC_RELAXED));
++            updateTouchPollWithTail(s->pollSt, s->pollCfg, nowShortNs, hasPenUplink, kTouchBreak);
+             sleepUntilNs(opd2515_touch::touchPollNextWakeNs(s->pollSt, s->pollCfg, spiT0Ns, nowShortNs));
+             continue;
+         }
+@@ -2939,6 +3083,9 @@
+                 }
+                 s->baseReady = true;
+                 gPeakEverPos = 0; gPeakEverNeg = 0; gHbpAutoSign = 0;
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++                gTouchCadence = {};
++#endif
+                 opd2515_touch::resetTouchPollOnWake(s->pollSt, absToNs(mach_absolute_time()));
+                 IOLog("OPD2515-TOUCH: HBP 32x48 baseline ready (t0=%d t768=%d seq=%u)\n",
+                       s->baseFp[0] >> 4, s->baseFp[768] >> 4, seq);
+@@ -2988,9 +3135,7 @@
+                 const bool hasAct = (gStylusLastInR != 0u) || gStylusFilter.active ||
+                                     (__atomic_load_n(&gActKind, __ATOMIC_ACQUIRE) != kActNone) ||
+                                     (__atomic_load_n(&gPenCmdHead, __ATOMIC_RELAXED) != __atomic_load_n(&gPenCmdTail, __ATOMIC_ACQUIRE));
+-                opd2515_touch::touchPollUpdateMode(s->pollSt, s->pollCfg, nowIdleNs, hasAct,
+-                                                   opd2515_touch_hid_get_mode() == 4u,
+-                                                   __atomic_load_n(&gIdleMaxStride, __ATOMIC_RELAXED));
++                updateTouchPollWithTail(s->pollSt, s->pollCfg, nowIdleNs, hasAct, hasAct ? kTouchBreak : kTouchQuiet);
+                 sleepUntilNs(opd2515_touch::touchPollNextWakeNs(s->pollSt, s->pollCfg, spiT0Ns, nowIdleNs));
+                 continue;
+             }
+@@ -3161,6 +3306,17 @@
+                                      wantRecord || wantHeatmap ||
+                                      (__atomic_load_n(&gActKind, __ATOMIC_ACQUIRE) != kActNone) ||
+                                      (__atomic_load_n(&gPenCmdHead, __ATOMIC_RELAXED) != __atomic_load_n(&gPenCmdTail, __ATOMIC_ACQUIRE));
++        // Derive down/up strictly from accepted physical frames before prevCount changes.
++        TouchSample cadenceSample = kTouchQuiet;
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++        if (cancelMask || valid > 1u || prevCount > 1u || hasPenUplink ||
++            gStylusLastInR != 0u || gStylusFilter.active || wantRecord || wantHeatmap)
++            cadenceSample = kTouchBreak;
++        else if (valid && !prevCount)
++            cadenceSample = kTouchDown;
++        else if (!valid && prevCount)
++            cadenceSample = kTouchUp;
++#endif
+         if (valid > 0u || prevCount > 0u || cancelMask != 0u) {
+             gTouchEvents = gTouchEvents + 1;
+             gTouchValid = gTouchValid + 1;
+@@ -3215,9 +3371,7 @@
+         }
+         // Phase-locked adaptive sleep to next active (122/144 Hz) or idle (61 -> 30.5 Hz) sample
+         const uint64_t nowEndNs = absToNs(mach_absolute_time());
+-        opd2515_touch::touchPollUpdateMode(s->pollSt, s->pollCfg, nowEndNs, hasImmediateAct,
+-                                           opd2515_touch_hid_get_mode() == 4u,
+-                                           __atomic_load_n(&gIdleMaxStride, __ATOMIC_RELAXED));
++        updateTouchPollWithTail(s->pollSt, s->pollCfg, nowEndNs, hasImmediateAct, cadenceSample);
+         sleepUntilNs(opd2515_touch::touchPollNextWakeNs(s->pollSt, s->pollCfg, spiT0Ns, nowEndNs));
+     }
+ }

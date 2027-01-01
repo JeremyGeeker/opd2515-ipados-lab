@@ -15,10 +15,11 @@ import re
 import sys
 from pathlib import Path
 
-EXPECTED_VERSION = "0.1.6.2"
-EXPECTED_TAG = "v0.1.6.2"
+EXPECTED_VERSION = "0.1.6.3"
+EXPECTED_TAG = "v0.1.6.3"
 INSTALLER_REVISION = "r1"
-EXPECTED_RELEASE_KIND = "ag01_audio_gles_fullscreen"
+EXPECTED_RELEASE_KIND = "nt04_aweme_opt_in"
+# nt04 is an optional RAM build. The installer still targets the tested ag01 baseline.
 EXPECTED_KERNEL_RELEASE = "v0.1.6.2"
 MENU_TITLE = "iPad OS - v0.1.6.2"
 TARBALL_NAME = f"opd2515-ipados-lab-{EXPECTED_VERSION}-{INSTALLER_REVISION}.tar.gz"
@@ -45,7 +46,15 @@ AG01_PATCHES = {
     "patches/audio-ram/03-mic-gain.patch": "be4d9112641c57414fdab27d6f97c9fda147e0562fcf795fb88dc23dce4ddb35",
     "patches/ag01/04-gles01.patch": "e5612682bdeb7be17bbdb1b896d4f19c3e0080370a11416721669eb6e1eaf71f",
 }
+NT04_PATCHES = {
+    "patches/nt04/route.patch": "1ec69f03b0c78d1c58995482e5c40edc37043c54e447c4d9e033c7195dcb191e",
+    "patches/nt04/cold.patch": "d42dc5782fdd898ef9a4be23ddb0f88f73a6f50bf148bb28e48e3dc15c9b45e2",
+    "patches/nt04/touch.patch": "d742b5645b64df7a26556f0b1cdded43ac71aea827a190eee270f56d5d12f5e1",
+    "patches/nt04/idle-span.patch": "cbf4b40041deb753c7ad810982ed92bec75aed330e7adb077c1b92f7470a6c71",
+    "tools/nt04/driver/ipados.patch": "b223c7bebf695e6368b8e2f2579751a329cbfc92c3531af332caf5bb42b880d6",
+}
 PINNED_PATCHES = {
+    **NT04_PATCHES,
     **AG01_PATCHES,
     FULLSCREEN_PATCH: "1abc59e586a8b3b1ea5f3007311e13fd6c5b7e46a5ddf1894be114d37d103098",
     "patches/0004-wechat-8.0.81-text-fixups.patch": "a7ecdb66d34f27adf7728e6321560f4f96383ec7252c8114eaa812fedca8e53f",
@@ -277,6 +286,13 @@ def main() -> int:
     check(manifest.get("package_layout") == "repository-mirror",
           f"manifest.package_layout={manifest.get('package_layout')!r}, expected 'repository-mirror'")
     check(bool(manifest.get("quick_start")), "manifest.quick_start must not be empty")
+    nt04 = manifest.get("nt04")
+    check(isinstance(nt04, dict) and nt04.get("deployment") == "opt-in-ram"
+          and nt04.get("installed_by_default") is False
+          and nt04.get("arguments") == ["agx-nmone=0", "agx-nmv2=Aweme", "nm-disk-cache=0"]
+          and nt04.get("build_id") == "a37fbc5a-nt04"
+          and nt04.get("patches") == list(NT04_PATCHES),
+          "nt04 configuration must be opt-in and scoped to Aweme")
     target = manifest.get("target") or {}
     for field in ("device", "os", "kernel_build_id"):
         check(bool(target.get(field)), f"manifest.target.{field} is missing")
@@ -386,6 +402,12 @@ def main() -> int:
         "upstreams.json",
         "LICENSE",
         "docs/release-0.1.6.2.md",
+        "docs/release-0.1.6.3.md",
+        "tools/nt04/prepare.py",
+        "tools/nt04/driver/README.md",
+        "tools/nt04/driver/build.sh",
+        "tools/nt04/driver/ios-bindings.h",
+        "tests/test_nt04.py",
         "tests/test_release_source.py",
         "tools/verify_release.py",
         "tools/check_docs.py",
@@ -582,7 +604,8 @@ def main() -> int:
     print(f"PASS: source release {EXPECTED_TAG} verified ({len(actual_files)} files, "
           f"{len(PINNED_PATCHES)} pinned board/configuration patches, {len(PINNED_MENUS)} menus)")
     print("NOTE: build the kernel, matching runtime addon and owner trust locally. "
-          "The reference kernel hash describes one tested build only.")
+          f"The reference hash covers the {EXPECTED_KERNEL_RELEASE} ag01 kernel. "
+          "The optional nt04 RAM build is separate from the installer.")
     return 0
 
 

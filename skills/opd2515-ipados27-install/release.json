@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "skill": "opd2515-ipados27-install",
-  "version": "0.1.6.2",
-  "tag": "v0.1.6.2",
-  "release_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2",
+  "version": "0.1.6.3",
+  "tag": "v0.1.6.3",
+  "release_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3",
   "repository": "https://github.com/JeremyGeeker/opd2515-ipados-lab",
-  "release_tarball_asset": "opd2515-ipados-lab-0.1.6.2-r1.tar.gz",
-  "tarball_name": "opd2515-ipados-lab-0.1.6.2-r1.tar.gz",
-  "tarball_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.2/opd2515-ipados-lab-0.1.6.2-r1.tar.gz",
+  "release_tarball_asset": "opd2515-ipados-lab-0.1.6.3-r1.tar.gz",
+  "tarball_name": "opd2515-ipados-lab-0.1.6.3-r1.tar.gz",
+  "tarball_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r1.tar.gz",
   "tarball_sha256": "",
   "tarball_bytes": 0,
   "bundled": true,
@@ -23,7 +23,7 @@
   ],
   "wechat_patch": "patches/0004-wechat-8.0.81-text-fixups.patch",
   "entrypoint": "scripts/opd2515_oneclick_install.py",
-  "notes": "Build on the Mac from local inputs. The standalone skill pins the release tarball digest and size. The copy in the tarball sets bundled=true. OPD Update is retired for this release.",
+  "notes": "Build on the Mac from local inputs. The standalone skill pins the release tarball digest and size. The copy in the tarball sets bundled=true. OPD Update is retired for this release. The installer builds the v0.1.6.2 ag01 baseline. The optional nt04 RAM build requires separate preparation.",
   "fullscreen_fixups": [
     "dyld_shared_cache_arm64e.36,456bcc8,f62100374100e094f40300aa20030034,96000036605640f9a02dffb50c010014",
     "dyld_shared_cache_arm64e.36,456bcd8,3a00e094401ca24e611ca34e,140300343900e0941c000014"

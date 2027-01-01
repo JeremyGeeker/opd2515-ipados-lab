@@ -1,10 +1,12 @@
-# 本机安装与升级工具 · v0.1.6.2 · r1
+# 本机安装与升级工具 · v0.1.6.3 · r1
+
+当前安装需要 Mac。安装器部署 v0.1.6.2 的机内基线。要复测抖音，请另按[nt04 临时构建说明](release-0.1.6.3.md)操作。
 
 仅限 OPD2515、iPadOS 27.0.1（24A446）。先阅读[实机边界](release-0.1.6.2.md)、[安装指南](../INSTALL_FROM_ZERO.md)和[安全要求](../SECURITY.md)。
 
 ## 交付物
 
-[下载发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2)。在同一页面选择带 `-r1` 的构建包或独立安装工具。原附件保留供复现。构建包带有 `skills/opd2515-ipados27-install/`。独立工具 ZIP 中的 `release.json` 固定构建包的下载地址、大小和 SHA-256。GitHub 自动生成的源码快照缺少发行清单。
+[下载发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3)。在同一页面选择带 `-r1` 的构建包或独立安装工具。构建包带有 `skills/opd2515-ipados27-install/`。独立工具 ZIP 中的 `release.json` 固定构建包的下载地址、大小和 SHA-256。GitHub 自动生成的源码快照缺少发行清单。
 
 v0.1.6.2 在保留 172 项 XNU 基线和微信启动修复的同时，合入三份音频补丁、一份 GLES 补丁和两条自动全屏规则。参考设备的最终配置有 23 条规则，包含原有 19 条、微信 2 条、显示 2 条。内核和设备配套组件须在本机生成。
 
@@ -17,7 +19,7 @@ python3 -B tools/verify_release.py
 python3 -B skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py doctor --device
 ```
 
-请依据 [SKILL.md](../skills/opd2515-ipados27-install/SKILL.md) 选择已有安装升级或首次安装。已有设备先核对本机备份、回退入口和当前分区。使用新的构建目录，避免复用旧版本产物。准备阶段不要传入写入确认参数。升级前核对所选设备和全部六个文件。旧版和 r1 请使用不同的 `--work` 与 `--state-dir`，保留原备份。
+请依据 [SKILL.md](../skills/opd2515-ipados27-install/SKILL.md) 选择已有安装升级或首次安装。已有设备先核对本机备份、回退入口和当前分区。使用新的构建目录，避免复用旧版本产物。准备阶段不要传入写入确认参数。升级前核对所选设备和全部六个文件。两个版本即使同为 r1，也请使用不同的 `--work` 与 `--state-dir`，保留原备份。
 
 ## 菜单和升级
 

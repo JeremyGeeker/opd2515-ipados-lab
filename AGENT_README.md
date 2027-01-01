@@ -1,6 +1,8 @@
-# OPD2515 iPadOS Lab v0.1.6.2 · Agent 与维护者指南
+# OPD2515 iPadOS Lab v0.1.6.3 · Agent 与维护者指南
 
 2026-12-31 · OPPO Pad Mini（OPD2515）· iPadOS 27.0.1（24A446）
+
+**v0.1.6.3 的[抖音兼容修复](docs/release-0.1.6.3.md)须单独构建。** 先确认有 Mac 和已验证的 v0.1.6.2 本机回退路径。常规安装器继续部署 ag01。不要将 nt04 临时镜像用于 p17 更新，旧任务请保留备份，另选新的 `--work` 与 `--state-dir`。
 
 **先看[机内部署与三次脱线验收](docs/release-0.1.6.2.md)。** 前两轮验证双版本和单版本，NEXT 标题均为 `0.1.6.2`。第三轮只改标题，确认 `iPad OS - v0.1.6.2` 完整显示并进入桌面。内核版本保持不变。手工验证结果不涵盖 r1 自动化全流程。
 
@@ -21,7 +23,7 @@
 | 原生 App Store 登录、获取/购买、下载、安装（免费应用） | ✅ 已实测 | [商店 Phase 2 实测](docs/store-phase2.md) |
 | 王者荣耀 | 横屏满屏，摇杆和技能触控正常 | 本次核对窗口和操作，历史版本报告的 120 FPS 本轮未重测 |
 | QQ 音乐 `com.tencent.QQMusic` | ✅ 完整可用 | 购买 → 下载 → 安装 → 打开/播放正常（`guid,dt,ua` 模式） |
-| 抖音 `com.ss.iphone.ugc.Aweme` | ⚠️ 卡首帧 | 41.7.0；有声音、首帧可见但画面停住；首帧后 TTVideoEngine 未继续提交新帧；[issue #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) |
+| 抖音 `com.ss.iphone.ugc.Aweme` | nt04 临时版通过 | 41.7.0 首开、换片、返回和重开均正常。[实测条件及回退](docs/release-0.1.6.3.md) |
 | 微信 8.0.81 | [启动和登录后崩溃](docs/wechat-8.0.81.md) | 先前隔离版完成登录，本轮已登录账户主界面与通讯录切换正常 |
 | 哔哩哔哩通用版 9.25.1 | 临时版上下各 57 像素黑边降到 0 | 机内首轮窗口达到 840 × 1260 点，第二轮机主确认满屏。历史 #5 见[应用兼容记录](docs/known-issues.md) |
 | 内置麦克风 | 语音备忘录跨熄屏连续录音，回放有声 | 机内首轮处理 2,922 个周期，输入未静音，掉样和溢出均为 0。单版本复测未重复录音 |
@@ -70,7 +72,7 @@
 | `.github/` | Issue 表单、PR 模板与 Host regression CI 配置 |
 | `UPSTREAM.md`、`upstreams.json`、`LICENSE` | 构建来源、版本校验与许可 |
 
-**下载**　选择 [v0.1.6.2](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2) 的 `opd2515-ipados-lab-0.1.6.2-r1.tar.gz` 或 `opd2515-ipados27-install-skill-0.1.6.2-r1.zip`。先核对对应的 SHA-256。下列命令在完整包解压目录 `opd2515-ipados-lab-0.1.6.2-r1/` 执行。GitHub 自动生成的源码归档没有发行清单。
+**下载**　选择 [v0.1.6.3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) 的 `opd2515-ipados-lab-0.1.6.3-r1.tar.gz` 或 `opd2515-ipados27-install-skill-0.1.6.3-r1.zip`。先核对对应的 SHA-256。下列命令在完整包解压目录 `opd2515-ipados-lab-0.1.6.3-r1/` 执行。GitHub 自动生成的源码归档没有发行清单。
 
 离线校验与自检（任何 Agent 都可以先执行；前三条不需要网络）：
 
@@ -135,7 +137,7 @@ python3 tools/check_docs.py
 
 > 写入须有机主授权，并已完成 BL 解锁、GBL 与 Root 验证。确认 ColorOS Root ADB 可用，已备妥匹配的运行层。已有 p17 的设备还要先备份当前 p17。条件不满足时停在检查阶段。
 
-> 推荐使用 [v0.1.6.2 发布页中的 r1 安装工具](docs/oneclick-install.md)。首次安装和已有 NEXT 的升级顺序不同。按[安装指南](INSTALL_FROM_ZERO.md)选择路线。
+> 推荐使用 [v0.1.6.3 发布页中的 r1 安装工具](docs/oneclick-install.md)。首次安装和已有 NEXT 的升级顺序不同。按[安装指南](INSTALL_FROM_ZERO.md)选择路线。
 
 ### Step 0 — 离线校验（所有 Agent 必做）
 
@@ -212,7 +214,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 2. 在另一台干净设备和新 IPSW 上验证整套工具。SenPlayer、微信输入法、第三方语音客户端、微信通话与支付需单独验收。
 3. 在持久启动状态下再下载/安装一个免费 App，补齐“重启后新下载/安装”验收。
 4. 多轮重启与长时间稳定性；核对登录会话、收据持久化与应用更新。
-5. 已解决：#4 微信启动崩溃（见 [微信修复记录](docs/wechat-8.0.81.md)）与 #5 哔哩哔哩视频播放；#7 的四类外部设备问题已在 v0.1.5 skill 中修复（设备端到端待验证）。仍未解决：抖音卡首帧（#6）、QQ 飞车下载提示设备不兼容、自带 Music 无法正常播放；社区 #10 AirDrop 与 #11 多账号 FairPlay 仍 open、本版未处理；均属应用/系统兼容或应用自研运行时问题，非商店链路。
+5. 已解决：#4 微信启动崩溃（见 [微信修复记录](docs/wechat-8.0.81.md)）与 #5 哔哩哔哩视频播放；#7 的四类外部设备问题已在 v0.1.5 skill 中修复（设备端到端待验证）。抖音卡首帧（#6）在 nt04 临时版复测通过。待处理的有 QQ 飞车下载提示设备不兼容、自带 Music 无法正常播放；社区 #10 AirDrop 与 #11 多账号 FairPlay 仍 open、本版未处理；均属应用/系统兼容或应用自研运行时问题，非商店链路。
 6. 付费购买/订阅/内购、未登录浏览商店未验证。
 7. 应用索引旧缓存跨启动失效的根因；`0061` 的 `ls-store-rebuilt-4` 标记前置仍保留（流程已由 skill 固化）；唤醒的连续十次/整夜/低电量/全亮度范围。
 8. 如需公开、可独立重建的完整运行层：把设备 token 从运行层剥离/改为可配置，并产出不含 token 的 addon/trust 重建流程；本发布有意未包含。
@@ -222,7 +224,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 ## 6. 来源与链接
 
 - 项目仓库：https://github.com/JeremyGeeker/opd2515-ipados-lab
-- [本版本发布](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2)
+- [本版本发布](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3)
 - 文档索引：https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/docs/README.md
 - 变更日志：https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/CHANGELOG.md
 - 贡献与安全：https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/CONTRIBUTING.md · https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/SECURITY.md
@@ -253,7 +255,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 
 ## English quick summary (for agents)
 
-- **v0.1.6.2, tooling revision r1.** Use new work and state directories. Build the kernel, device tree, vroot and matching runtime locally. The v0.1.6 updater remains shelved.
+- **v0.1.6.3, tooling revision r1.** The installer keeps the v0.1.6.2 baseline. The [Aweme fix](docs/release-0.1.6.3.md) needs a separate RAM build. Use new work and state directories. Build the kernel, device tree, vroot and matching runtime locally. The v0.1.6 updater remains shelved.
 - Apply the 172 XNU series and the four ag01 board changes. Apply the WeChat board patch before the display patch. The final 24A446 configuration contains 23 entries, including the two display rules and the two WeChat rules.
 - The full-screen build booted without USB three times. The first two boots used the title `0.1.6.2`, first with two iPadOS entries and then with one. After a manual title-only change, the third boot displayed `iPad OS - v0.1.6.2` in full and reached the desktop. The complete r1 installer still needs hardware validation.
 - Inspect a complete local p17 backup before updating. Keep existing single or dual layouts and leave any Stable files intact. A fresh installation first boots Stable, then shows only the new version after the initial NEXT update. For unsupported layouts, stop and check the [recovery instructions](INSTALL_FROM_ZERO.md#74-回滚).

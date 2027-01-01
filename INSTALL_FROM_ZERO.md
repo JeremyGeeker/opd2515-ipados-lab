@@ -1,9 +1,11 @@
 # OPD2515 iPadOS 27 从 0 到 1 安装指南（Agent / 维护者执行版）
 
-> **v0.1.6.2 · 工具修订 r1** · OPD2515 本地构建与单版本升级
+> **v0.1.6.3 · 工具修订 r1** · OPD2515 本地构建与单版本升级
 > 目标设备：**OPPO Pad Mini（OPD2515 / OP6548L1，SM8845P，256 GB / 512 GB）**  
 > 目标系统：**iPadOS 27.0.1（24A446）**  
-> **本次实测**　全屏版已写入机内 NEXT。第一次脱线启动保留双入口，验证了王者荣耀、哔哩哔哩、微信和跨熄屏录音。第二次仅保留一个 iPadOS 版本，复核了哔哩哔哩和微信。第三次只改标题，确认 `iPad OS - v0.1.6.2` 完整显示并进入桌面。详见[实机记录](docs/release-0.1.6.2.md)。
+> **安装前请确认有可用的 Mac。** 目前没有支持 Windows 单独完成安装的流程。常规安装目标为 v0.1.6.2，安装器不会部署 [v0.1.6.3 抖音首帧修复](docs/release-0.1.6.3.md)。后者需要单独的本地构建和临时引导。旧任务请保留备份并使用新的 `--work` 与 `--state-dir`。
+>
+> **机内基线实测**　全屏版已写入机内 NEXT。第一次脱线启动保留双入口，验证了王者荣耀、哔哩哔哩、微信和跨熄屏录音。第二次仅保留一个 iPadOS 版本，复核了哔哩哔哩和微信。第三次只改标题，确认 `iPad OS - v0.1.6.2` 完整显示并进入桌面。详见[实机记录](docs/release-0.1.6.2.md)。
 
 > **本指南直接包含 BL 解锁后的安装过程**：只有 **BL 解锁本身**（降级、部署 GBL、解锁 Bootloader、KernelSU Root 方法）需要参考原项目 `GuangYiDing/OPPO-Pad-Mini-macOS-Release` 的解锁教程；解锁/Root/GBL 就绪之后，从 GBL/Root 核验（§3.2）、p16 分区创建（§3.3）、iPadOS 资产与 SHNGROOT v2（§4）、172 补丁内核（§5）、AppleAuthStore 运行层（§6）到 Next 更新（§7）与验收（§8）**全部直接写在本指南内**，无需再跳转原项目。参考项目与作者致谢见 [§12](#12-参考项目与致谢)。
 
@@ -20,14 +22,14 @@
 
 ## 0. 交付边界：什么是公开的，什么必须本地组装
 
-### 0.1 v0.1.6.2 发行包
+### 0.1 v0.1.6.3 发行包
 
-在 [v0.1.6.2 发布页](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2) 选 `opd2515-ipados-lab-0.1.6.2-r1.tar.gz` 和同名 `.sha256`。GitHub 自动生成的源码快照缺少发行清单。
+在 [v0.1.6.3 发布页](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) 选 `opd2515-ipados-lab-0.1.6.3-r1.tar.gz` 和同名 `.sha256`。GitHub 自动生成的源码快照缺少发行清单。
 
 ```sh
-shasum -a 256 -c opd2515-ipados-lab-0.1.6.2-r1.tar.gz.sha256 &&
-tar -xzf opd2515-ipados-lab-0.1.6.2-r1.tar.gz &&
-cd opd2515-ipados-lab-0.1.6.2-r1
+shasum -a 256 -c opd2515-ipados-lab-0.1.6.3-r1.tar.gz.sha256 &&
+tar -xzf opd2515-ipados-lab-0.1.6.3-r1.tar.gz &&
+cd opd2515-ipados-lab-0.1.6.3-r1
 ```
 
 下文的 `<release>` 指这个解压目录，`<flasher>` 指 §4.1 的上游仓库，`<WORK>` 指 §4.2 的源码工作区。请使用绝对路径。
@@ -108,7 +110,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 
 - **已有 p17**　用 §7.2 的 `inspect-menu` 核对本机备份，再按[升级说明](docs/oneclick-install.md)确认写入。不要重新分区或初始化数据卷。
 - **首次安装**　仅适用于已有 p16、尚无 p17 的设备。需要写入全新 SHNGROOT 时，除 `--confirm-write` 外还需要 `--allow-p16-write`。按 §4.6 完成基线首启，回 ColorOS 后才可运行 `python3 -B "$tool" run --work "$work" --state-dir "$state" --first-boot-done --confirm-write`。
-- **独立工具**　发行页另提供 `opd2515-ipados27-install-skill-0.1.6.2-r1.zip`。检查 `release.json` 的构建包地址与摘要。详见[安装工具说明](skills/opd2515-ipados27-install/SKILL.md)。BL 解锁与创建 p16 仍需按 §3 处理。
+- **独立工具**　发行页另提供 `opd2515-ipados27-install-skill-0.1.6.3-r1.zip`。检查 `release.json` 的构建包地址与摘要。详见[安装工具说明](skills/opd2515-ipados27-install/SKILL.md)。BL 解锁与创建 p16 仍需按 §3 处理。
 
 ---
 
@@ -930,7 +932,7 @@ python3 -B "$tool" inspect-menu --image ./p17.after.img
 
 v0.1.6 的更新器与桥接仅做过无写盘演练，历史资料见[平板更新说明](docs/tablet-updater.md)。
 
-仍未验证/已知问题：重启后的新 App Store 下载/安装；应用更新与收据持久化（部分安装 `Code=5002`）；长期多轮重启与未登录浏览；付费购买/订阅/内购；抖音卡首帧（[#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)）、QQ 飞车下载提示“设备不兼容”、自带 Music 无法正常播放（均为应用/系统兼容问题，非商店链路；微信 #4 与哔哩哔哩 #5 已修复关闭）；应用索引旧缓存失效根因；唤醒的连续十次/整夜/低电量/全亮度范围。详见 `docs/known-issues.md` 与 `docs/store-phase2.md`。
+仍未验证/已知问题：重启后的新 App Store 下载/安装；应用更新与收据持久化（部分安装 `Code=5002`）；长期多轮重启与未登录浏览；付费购买/订阅/内购；QQ 飞车下载提示“设备不兼容”、自带 Music 无法正常播放（均为应用/系统兼容问题，非商店链路；微信 #4 与哔哩哔哩 #5 已修复关闭）；应用索引旧缓存失效根因；唤醒的连续十次/整夜/低电量/全亮度范围。详见 `docs/known-issues.md` 与 `docs/store-phase2.md`。
 
 ---
 
@@ -976,7 +978,7 @@ v0.1.6 的更新器与桥接仅做过无写盘演练，历史资料见[平板更
 
 ## 11. 来源与许可
 
-- [项目仓库](https://github.com/JeremyGeeker/opd2515-ipados-lab) · [v0.1.6.2 发行包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2)
+- [项目仓库](https://github.com/JeremyGeeker/opd2515-ipados-lab) · [v0.1.6.3 发行包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3)
 - 上游 iPadOS 刷机项目（Build #51.7，commit `f87ae55a…`）：<https://github.com/aigogogo123/opd2515-ipados27-flasher>
 - 上游基础项目（解锁/分区/源码基线，commit `a37fbc5a…`）：<https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release>
 - AppleAuthStore：<https://github.com/UniXNU/AppleAuthStore> · 本机 fork 分支：<https://github.com/JeremyGeeker/AppleAuthStore/tree/opd2515-phase2>

@@ -2,7 +2,7 @@
 
 本页是仓库与发布包内所有文档的入口。先看[当前状态快照](#当前状态快照)，再按你的身份选择阅读路径。
 
-> **v0.1.6.2 · 2026-12-31** · OPD2515 · iPadOS 27.0.1（24A446）。从[本次实机验收](release-0.1.6.2.md)查看自动全屏、内置录音和微信登录后崩溃的修复范围。
+> **v0.1.6.3 · 2027-01-01** · OPD2515 · iPadOS 27.0.1（24A446）。先看[抖音首帧修复与回退](release-0.1.6.3.md)，常规安装使用 [v0.1.6.2 机内基线](release-0.1.6.2.md)。
 >
 > 本版提供源码补丁、工具和本地构建流程。每台平板需单独生成内核、设备树与匹配的运行层。v0.1.6 的 OPD 更新 App 和 Mac 桥接已搁置，本版不发 IPA。
 
@@ -12,7 +12,7 @@
 
 | 项目 | 状态 | 详情 |
 |---|---|---|
-| 最新发布 | [v0.1.6.2](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2) · [r1 下载与校验](../README.md#下载与校验) | [发布说明](release-0.1.6.2.md) · [变更日志](../CHANGELOG.md) |
+| 最新发布 | [v0.1.6.3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) · [r1 下载与校验](../README.md#下载与校验) | [发布说明](release-0.1.6.3.md) · [变更日志](../CHANGELOG.md) |
 | 内核 | `a37fbc5a-ag01`，172 项 XNU 补丁和 4 项板级增量 | [构建与验收](../INSTALL_FROM_ZERO.md) · [维护指南](../AGENT_README.md) |
 | 自动全屏 | 王者荣耀和哔哩哔哩通用版 9.25.1 的窗口均从 834 × 1194 变为 840 × 1260 点 | 全屏版已写入 NEXT，双版本、单版本均通过脱线验收 |
 | 启动菜单 | 第三次脱线启动确认标题 `iPad OS - v0.1.6.2` 并正常进入桌面 | [改名验证](release-0.1.6.2.md#第三次脱线启动与菜单改名) · [r1 布局兼容与回退](../INSTALL_FROM_ZERO.md#74-回滚) |
@@ -20,7 +20,7 @@
 | 一键安装 / 外部设备（[#7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7)） | 🧪 skill 主机测试与包校验通过；四类 #7 问题已修复；**尚未**在第二台干净设备 + 新 IPSW 上完成端到端硬件验证；BL 解锁与 p16 创建仍人工 | [一键安装 Agent Skill](oneclick-install.md) · [SKILL.md](../skills/opd2515-ipados27-install/SKILL.md) · [known-issues · issue #7](known-issues.md#外部设备安装问题issue-7v015-已修复) |
 | 原生 App Store | 此前版本已实测免费应用登录、获取、下载、安装，本次未重测 | [商店 Phase 2 实测](store-phase2.md) |
 | 显示唤醒 / 应用索引 | ✅ 已在 v0.1.1 内核中实机启动验证 | [wakeroll02 验证](wakeroll02-verification.md) · [唤醒](display-wake.md) · [索引](app-index.md) |
-| 应用兼容 | ✅ [#4 微信](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)（已关闭）、[#5 哔哩哔哩](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)（已关闭）已解决；⚠️ [#6 抖音卡首帧](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) 仍 open；QQ 飞车下载不兼容、自带 Music 无法正常播放待处理；社区 [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10)、[#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) 仍 open（本版未处理） | [known-issues](known-issues.md#应用兼容问题2026-12-30最新状态) · [微信 8.0.81 修复](wechat-8.0.81.md) |
+| 应用兼容 | ✅ [#4 微信](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/4)（已关闭）、[#5 哔哩哔哩](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/5)（已关闭）已解决；✅ [#6 抖音卡首帧](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) 在 nt04 临时版通过；QQ 飞车下载不兼容、自带 Music 无法正常播放待处理；社区 [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10)、[#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) 仍 open（本版未处理） | [known-issues](known-issues.md#应用兼容问题) · [微信 8.0.81 修复](wechat-8.0.81.md) |
 | 仍未验证 | r1 自动化全流程、长期待机、第二台设备使用全新 IPSW 的从零安装 | [当前问题](known-issues.md) · [后续工作](../AGENT_README.md#5-仍需完成handoff-todo) |
 
 > **证据边界**：本仓库把“主机侧测试通过”“实机验证”“推断/待确认”分开记录。历史报告保留当时结论，并用顶部状态注记指向后续变化；不要把历史记录当作当前设备状态。统一约定见[文档约定](#文档约定)。
@@ -30,11 +30,11 @@
 ### 1. 第一次接触本项目（设备机主 / 读者）
 
 1. [README](../README.md) — 项目是什么、当前能做什么、不能做什么。
-2. [本次实测](release-0.1.6.2.md) — 区分临时启动、机内两轮功能测试和第三次标题验证。
+2. [机内实测](release-0.1.6.2.md) — 区分临时启动、机内两轮功能测试和第三次标题验证。
 3. [一键安装 Agent Skill](oneclick-install.md) — 交给 Agent 复核并本地构建。BL 解锁与 p16 创建仍需人工完成。
 4. [从 0 到 1 安装指南](../INSTALL_FROM_ZERO.md) — 只有 BL 解锁本身参考原项目；解锁后的 GBL/Root 核验、p16 分区、SHNGROOT、Data 种子、p17、172 补丁内核、AppleAuthStore、Next 更新、验收与回滚全部直接收录；也可作为 skill 的手工复核路径。
 5. [当前问题与验收方法](known-issues.md) — 复测条件和各应用的已知限制。
-6. [下载带 `-r1` 的发布包与独立 Skill](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2) — 不含设备专用内核、系统镜像或更新 IPA。
+6. [下载带 `-r1` 的发布包与独立 Skill](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) — 不含设备专用内核、系统镜像或更新 IPA。
 
 ### 2. 接手执行的 AI Agent / 维护者
 
@@ -49,7 +49,7 @@
 ### 3. 复核结论 / 审计证据
 
 - 商店链路：[商店 Phase 2 实测](store-phase2.md) 与 [脱敏证据](store-phase2-evidence.md)。
-- 自动全屏、微信和录音的实测对照见[本版验收](release-0.1.6.2.md)。历史更新器记录见 [v0.1.6 平板更新](tablet-updater.md)。
+- 自动全屏、微信和录音的实测对照见[机内验收](release-0.1.6.2.md)。历史更新器记录见 [v0.1.6 平板更新](tablet-updater.md)。
 - 一键安装与外部设备修复：[一键安装 Agent Skill](oneclick-install.md)（交付物、阶段、安全门、自动应用 `0004`、6 文件 Next 包与仍人工的边界）、[`SKILL.md`](../skills/opd2515-ipados27-install/SKILL.md) 与 [issue #7 记录](known-issues.md#外部设备安装问题issue-7v015-已修复)。
 - 微信 8.0.81 的启动修复与登录后图形初始化修复分别见[两阶段记录](wechat-8.0.81.md)。
 - 持久启动：[p17 持久化记录](p17-persist.md)。
@@ -71,7 +71,8 @@
 | [README](../README.md) | 项目总览 | ✅ 当前 | 快速开始、下载、实机状态、应用问题、文档导航、复现 |
 | [INSTALL_FROM_ZERO](../INSTALL_FROM_ZERO.md) | 执行指南 | ✅ 当前 | BL 解锁后完整安装、构建、写入、验收与回滚 |
 | [AGENT_README](../AGENT_README.md) | Agent 执行指南 | ✅ 当前 | 包内容、版本、约束、Step 0–7、Handoff TODO |
-| [release-0.1.6.2.md](release-0.1.6.2.md) | 版本验收 | 当前 | 窗口尺寸、触控、录放、微信和回退边界 |
+| [release-0.1.6.3.md](release-0.1.6.3.md) | 可选临时版 | 当前 | 抖音修复、[A829 插件](../tools/nt04/driver/README.md)、实测与回退 |
+| [release-0.1.6.2.md](release-0.1.6.2.md) | 版本验收 | 机内基线 | 窗口尺寸、触控、录放、微信和回退边界 |
 | [oneclick-install.md](oneclick-install.md) | 安装说明 | 当前 | 设备本地构建、补丁应用与更新流程 |
 | [tablet-updater.md](tablet-updater.md) | 历史记录 | 已搁置 | v0.1.6 OPD 更新 App 与 Mac 桥接 |
 | [SKILL.md](../skills/opd2515-ipados27-install/SKILL.md) | Agent skill 入口 | ✅ 当前 | 交给 Agent 的主入口：前置边界、阶段、安全门、验收、排障；配套 `references/`（`safety-redlines.md`、`troubleshooting.md`、`first-time-p16.md`） |

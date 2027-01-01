@@ -8,7 +8,8 @@
 
 | 版本 | 状态 | 说明 |
 |---|---|---|
-| **v0.1.6.2** | 当前源码构建包 | [实机验收](docs/release-0.1.6.2.md)，内核按设备重建，未发布可直接写入的镜像 |
+| **v0.1.6.3** | 当前源码构建包 | [nt04 抖音修复](docs/release-0.1.6.3.md) 仅临时引导。请勿分享本机镜像或签名清单 |
+| **v0.1.6.2** | 常规安装基线 | [实机验收](docs/release-0.1.6.2.md)，内核按设备重建，未发布可直接写入的镜像 |
 | v0.1.6（历史） | 平板更新 App + Mac 安全桥接 | 内核与 v0.1.1 相同；新增 `OPD 更新` IPA、`opd_bridge.py` 与 [docs/tablet-updater.md](docs/tablet-updater.md)；**真实 ack → 重启 → 自动写盘整链尚未实机验证** |
 | v0.1.5 | 一键安装 skill + 微信补丁自动化 | 保留供审计；设备组合沿用 v0.1.4 |
 | v0.1.4 | 微信修复 + 文档更新 | 保留供审计 |
@@ -98,7 +99,7 @@ v0.1.6 新增原生 `OPD 更新` App 与 [`opd_bridge.py`](skills/opd2515-ipados
 
 ## 发布与供应链
 
-v0.1.6.2 仅提供设备本地构建所需的公开增量和工具，附参考内核摘要。[下载 r1 附件](README.md#下载与校验)时，请使用带相同修订号的 `.sha256` 核验。勿分发本机构建产物。
+v0.1.6.3 仅提供设备本地构建所需的公开增量和工具，附参考内核摘要。[下载 r1 附件](README.md#下载与校验)时，请使用带相同修订号的 `.sha256` 核验。勿分发本机构建产物。
 
 - Release 资产由维护者在本机构建，`manifest.json` 与 `SHA256SUMS` 覆盖包内文件；下载后先运行 `python3 tools/verify_release.py`。
 - v0.1.6 新增公开 IPA `OPDUpdate-0.1.6.ipa`（343,982 B；SHA-256 `1740a5024999c08c397edbf2bbacaa67689e74766d1a0ba7201b47b720ecb3ff`；CDHash `fe0609a3ce80af95a2d9fc7337b59ccb3e03668c`；ad-hoc 签名、`Page size=4096`、`codesign --verify --strict --deep` 通过；源码见 `tools/ios/OPDUpdate/`），其 SHA-256 记录在 Release 资产 `OPDUpdate-0.1.6.ipa.sha256` 与 `manifest.json`。IPA 不含 token、私钥、ADT 或更新包字节；桥接身份、token、apply 日志与 demo 更新包不随发布。

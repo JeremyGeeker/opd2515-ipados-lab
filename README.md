@@ -6,12 +6,14 @@
 ![设备](https://img.shields.io/badge/device-OPD2515%20%7C%20iPadOS%2027.0.1%20(24A446)-1f6feb)
 [![App Store](https://img.shields.io/badge/App%20Store-working-brightgreen)](docs/store-phase2.md)
 [![Honor of Kings](https://img.shields.io/badge/Honor%20of%20Kings-120%20FPS-brightgreen)](docs/store-phase2.md)
-[![Agent guide](https://img.shields.io/badge/agent-guide%200.1.6.2-blue)](AGENT_README.md)
-[![安装工具](https://img.shields.io/badge/install-0.1.6.2%20r1-blue)](docs/oneclick-install.md)
+[![Agent guide](https://img.shields.io/badge/agent-guide%200.1.6.3-blue)](AGENT_README.md)
+[![安装工具](https://img.shields.io/badge/install-0.1.6.3%20r1-blue)](docs/oneclick-install.md)
 
 **OPPO Pad Mini（OPD2515）上的 iPadOS 27.0.1 社区移植。** 本仓库提供相对上游 Build #51.7 的增量补丁、主机构建工具和实机记录。
 
-**[v0.1.6.2 发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2)** · [本次实测与限制](docs/release-0.1.6.2.md) · [更新日志](CHANGELOG.md)
+**[v0.1.6.3 发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3)** · [抖音修复与复测方法](docs/release-0.1.6.3.md) · [更新日志](CHANGELOG.md)
+
+**抖音 41.7.0 卡首帧已在 nt04 临时版通过复测。** 首次播放、连续上滑两条、返回第一条、退出重开后再换片，画面都能继续播放。使用 [nt04 本地构建流程](docs/release-0.1.6.3.md)才能启用这一修复。常规安装仍保留 v0.1.6.2。
 
 从桌面打开哔哩哔哩和《王者荣耀》即可满屏。内置录音可以跨熄屏持续，微信 8.0.81 登录后的图形初始化崩溃已有修复。全屏版已写入机内 NEXT，同一台 OPD2515 三次脱线启动均可进入桌面。最新单版本菜单完整显示 `iPad OS - v0.1.6.2`。
 
@@ -28,17 +30,19 @@
 
 ## 下载与校验
 
-同一发布页保留原附件。请选带 **`-r1`** 的修订包，内核版本不变。r1 支持已有单版本和双版本布局，保留原有 Stable 文件。自动化全流程仍待单独实机验收。
+**目前完整安装需要 Mac。** 仅有 Windows 暂时无法按现有流程安装。[无 Mac 云构建建议 #19](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/19) 仍在讨论。
 
-- [源码构建包 r1](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.2/opd2515-ipados-lab-0.1.6.2-r1.tar.gz) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.2/opd2515-ipados-lab-0.1.6.2-r1.tar.gz.sha256)
-- [独立安装工具 r1](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.2/opd2515-ipados27-install-skill-0.1.6.2-r1.zip) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.2/opd2515-ipados27-install-skill-0.1.6.2-r1.zip.sha256)
+若要复测抖音，请用第一个源码包。独立安装工具支持已有单版本和双版本布局，保留原有 Stable 文件。它不会将 nt04 写入 NEXT。
+
+- [源码构建包 r1](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r1.tar.gz) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r1.tar.gz.sha256)
+- [独立安装工具 r1](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados27-install-skill-0.1.6.3-r1.zip) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados27-install-skill-0.1.6.3-r1.zip.sha256)
 
 将第一个压缩包和对应校验文件下载到同一目录。在 Mac 上先核对摘要，再解包验证。这组命令不会访问平板。
 
 ```sh
-shasum -a 256 -c opd2515-ipados-lab-0.1.6.2-r1.tar.gz.sha256 &&
-tar -xzf opd2515-ipados-lab-0.1.6.2-r1.tar.gz &&
-cd opd2515-ipados-lab-0.1.6.2-r1 &&
+shasum -a 256 -c opd2515-ipados-lab-0.1.6.3-r1.tar.gz.sha256 &&
+tar -xzf opd2515-ipados-lab-0.1.6.3-r1.tar.gz &&
+cd opd2515-ipados-lab-0.1.6.3-r1 &&
 python3 -B tools/verify_release.py
 ```
 
@@ -54,7 +58,8 @@ python3 -B tools/verify_release.py
 | 启动与数据 | [双版本、单版本](docs/release-0.1.6.2.md#两轮脱线启动)和[改名后的第三次启动](docs/release-0.1.6.2.md#第三次脱线启动与菜单改名)均通过。单版本没有可选的 Stable，请保存[本机回退备份](docs/release-0.1.6.2.md#启动与回退) |
 | [历史功能验证](docs/store-phase2.md) | 先前版本已测 App Store 单账号登录、获取与安装，以及王者 120 FPS。此次未重新测帧率或商店 |
 | [唤醒和索引](docs/wakeroll02-verification.md) | 早期版本三轮启动通过。本次临时版和首轮机内版均确认跨熄屏录音与唤醒 |
-| 尚未解决 | [抖音首帧停住](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)、[隔空投送接收](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10)、[系统大字体黑屏](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/16)等，详见[问题清单](docs/known-issues.md) |
+| [抖音卡首帧 #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) | [v0.1.6.3 nt04 临时版](docs/release-0.1.6.3.md) 仅为进程名 `Aweme` 选择 A829 插件，首次播放和重开均通过 |
+| 尚未解决 | [隔空投送接收](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10)、[系统大字体黑屏](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/16)等，详见[问题清单](docs/known-issues.md) |
 
 ## 为什么能打通 App Store
 
@@ -91,7 +96,7 @@ flowchart LR
 | [文档索引与阅读路径](docs/README.md) | 当前状态快照、按身份阅读路径、全部文档的性质与“是否代表最新结论”、文档约定 |
 | [一键安装 Agent Skill](docs/oneclick-install.md) | 既有设备和全新设备的区分、补丁顺序、六文件校验、人工确认 |
 | [从 0 到 1 安装指南](INSTALL_FROM_ZERO.md) | 完整安装流程：BL 解锁前置仅参考原项目；解锁后 GBL/Root 核验、p16 分区、SHNGROOT、本地组装 iPadOS 源码/资产、172 补丁内核、AppleAuthStore 运行层、Next 更新、验收与回滚直接收录；§12 参考项目与致谢 |
-| [Agent / 维护者执行指南](AGENT_README.md) | v0.1.6.2 本机构建、约束、校验与交接 |
+| [Agent / 维护者执行指南](AGENT_README.md) | v0.1.6.3 本机构建、约束、校验与交接 |
 | [变更日志](CHANGELOG.md) | 各版本新增/变更/未改变项与发布链接 |
 | [贡献指南](CONTRIBUTING.md) · [安全与隐私策略](SECURITY.md) | 可贡献内容、证据标准、测试与发布流程、敏感信息边界与漏洞报告 |
 | [唤醒与索引实机验证](docs/wakeroll02-verification.md) | wakeroll02 三次启动（两次全程拔线）的亮屏、应用索引与数据记录；v0.1.0 回归与 v0.1.1 恢复说明 |
@@ -110,6 +115,7 @@ flowchart LR
 ## 近期更新
 
 - **工具修订 r1**　可用 [`inspect-menu --image`](INSTALL_FROM_ZERO.md#72-主机端-dry-run-和备份) 只读检查本机启动分区备份。已有单版本升级后仍为单版本。
+- **v0.1.6.3**　[抖音首帧修复、A829 插件构建与回退](docs/release-0.1.6.3.md)，仅在临时引导下实测。
 - **v0.1.6.2**　新增自动全屏、内置录音及微信登录后图形修复。[实测数据](docs/release-0.1.6.2.md)
 - **v0.1.6**　历史版 OPD 更新 App 与 Mac 桥接，后续已搁置。
 - **v0.1.5 及更早版本**　安装工具、微信启动修复、应用索引和唤醒等变化见[完整更新日志](CHANGELOG.md)。

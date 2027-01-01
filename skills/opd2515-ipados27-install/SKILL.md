@@ -7,14 +7,17 @@ description: >-
   rules before a supervised Next upgrade with p17 backup and readback.
 ---
 
-# OPD2515 iPadOS 27 One-Click Install (v0.1.6.2)
+# OPD2515 iPadOS 27 One-Click Install (v0.1.6.3)
 
-Use the [source release](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.2).
+Use the [source release](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3).
 This release contains no prebuilt kernel or updater IPA. The installer builds on the Mac.
 Use fresh `--state-dir` and `--work` directories when changing versions. Keep the previous
 directories and backups for recovery.
 
-**Installer revision r1.** Use the `-r1` archives on the existing v0.1.6.2 release.
+**Installer revision r1.** Use the `-r1` archives on the v0.1.6.3 release.
+This Mac workflow installs the tested v0.1.6.2 baseline. The optional nt04
+Aweme fix requires a separate RAM build from the full source archive. Never
+flash that image or reuse a previous release’s work or state directory.
 The second-level boot title is exactly `iPad OS - v0.1.6.2`. Its internal ID is
 `ipados-next`. To inspect a complete 512 MiB backup locally, with mtools installed:
 
@@ -77,7 +80,7 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
 
 ### Installing the standalone skill (hand to another agent)
 
-The release also attaches `opd2515-ipados27-install-skill-0.1.6.2-r1.zip`. Unzip it and give
+The release also attaches `opd2515-ipados27-install-skill-0.1.6.3-r1.zip`. Unzip it and give
 the directory to the agent; `release.json` pins the matching release tarball URL and
 SHA-256. The agent runs the same commands. The skill is also present inside the release
 tarball at `skills/opd2515-ipados27-install/`.

@@ -1,0 +1,64 @@
+Subject: [EXPERIMENT] Notify OPD2515 DCVS on the first eligible direct touch
+SPDX-License-Identifier: BSD-2-Clause-Patent
+Motivation: https://github.com/yzddmr6/onepluspad-2pro-macos/commit/613ffad7dee2a08f7fd848b87bbac38260ba89b7
+Independent implementation for OPD2515 iPadOS. No A830 commands or clock tables.
+Base: 0.1.6.2 ag01. For an isolated experiment only, not a release default.
+
+--- a/board/opd2515/package/Opd2515GpuProbe.cpp
++++ b/board/opd2515/package/Opd2515GpuProbe.cpp
+@@ -5032,6 +5032,27 @@
+     statPublish();
+ }
+ 
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++// Experimental. Notify only the existing DCVS worker after a quiet period.
++// No GPU register, HFI, power-domain or clock changes in the HID callback.
++// The worker recomputes input activity, thermal limits and votes normally.
++void opd2515_gpu_hint_cold_touch(uint64_t nowAbs, uint64_t priorHidAbs) {
++    if (nowAbs == 0ULL || nowAbs <= priorHidAbs) return;
++    if (priorHidAbs != 0ULL) {
++        uint64_t dtNs = 0ULL;
++        absolutetime_to_nanoseconds(nowAbs - priorHidAbs, &dtNs);
++        if (dtNs < opd2515_power::kUiInputHoldGpuMs * NSEC_PER_MSEC) return;
++    }
++    if (!__atomic_load_n(&gApiUp, __ATOMIC_ACQUIRE) ||
++        !__atomic_load_n(&gGpuDcvsOn, __ATOMIC_ACQUIRE) ||
++        !__atomic_load_n(&gGpuDcvsWant, __ATOMIC_ACQUIRE) ||
++        opd2515_buttons_is_screen_off()) return;
++    if (__atomic_load_n(&gCurGpuOpp, __ATOMIC_RELAXED) >= opd2515_power::kGpuColdWakeLowOpp &&
++        !__atomic_load_n(&gGpuMinbwActive, __ATOMIC_ACQUIRE)) return;
++    thread_wakeup(reinterpret_cast<event_t>(&gGpuDcvsEvt));
++}
++#endif
++
+ void opd2515_gpu_set_dcvs(int on) {
+     __atomic_store_n(&gGpuDcvsWant, on ? 1u : 0u, __ATOMIC_RELEASE);
+     thread_wakeup(reinterpret_cast<event_t>(&gGpuDcvsEvt));
+--- a/board/opd2515/package/Opd2515TouchHid.cpp
++++ b/board/opd2515/package/Opd2515TouchHid.cpp
+@@ -63,6 +63,9 @@
+ #endif
+ extern void opd2515_buttons_set_display_rotation(uint32_t rot, int dynamicVol);
+ extern void opd2515_gov_wake_on_input(uint64_t nowAbs);
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++extern void opd2515_gpu_hint_cold_touch(uint64_t nowAbs, uint64_t priorHidAbs);
++#endif
+ volatile uint64_t opd2515_ui_touch_abs      = 0;
+ volatile uint64_t opd2515_ui_hid_abs        = 0;
+ volatile uint64_t opd2515_last_hid_inject_us = 0;
+@@ -1237,9 +1240,15 @@
+             return;
+         }
+         const uint64_t now = mach_absolute_time();
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++        const uint64_t priorHidAbs = __atomic_load_n(&opd2515_ui_hid_abs, __ATOMIC_RELAXED);
++#endif
+         __atomic_store_n(&opd2515_ui_hid_abs, now, __ATOMIC_RELEASE);
+         __atomic_store_n(&opd2515_last_hid_inject_us, ns / 1000ULL, __ATOMIC_RELEASE);
+         opd2515_gov_wake_on_input(now);
++#if !defined(XNU_TARGET_OS_OSX) || !XNU_TARGET_OS_OSX
++        if (count > 0u && cancelMask == 0u) opd2515_gpu_hint_cold_touch(now, priorHidAbs);
++#endif
+         gate->runAction(&Opd2515TouchHid::submitAction, report,
+                         reinterpret_cast<void *>(uintptr_t(kTouchReportLen)),
+                         reinterpret_cast<void *>(static_cast<uintptr_t>(stampAbs)));

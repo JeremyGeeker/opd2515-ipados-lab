@@ -1,12 +1,14 @@
 # OPD2515 当前问题与验收方法
 
+**2027-01-01** · [抖音首帧停住 #6](release-0.1.6.3.md) 已在 v0.1.6.3 nt04 临时启动中复测通过。普通安装不启用此插件。
+
 适用于 OPD2515 的 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。全屏版 v0.1.6.2 已写入 NEXT，沿用 ag01 内核及 219eddb 运行层。同一设备先保留 Stable，再改为单版本，两轮均可脱线进入桌面。第三次脱线启动确认新标题 `iPad OS - v0.1.6.2` 显示完整。详见[实机验收](release-0.1.6.2.md#两轮脱线启动)和[单版本回退条件](release-0.1.6.2.md#启动与回退)。
 
 > **以下为既往版本记录。** v0.1.6 的 OPD 更新与 Mac 桥接已搁置，本版不提供更新 IPA。
 >
 > 2026-12-30 晚更新（v0.1.5，历史）：新增 [一键安装 Agent Skill](oneclick-install.md) 与 `patches/0004-wechat-8.0.81-text-fixups.patch`，微信 8.0.81 修复改由 skill 每次构建自动应用并在 ADT 中校验。**issue [#7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7) 的四类外部设备问题已在 v0.1.5 的 skill 中修复**：全新 Data 的 `0061` 标记前置改为 first-time 流程（默认 STABLE、不默认 NEXT；写新 SHNGROOT 时手动选 INIT 一次，再基线 STABLE 首次启动，之后才升级 Next；**0061 内核逻辑未改，标记前置保留**）、跨机 kernel/UUID/vroot（始终本地重编 + 6 文件 `esp-update` 含本次 vroot）、`daemons` 目录顺序、干净 base addon 缺 `xpc/launchd.plist(.sig)`（从本机解密 24A446 OS 镜像提取并 4 KiB detached 签名；跨工具链 CDHash 默认记录差异，`--strict-cdhashes` 仅强制四个 AppleAuthStore 参考 CDHash，launchd 缓存因 job 数不同只记录）。**边界：v0.1.5 尚未在第二台干净设备 + 新 IPSW 上完成端到端硬件验证；BL 解锁与 p16 创建（§3.3）仍人工；维护者设备未写入 v0.1.5。** 详见[外部设备安装问题（issue #7）](#外部设备安装问题issue-7v015-已修复)与 [oneclick-install.md](oneclick-install.md)。
 >
-> 2026-12-30 晚更新（v0.1.4）：维护者设备已升级 p17 Next 到 v0.1.1 内核 + AppleAuthStore 219eddb 运行层 + 微信修复 ADT（`82df2c4c…`）；**#4 微信 8.0.81 启动崩溃已修复并关闭**，**#5 哔哩哔哩视频播放已解决并关闭**；剩余已知问题为 **#6 抖音卡首帧**、**QQ 飞车下载提示“设备不兼容”**、**自带 Music 无法正常播放**。微信修复细节见 [wechat-8.0.81.md](wechat-8.0.81.md)。
+> 2026-12-30 晚更新（v0.1.4）：维护者设备已升级 p17 Next 到 v0.1.1 内核 + AppleAuthStore 219eddb 运行层 + 微信修复 ADT（`82df2c4c…`）；**#4 微信 8.0.81 启动崩溃已修复并关闭**，**#5 哔哩哔哩视频播放已解决并关闭**；当时待处理的有 **#6 抖音卡首帧**、**QQ 飞车下载提示“设备不兼容”**、**自带 Music 无法正常播放**。微信修复细节见 [wechat-8.0.81.md](wechat-8.0.81.md)。
 >
 > 此前记录（保留）：AppleAuthStore Phase 2 已打通原生 App Store 的登录、购买、下载、安装与启动；机主实测王者荣耀 **120 FPS** 流畅运行；Phase 2 运行层已写入 p17 Next 槽并完成持久启动验证（登录会话与已安装应用保留）。最新结果与配置见 [商店 Phase 2 实测](store-phase2.md) 与 [p17 持久化记录](p17-persist.md)。下方「商店连接与登录」保留此前失败记录。
 >
@@ -20,7 +22,7 @@
 | 已完成 | [显示唤醒](display-wake.md) / [应用索引](app-index.md) | wakeroll02 三次启动（两次全程拔线）亮屏恢复与解锁通过；三次均应用可打开、索引匹配备份成功；v0.1.1 内核已在本机 NEXT 实机启动验证 | 已由机主实测；连续十次/整夜/低电量与索引根因仍待后续（见 [wakeroll02 验证](wakeroll02-verification.md)） |
 | 已完成 | [#4 微信 8.0.81 启动崩溃](#4-微信-8081-启动崩溃) | 16 KiB 回调跳板模板与 4 KiB 页内核不兼容；加入两条 `WeChat` `text_fixups` 并重建 ADT 后启动到登录页、无新崩溃 | 机主确认修复成功；[微信修复记录](wechat-8.0.81.md) |
 | 已完成 | [#5 哔哩哔哩 9.25.1 视频无法播放](#5-哔哩哔哩-9251-视频无法播放) | renderer=0 补丁包（AVSampleBufferDisplayLayer/系统合成）在 B 站 HD 3.75.2 与通用版 9.25.1 播放正常 | 机主确认；issue #5 已关闭 |
-| 跟踪中 | [#6 抖音 41.7.0 卡首帧](#6-抖音-4170-卡首帧) | 41.7.0；声音正常、首帧可见但画面停住；冻结时 spindump 显示首帧后 TTVideoEngine 未继续提交新帧，`render-pipeline-label` 实验无效并已回滚 | 见 [issue #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)；下一步覆盖全部 commit/present、VideoToolbox 回调与解码/送显区分 |
+| 临时版通过 | [#6 抖音 41.7.0 卡首帧](#6-抖音-4170-卡首帧) | 首开、换片、返回第一条、重新打开均正常 | [nt04 验证与回退](release-0.1.6.3.md) |
 | 已修复（skill，端到端待验证） | [外部设备安装问题（#7）](#外部设备安装问题issue-7v015-已修复) | v0.1.5 修复四类外部设备问题：首次 Data 的 0061 标记前置流程、跨机 kernel/UUID/vroot、`daemons` 目录顺序、干净 base addon 的 launchd 缓存与跨工具链 CDHash；**尚未**在第二台干净设备 + 新 IPSW 上端到端验证 | 见该节与 [issue #7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7) |
 | 跟踪中 | [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10) | 社区反馈，仍 open；本页与 v0.1.5/v0.1.6 未展开处理 | 见 issue #10 |
 | 跟踪中 | [#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) | 社区反馈，仍 open；本页与 v0.1.5/v0.1.6 未展开处理 | 见 issue #11 |
@@ -53,9 +55,9 @@
 
 断开耳机与蓝牙音频，用语音备忘录录轻敲声，录音中熄屏一次，唤醒后再敲两次并回放。临时启动记录到 2,723 个处理周期，写入 NEXT 后首轮脱线启动记录到 2,922 个周期。两次增益后均有信号，掉样和溢出均为 0，机主均能听到前后两段声音。详见[录音计数](release-0.1.6.2.md#音频与微信)。尚未逐项复核报告中的路由 API 返回值、所有语音输入客户端或其他机型。复测只需记录计数和结果，不要上传录音。
 
-## 应用兼容问题（2026-12-30，最新状态）
+## 应用兼容问题
 
-以下问题属于应用/自研运行时与当前 OPD2515 iPadOS 27 环境的兼容性，不是 App Store 购买/下载/安装链路。当前状态：#4 微信、#5 哔哩哔哩已解决并关闭；#6 抖音仍 open；QQ 飞车与自带 Music 为已知问题。
+以下问题属于应用/自研运行时与当前 OPD2515 iPadOS 27 环境的兼容性，不是 App Store 购买/下载/安装链路。当前状态：#4 微信、#5 哔哩哔哩已解决并关闭；#6 抖音在 nt04 实测通过；QQ 飞车与自带 Music 为已知问题。
 
 ### #4 微信 8.0.81 启动崩溃
 
@@ -75,11 +77,11 @@
 ### #6 抖音 41.7.0 卡首帧
 
 - Issue：[#6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6)。
-- **当前现象（2026-12-30 晚）**：41.7.0 有声音、首帧可见，但画面停在该视频第一帧；弹幕/评论/UI 正常。
+- **原始现象（2026-12-30 晚）**：41.7.0 有声音、首帧可见，但画面停在该视频第一帧；弹幕/评论/UI 正常。
 - **已确认**：App Store 安装、启动与音频正常，无 Aweme 崩溃报告；VT 探测 H.264/HEVC/AV1 硬解均可用，系统 AVPlayer H.264 可显示，王者荣耀 120 FPS；Aweme 包含 `TTFFmpeg`、`bytevc0/bytevc1enc`、`libvcn`、`AWEDemaciaPlayer`、`AWEMediumVideoImpl`、`AWEVideoFeed`、`ByteBenchCol-Metal` 等自研视频栈。
 - **受控 spindump（冻结时 3 秒采样）**：`m2v-*` GPU 工作线程已空闲 33.6 秒；Aweme 无线程阻塞在 `NativeAdrenoMetal`；`VDecod2/VOutle2/Playe2/AOutle2`、Looper 与 VideoToolbox 回调均在条件等待，主线程空闲。结论：首帧后 TTVideoEngine 未再向 Metal 前端提交新帧，问题在解码/播放/显示链路，而非 PSO 标签或驱动等待。
 - **实验**：已构建并实机测试含 `render-pipeline-label` 与 video-stats 的运行层，未改善，已完整回滚至 219eddb 运行层。
-- **下一步**：扩展统计覆盖全部 commit/present、`nextDrawable`/绑定与 VideoToolbox 解码回调，区分“不再解码”与“解码但不送显”。
+- **2027-01-01 复测通过**　[nt04](release-0.1.6.3.md) 仅让进程名 `Aweme` 使用 NativeMetal-A829。重开前后的视频都能继续播放。旧采样只描述当时的停顿，仍无法确定最初停在解码、提交还是显示环节。若再次出现，请在 #6 写明抖音版本、系统版本、是否启用 nt04 和触发步骤。
 
 ### QQ 飞车无法下载
 
@@ -140,7 +142,7 @@ AppleAuthStore Phase 2 已在本机打通原生 App Store 的登录、购买、�
 - **修复**：把 AMS/SS 设备标识对齐到 `store_guid`；默认配置 `guid`。购买重试恢复 200，之后由正常的 `AppInstallDownloadTask` 下载并安装。
 - **实测**：王者荣耀安装成功并实测 **120 FPS** 流畅运行；QQ 音乐完整可用；抖音可运行（后确认卡首帧，见 #6）；微信/哔哩哔哩后续已通过各自修复解决（见上）。
 - **持久化**：v0.1.0 时将 p17 Next 槽更新为 Phase 2 运行层，全盘回读 SHA-256 `930f40c5…`；重启后 `boot=esp`、内核 `a37fbc5a-8c066d76`，六个商店/账号进程均加载 `guid` 对齐，账号会话保持活跃，已安装应用保留。Stable 槽保持原版回退。2026-12-30 晚已进一步升级到 **v0.1.1 + 219eddb + 微信修复 ADT**（p17 `7ec6ac0d…`）；当前状态见文首与 [微信修复记录](wechat-8.0.81.md)。
-- **边界**：抖音卡首帧（#6）、QQ 飞车下载不兼容、自带 Music 无法正常播放与收据 `Code=5002` 属应用/系统兼容或后续验证项，不影响“购买、下载、安装”结论。微信（#4）与哔哩哔哩（#5）已分别修复。
+- **当时的边界**：抖音卡首帧（#6，现已在 nt04 通过）、QQ 飞车下载不兼容、自带 Music 无法正常播放与收据 `Code=5002` 属应用/系统兼容或后续验证项，不影响“购买、下载、安装”结论。微信（#4）与哔哩哔哩（#5）已分别修复。
 - 上游修复：[UniXNU/AppleAuthStore #13](https://github.com/UniXNU/AppleAuthStore/pull/13)；本仓库补丁 [0003-apple-auth-store-guid-align.patch](../patches/0003-apple-auth-store-guid-align.patch)。
 
 ## 商店连接与登录

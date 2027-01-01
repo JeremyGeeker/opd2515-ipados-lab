@@ -1,0 +1,82 @@
+--- a/board/opd2515/package/Opd2515AgxAccelerator.cpp
++++ b/board/opd2515/package/Opd2515AgxAccelerator.cpp
+@@ -4300,13 +4300,36 @@
+  * nobody). Still off unless the line has the word: nothing is built in. 10 bytes on the line, not the 21 of
+  * agx-nmv2=WindowServer.
+  */
++/* PE_parse_boot_arg_str stops at whitespace. Keep exact matches first.
++ * Only the NMv2 list accepts '_' for a space in the process basename. */
++static bool
++agx_nmv2_name(const char * list, const char * name)
++{
++	char token[33];
++	bool changed = false;
++
++	if (agx_list_has(list, name)) {
++		return true;
++	}
++	if (strlcpy(token, name, sizeof(token)) >= sizeof(token)) {
++		return false;
++	}
++	for (char * p = token; *p; ++p) {
++		if (*p == ' ') {
++			*p = '_';
++			changed = true;
++		}
++	}
++	return changed && agx_list_has(list, token);
++}
++
+ __attribute__((noinline)) static bool
+ agx_nmv2(const char * name)
+ {
+ 	char list[192];
+ 
+ 	return agx_nmfb_live.off == 0 && name[0] != '\0' && PE_parse_boot_arg_str("agx-nmv2", list, sizeof(list)) &&
+-	       ((list[0] == '/' && list[1] == '\0') || agx_list_has(list, name));      /* (off: NMR (b), above) */
++	       ((list[0] == '/' && list[1] == '\0') || agx_nmv2_name(list, name));    /* (off: NMR (b), above) */
+ }
+ 
+ /*
+@@ -4446,6 +4469,17 @@
+ 	return kIOReturnSuccess;
+ }
+ 
++/* A successful property response, not proof of a successful userspace load. */
++static void
++agx_nmv2_selected_once(void)
++{
++	static volatile UInt32 told;
++
++	if (OSCompareAndSwap(0, 1, &told)) {
++		IOLog("agx: nmv2 route selected\n");
++	}
++}
++
+ /*
+  * who looks for the plug-in: Metal's discovery reads MetalPluginName in every process that asks for a device. For an agx-nmv2
+  * process (above) the answer to MetalPluginName / MetalPluginClassName is NativeMetal's (returned, retained), and the line
+@@ -4480,7 +4514,12 @@
+ 		    kAGXPluginName : kAGXPluginClassName) : "", route == 2 ? " (NativeMetal)" : "",
+ 		    agx_is_render_server(name, sizeof(name)) ? " [render server]" : "");
+ 	}
+-	return routed ? const_cast<OSSymbol *>(OSSymbol::withCStringNoCopy(nm)) : NULL;
++	OSObject * answer = routed ? const_cast<OSSymbol *>(OSSymbol::withCStringNoCopy(nm)) : NULL;
++
++	if (answer != NULL) {
++		agx_nmv2_selected_once();
++	}
++	return answer;
+ }
+ 
+ OSObject *
+@@ -4531,6 +4570,9 @@
+ 	ok = agx_set(table, "MetalPluginName", "NMAdrenoMetal") && agx_set(table, "MetalPluginClassName", "NMAdrenoMetalDevice") &&
+ 	    table->serialize(s);
+ 	OSSafeReleaseNULL(table);
++	if (ok) {
++		agx_nmv2_selected_once();
++	}
+ 	/* (agx_note_read's line, so its format is shared) */
+ 	if (ok && OSIncrementAtomic(&agx_reads) < 24) {
+ 		IOLog("agx: %s reads %s%s%s%s\n", name, "all properties", ": ", "NMAdrenoMetal", "");
