@@ -77,3 +77,4 @@
 !/tools/cloud19/
 !/tools/cloud19/*.py
 !/tools/cloud19/setup-macos.sh
+!/tools/cloud19/release.sha256

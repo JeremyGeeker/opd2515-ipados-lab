@@ -2,9 +2,9 @@
 
 2026-12-31 · OPPO Pad Mini（OPD2515）· iPadOS 27.0.1（24A446）
 
-**v0.1.6.3 的[抖音兼容修复](docs/release-0.1.6.3.md)须单独构建。** 先确认有 Mac 和已验证的 v0.1.6.2 本机回退路径。常规安装器继续部署 ag01。不要将 nt04 临时镜像用于 p17 更新，旧任务请保留备份，另选新的 `--work` 与 `--state-dir`。
+**v0.1.6.3 r2** 使用机内 ag01，默认配置[抖音专用插件和运动传感器节点](docs/release-0.1.6.3.md)。旧任务请保留备份并另选新的 `--work` 和 `--state-dir`。仅用于历史对照的 nt04 临时镜像不能写到 p17。
 
-**先看[机内部署与三次脱线验收](docs/release-0.1.6.2.md)。** 前两轮验证双版本和单版本，NEXT 标题均为 `0.1.6.2`。第三轮只改标题，确认 `iPad OS - v0.1.6.2` 完整显示并进入桌面。内核版本保持不变。手工验证结果不涵盖 r1 自动化全流程。
+**先看[机内部署与三次脱线验收](docs/release-0.1.6.2.md)。** 前两轮验证双版本和单版本，NEXT 标题均为 `0.1.6.2`。第三轮只改标题，确认 `iPad OS - v0.1.6.2` 完整显示并进入桌面。内核版本保持不变。手工验证结果不涵盖 r2 自动化全流程。
 
 无自备 Mac 时，见[Windows 与个人私有云构建](docs/cloud-build.md)。此路径只打包常规安装目标，上传前须取得设备所有人对个人私仓处理固件和 Actions 费用的授权。
 
@@ -25,12 +25,13 @@
 | 原生 App Store 登录、获取/购买、下载、安装（免费应用） | ✅ 已实测 | [商店 Phase 2 实测](docs/store-phase2.md) |
 | 王者荣耀 | 横屏满屏，摇杆和技能触控正常 | 本次核对窗口和操作，历史版本报告的 120 FPS 本轮未重测 |
 | QQ 音乐 `com.tencent.QQMusic` | ✅ 完整可用 | 购买 → 下载 → 安装 → 打开/播放正常（`guid,dt,ua` 模式） |
-| 抖音 `com.ss.iphone.ugc.Aweme` | nt04 临时版通过 | 41.7.0 首开、换片、返回和重开均正常。[实测条件及回退](docs/release-0.1.6.3.md) |
+| 抖音 `com.ss.iphone.ugc.Aweme` | 机内版通过 | 41.7.0 首开、换片、返回和重开均正常。[实测与回退](docs/release-0.1.6.3.md) |
 | 微信 8.0.81 | [启动和登录后崩溃](docs/wechat-8.0.81.md) | 先前隔离版完成登录，本轮已登录账户主界面与通讯录切换正常 |
 | 哔哩哔哩通用版 9.25.1 | 临时版上下各 57 像素黑边降到 0 | 机内首轮窗口达到 840 × 1260 点，第二轮机主确认满屏。历史 #5 见[应用兼容记录](docs/known-issues.md) |
 | 内置麦克风 | 语音备忘录跨熄屏连续录音，回放有声 | 机内首轮处理 2,922 个周期，输入未静音，掉样和溢出均为 0。单版本复测未重复录音 |
 | QQ / 英雄联盟手游 | ✅ 运行未发现异常 | 机主确认 |
-| QQ 飞车 / 自带 Music | ⚠️ 已知问题 | QQ 飞车下载提示“设备不兼容”；自带 Music 无法正常播放 |
+| 加速度计与陀螺仪 | 机内版通过 | 系统能力和 Core Motion 两路回调均已核验 |
+| QQ 飞车 / 自带 Music | 待继续验证 | 临时版 QQ 飞车「获取」已可点，未验下载；自带 Music 仍有播放问题 |
 | 显示唤醒（issue #1） | ✅ 已修复并实机验证 | 补丁 0001；wakeroll02 三次启动（两次全程拔线）恢复画面并解锁；v0.1.1 已在本机 NEXT 实机启动验证。[验证记录](docs/wakeroll02-verification.md) |
 | 应用索引（issue #2） | ✅ 已修复并三轮验证 | XNU 补丁 0061；三次启动均 8 应用/16 项文件通过、`matched=1 saved=1 failed=0 roll=1`；v0.1.1 已在本机 NEXT 实机启动验证。[验证记录](docs/wakeroll02-verification.md) |
 | 机内 NEXT | 23 条规则，1,410 字节 | 全屏配置已写入。双版本、单版本及改名后三次脱线启动均能进入桌面 |
@@ -70,11 +71,11 @@
 | `tools/check_apps.py`、`tools/check_store.py`、`tools/check_wake.py`、`tools/make_app_probe.py` | 只读检查与唤醒回归工具（`check_wake.py --fetch` 需要网络） |
 | `tests/` | 主机回归测试（含一键安装、`test_opd_bridge.py`、`test_opd_update_ipa.py`、补丁应用、运行层辅助、`test_docs.py` 与 `test_probe.py` 等）；离线运行 |
 | `reference/unixnu.toml` | 生成首装过渡菜单的双入口参考。不要直接覆盖已有菜单 |
-| `reference/next-single.toml`、`reference/next-dual.toml` | r1 单版本和双版本菜单样例，按 §2.1 识别实际布局后对照 |
+| `reference/next-single.toml`、`reference/next-dual.toml` | r2 单版本和双版本菜单样例，按 §2.1 识别实际布局后对照 |
 | `.github/` | Issue 表单、PR 模板与 Host regression CI 配置 |
 | `UPSTREAM.md`、`upstreams.json`、`LICENSE` | 构建来源、版本校验与许可 |
 
-**下载**　选择 [v0.1.6.3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) 的 `opd2515-ipados-lab-0.1.6.3-r1.tar.gz` 或 `opd2515-ipados27-install-skill-0.1.6.3-r1.zip`。先核对对应的 SHA-256。下列命令在完整包解压目录 `opd2515-ipados-lab-0.1.6.3-r1/` 执行。GitHub 自动生成的源码归档没有发行清单。
+**下载**　选择 [v0.1.6.3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) 的 `opd2515-ipados-lab-0.1.6.3-r2.tar.gz` 或 `opd2515-ipados27-install-skill-0.1.6.3-r2.zip`。先核对对应的 SHA-256。下列命令在完整包解压目录 `opd2515-ipados-lab-0.1.6.3-r2/` 执行。GitHub 自动生成的源码归档没有发行清单。
 
 离线校验与自检（任何 Agent 都可以先执行；前三条不需要网络）：
 
@@ -104,14 +105,14 @@ python3 tools/check_docs.py
 - 内核内置 `PE_builtin_boot_args` 默认启用 `ios-auth-compat=1 ios-store-compat=1 unixnu-fp-pager=1`，不依赖 `unixnu.toml` 显式出现
 - 持久化配置：`/private/var/db/unixnu-auth/store_align.txt` = `guid`（数据卷上）；上游源码默认同样是 `guid`
 
-### 2.1 安装工具 r1 的菜单选择
+### 2.1 安装工具 r2 的菜单选择
 
 | 当前 p17 布局 | 升级完成时显示的版本 | 原 Stable 文件 |
 |---|---|---|
-| 单版本，11 个文件 | `iPad OS - v0.1.6.2` | 不补建 |
-| 单版本，16 个文件，含五个 Stable 文件 | `iPad OS - v0.1.6.2` | 保留，不添加菜单入口 |
-| 标准双版本，16 个文件 | `iPad OS - v0.1.6.2` 和 `STABLE` | 保留 |
-| 同一首次安装任务完成基线首启后 | `iPad OS - v0.1.6.2` | 保留，不显示入口 |
+| 单版本，11 个文件 | `iPad OS - v0.1.6.3` | 不补建 |
+| 单版本，16 个文件，含五个 Stable 文件 | `iPad OS - v0.1.6.3` | 保留，不添加菜单入口 |
+| 标准双版本，16 个文件 | `iPad OS - v0.1.6.3` 和 `STABLE` | 保留 |
+| 同一首次安装任务完成基线首启后 | `iPad OS - v0.1.6.3` | 保留，不显示入口 |
 
 工具不自动删除 Stable。实机第二轮的 11 文件布局来自单独、经授权的维护操作。若需恢复 Stable，先从第一层 `Normal Boot` 回 ColorOS，按[回退步骤](INSTALL_FROM_ZERO.md#74-回滚)核对本机备份。单版本没有可直接点选的 Stable。
 
@@ -139,7 +140,7 @@ python3 tools/check_docs.py
 
 > 写入须有机主授权，并已完成 BL 解锁、GBL 与 Root 验证。确认 ColorOS Root ADB 可用，已备妥匹配的运行层。已有 p17 的设备还要先备份当前 p17。条件不满足时停在检查阶段。
 
-> 推荐使用 [v0.1.6.3 发布页中的 r1 安装工具](docs/oneclick-install.md)。首次安装和已有 NEXT 的升级顺序不同。按[安装指南](INSTALL_FROM_ZERO.md)选择路线。
+> 推荐使用 [v0.1.6.3 发布页中的 r2 安装工具](docs/oneclick-install.md)。首次安装和已有 NEXT 的升级顺序不同。按[安装指南](INSTALL_FROM_ZERO.md)选择路线。
 
 ### Step 0 — 离线校验（所有 Agent 必做）
 
@@ -151,12 +152,12 @@ python3 tools/check_docs.py
 
 遇到校验失败先排除版本或文件不匹配。可选的 `python3 tools/check_wake.py --fetch` 需要网络。
 
-**工具入口**　r1 使用新的 `--work` 和 `--state-dir`。保留旧任务与备份，不复用旧菜单和构建缓存。以下命令在完整发行包根目录运行。同一任务后续仍须指定同一对目录。
+**工具入口**　r2 使用新的 `--work` 和 `--state-dir`。保留旧任务与备份，不复用旧菜单和构建缓存。以下命令在完整发行包根目录运行。同一任务后续仍须指定同一对目录。
 
 ```sh
 tool="$PWD/skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py"
-work="$HOME/opd2515-work-r1"
-state="$HOME/opd2515-oneclick-r1"
+work="$HOME/opd2515-work-r2"
+state="$HOME/opd2515-oneclick-r2"
 python3 -B "$tool" doctor --device --work "$work" --state-dir "$state"
 python3 -B "$tool" run --work "$work" --state-dir "$state" \
   --ipsw /path/to/iPadOS_27.0.1_24A446_Restore.ipsw
@@ -204,7 +205,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 
 ### Step 7 — 重启验收与交接
 
-完成初始化后，拔线关机，按住音量上再按电源。出现 `Entering Boot Menu` 后松开，选择 `iPadOS 27`。确认第二层的 `iPad OS - v0.1.6.2` 自动启动。按[验收步骤](INSTALL_FROM_ZERO.md) §8 检查实际内核、活动设备树、应用索引、锁屏唤醒及商店状态，再分别复测王者荣耀、哔哩哔哩、录音和微信。异常时按 §7.4 核对当前布局和本机备份。
+完成初始化后，拔线关机，按住音量上再按电源。出现 `Entering Boot Menu` 后松开，选择 `iPadOS 27`。确认第二层的 `iPad OS - v0.1.6.3` 自动启动。按[验收步骤](INSTALL_FROM_ZERO.md) §8 检查实际内核、活动设备树、应用索引、锁屏唤醒及商店状态，再分别复测王者荣耀、哔哩哔哩、录音和微信。异常时按 §7.4 核对当前布局和本机备份。
 
 > 首装时若出现 `[opd-index] skipped precheck` 或 `ls_status=-3`，先复核基线首次启动及 `ls-store-rebuilt-4` 标记。不要在已安装的单版本设备上重复执行 INIT。详见 [issue #7](docs/known-issues.md#外部设备安装问题issue-7v015-已修复)。
 
@@ -212,11 +213,11 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 
 ## 5. 仍需完成（Handoff TODO）
 
-1. 对照[机内实测](docs/release-0.1.6.2.md)，继续核验 r1 自动化首装、单版本和双版本升级、长待机及多轮唤醒。
+1. 对照[机内实测](docs/release-0.1.6.2.md)，继续核验 r2 自动化首装、单版本和双版本升级、长待机及多轮唤醒。
 2. 在另一台干净设备和新 IPSW 上验证整套工具。SenPlayer、微信输入法、第三方语音客户端、微信通话与支付需单独验收。
 3. 在持久启动状态下再下载/安装一个免费 App，补齐“重启后新下载/安装”验收。
 4. 多轮重启与长时间稳定性；核对登录会话、收据持久化与应用更新。
-5. 已解决：#4 微信启动崩溃（见 [微信修复记录](docs/wechat-8.0.81.md)）与 #5 哔哩哔哩视频播放；#7 的四类外部设备问题已在 v0.1.5 skill 中修复（设备端到端待验证）。抖音卡首帧（#6）在 nt04 临时版复测通过。待处理的有 QQ 飞车下载提示设备不兼容、自带 Music 无法正常播放；社区 #10 AirDrop 与 #11 多账号 FairPlay 仍 open、本版未处理；均属应用/系统兼容或应用自研运行时问题，非商店链路。
+5. 已解决：#4 微信启动崩溃（见 [微信修复记录](docs/wechat-8.0.81.md)）与 #5 哔哩哔哩视频播放；#7 的四类外部设备问题已在 v0.1.5 skill 中修复（设备端到端待验证）。抖音卡首帧（#6）在机内正式版复测通过。待处理的有 QQ 飞车安装和运行验证、自带 Music 无法正常播放；社区 #10 AirDrop 与 #11 多账号 FairPlay 仍 open、本版未处理；均属应用/系统兼容或应用自研运行时问题，非商店链路。
 6. 付费购买/订阅/内购、未登录浏览商店未验证。
 7. 应用索引旧缓存跨启动失效的根因；`0061` 的 `ls-store-rebuilt-4` 标记前置仍保留（流程已由 skill 固化）；唤醒的连续十次/整夜/低电量/全亮度范围。
 8. 如需公开、可独立重建的完整运行层：把设备 token 从运行层剥离/改为可配置，并产出不含 token 的 addon/trust 重建流程；本发布有意未包含。
@@ -257,7 +258,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 
 ## English quick summary (for agents)
 
-- **v0.1.6.3, tooling revision r1.** The installer keeps the v0.1.6.2 baseline. The [Aweme fix](docs/release-0.1.6.3.md) needs a separate RAM build. Use new work and state directories. Build the kernel, device tree, vroot and matching runtime locally. The v0.1.6 updater remains shelved.
-- Apply the 172 XNU series and the four ag01 board changes. Apply the WeChat board patch before the display patch. The final 24A446 configuration contains 23 entries, including the two display rules and the two WeChat rules.
-- The full-screen build booted without USB three times. The first two boots used the title `0.1.6.2`, first with two iPadOS entries and then with one. After a manual title-only change, the third boot displayed `iPad OS - v0.1.6.2` in full and reached the desktop. The complete r1 installer still needs hardware validation.
+- **v0.1.6.3, installer r2.** The final NEXT build uses ag01 with the Aweme-only A829 driver and two sensor nodes. See [tests and rollback](docs/release-0.1.6.3.md). Use fresh work and state directories. Build the kernel, device tree, vroot and matching runtime locally.
+- Apply the 172 XNU series and the four ag01 board changes. Apply the WeChat board patch before the display patch. The final 24A446 configuration contains 23 entries, including the two display rules and the two WeChat rules. Then apply the two sensor nodes and verify their HID usages separately from the 23 rules.
+- The full-screen build booted without USB three times. The first two boots used the title `0.1.6.2`, first with two iPadOS entries and then with one. After a manual title-only change, the third boot displayed `iPad OS - v0.1.6.2` in full and reached the desktop. The complete r2 installer still needs hardware validation.
 - Inspect a complete local p17 backup before updating. Keep existing single or dual layouts and leave any Stable files intact. A fresh installation first boots Stable, then shows only the new version after the initial NEXT update. For unsupported layouts, stop and check the [recovery instructions](INSTALL_FROM_ZERO.md#74-回滚).

@@ -7,6 +7,11 @@ import contextlib
 import hashlib
 import importlib.util
 import json
+import os
+import plistlib
+import runpy
+import struct
+import zlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -90,10 +95,47 @@ action = "reset"
 '''
 
 
-def synthetic_adt(rules=None):
+motion = runpy.run_path(str(ROOT / "tests/test_motion_adt.py"))
+
+
+def synthetic_adt(rules=None, *, missing=False):
     default = [f"fixture,{x},aa,bb" for x in range(19)] + m.FULLSCREEN_RULES + m.WECHAT_RULES
     data = ("\0".join(default if rules is None else rules) + "\0").encode()
-    return b"text-fixups".ljust(32, b"\0") + len(data).to_bytes(4, "little") + data
+    return motion["tree"](children=[motion["ACCEL"]] if missing else [motion["ACCEL"], motion["GYRO"]],
+                          others=[motion["node"](b"chosen", [(b"text-fixups", data)])])
+
+
+def synthetic_runtime(optional=True):
+    """Tiny non-executable layout fixture with one page and two resources."""
+    driver = m.aweme_runtime
+    info = plistlib.dumps({"CFBundleIdentifier": driver.IDENTIFIER,
+                           "CFBundleExecutable": driver.PLUGIN,
+                           "CFBundleShortVersionString": "0.1.6.3",
+                           "MetalPluginClassName": "NMAdrenoMetalDevice"})
+    resource = b"test resource"
+    ident = driver.IDENTIFIER.encode() + b"\0"
+    hashes = 40 + len(ident) + 3 * 32
+    total = 20 + hashes + 32
+    page = struct.pack("<12I", 0xfeedfacf, 0x100000c, 2, 8, 1, 16, 0, 0, 0x1d, 16, 48, total)
+    directory = struct.pack(">9I4B", 0xfade0c02, total - 20, 0, 0, hashes, 40, 3, 1, 48, 32, 2, 0, 12)
+    directory += ident + hashlib.sha256(resource).digest() + bytes(32)
+    directory += hashlib.sha256(info).digest() + hashlib.sha256(page).digest()
+    image = page + struct.pack(">5I", 0xfade0cc0, total, 1, 0, 20) + directory
+    digest = hashlib.sha256(directory).digest()[:20]
+    entries = [(name, 0o644, b"x") for name in sorted(driver.REQUIRED_BASE)]
+    entries.extend((f"fixture/{i}", 0o644, b"x") for i in range(96 - len(entries)))
+    if optional:
+        entries.extend((name, 0o755, b"x") for name in ("sbin/opd-debugd", "sbin/opd-debug-exec"))
+    entries.extend((driver.PREFIX + key, mode, value) for (key, mode), value in
+                   zip(driver.MODES.items(), (image, info, resource)))
+    blob = b""
+    for name, mode, data in entries:
+        key, packed = name.encode() + b"\0", zlib.compress(data)
+        blob += struct.pack("<IIQQ", len(key), mode, len(data), len(packed))
+        blob += key + bytes(-len(key) % 8) + packed + bytes(-len(packed) % 8)
+    addon = struct.pack("<8sIIQ", b"NGPUADD2", len(entries), 0, 24 + len(blob)) + blob
+    trust = struct.pack("<III", 2, 12, 36) + bytes(24 + 20) + struct.pack("<I", 1) + digest + bytes((2, 0, 0, 0))
+    return addon, trust
 
 
 class FullscreenTests(unittest.TestCase):
@@ -102,7 +144,7 @@ class FullscreenTests(unittest.TestCase):
         rules = m.adt_rules(blob)
         self.assertEqual(len(rules), 23)
         self.assertEqual(rules[-4:], m.FULLSCREEN_RULES + m.WECHAT_RULES)
-        for invalid in [blob[:-1], blob + blob, synthetic_adt(rules[:19] + rules[-2:]),
+        for invalid in [blob[:-1], blob + blob, synthetic_adt(missing=True), synthetic_adt(rules[:19] + rules[-2:]),
                         synthetic_adt(rules[:19] + rules[-2:] + rules[19:21]),
                         synthetic_adt([rules[-1]] + rules[1:])]:
             with self.assertRaises(m.SafetyError):
@@ -113,14 +155,15 @@ class FullscreenTests(unittest.TestCase):
         for variant in ("single", "dual"):
             expected = (ROOT / f"reference/next-{variant}.toml").read_bytes()
             self.assertEqual(m.next_menu(source, variant), expected)
-            self.assertEqual(expected.count(b'title = "iPad OS - v0.1.6.2"'), 1)
+            self.assertEqual(expected.count(b'title = "iPad OS - v0.1.6.3"'), 1)
+            self.assertEqual(expected.count(m.menu.AWEME_FLAGS.encode()), 1)
             self.assertEqual(b'ipados-stable' in expected, variant == "dual")
             with self.assertRaises(m.SafetyError):
                 m.next_menu(source + b"extra", variant)
 
     def test_same_version_old_revision_cannot_skip_upgrade(self):
         with tempfile.TemporaryDirectory() as td:
-            (Path(td) / "state.json").write_text(json.dumps({"release_version": m.SKILL_VERSION}))
+            (Path(td) / "state.json").write_text(json.dumps({"release_version": m.SKILL_VERSION, "installer_revision": "r1"}))
             with self.assertRaises(m.UsageError):
                 m.Context(argparse.Namespace(work=td, state_dir=td))
 
@@ -130,6 +173,111 @@ class FullscreenTests(unittest.TestCase):
             (root / "state.json").write_text(json.dumps({"release_version": "0.1.6"}))
             with self.assertRaises(m.UsageError):
                 m.Context(argparse.Namespace(work=td, state_dir=td))
+
+
+class AwemeTests(unittest.TestCase):
+    def test_metadata_and_overrides(self):
+        meta = json.loads((SCRIPT.parents[1] / "release.json").read_text())
+        m.check_release_metadata(meta)
+        standalone = dict(meta, bundled=False, tarball_sha256="f" * 64, tarball_bytes=2048)
+        m.check_release_metadata(standalone)
+        for key, wrong in (("version", "0.1.6.2"), ("installer_revision", "r1"),
+                           ("menu_title", "old"), ("tarball_url", "https://example.org/archive"),
+                           ("tarball_name", "old.tar.gz"), ("release_tarball_asset", "other.tar.gz"),
+                           ("motion_nodes", ["accel"]), ("aweme_args", []),
+                           ("tarball_sha256", ""), ("tarball_bytes", 0)):
+            with self.subTest(key=key), self.assertRaises(m.SafetyError):
+                m.check_release_metadata({**standalone, key: wrong})
+        with mock.patch.dict(os.environ, A829_REPO="a", MESA_REPO="m", AWEME_BUNDLE="b"):
+            args = m.build_parser().parse_args([])
+            self.assertEqual((args.a829_repo, args.mesa_repo, args.aweme_bundle), ("a", "m", "b"))
+            self.assertTrue(args.work.endswith("work-r2") and args.state_dir.endswith("oneclick-r2"))
+            override = m.build_parser().parse_args(["--a829-repo", "x", "--mesa-repo", "y", "--aweme-bundle", "z"])
+            self.assertEqual((override.a829_repo, override.mesa_repo, override.aweme_bundle), ("x", "y", "z"))
+
+    def test_pinned_sources_and_no_fallback(self):
+        rt = m.aweme_runtime
+        with tempfile.TemporaryDirectory() as td:
+            ctx = mock.Mock(state_dir=Path(td))
+            miss = (1, "", "")
+            hit = (0, rt.A829[1], "")
+            ctx.run_text.side_effect = [(0, "", ""), miss, (0, "", ""), hit]
+            repo = rt._repository(ctx, "a829", None, rt.A829, {})
+            self.assertEqual(repo, Path(td) / "sources/a829")
+            self.assertEqual(ctx.run_text.call_args_list[2].args[1][-5:],
+                             ["fetch", "--no-tags", "--depth=1", *rt.A829])
+            ctx.run_text.reset_mock()
+            ctx.run_text.side_effect = [miss]
+            with self.assertRaisesRegex(ValueError, "--mesa-repo"):
+                rt._repository(ctx, "mesa", td, rt.MESA, {})
+            self.assertEqual(ctx.run_text.call_count, 1)
+            ctx.run_text.side_effect = [(0, "", ""), miss, (0, "", ""), (0, "wrong", "")]
+            with self.assertRaisesRegex(ValueError, "--mesa-repo"):
+                rt._repository(ctx, "mesa", None, rt.MESA, {})
+
+    def test_use_local_driver_without_fetch_and_abort_on_build_error(self):
+        rt = m.aweme_runtime
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ctx = mock.Mock(state_dir=root, release_dir=root, work=root)
+            ctx.args.aweme_bundle = str(root / "NMAdrenoMetal.bundle")
+            with mock.patch.object(rt, "assemble", return_value="ok") as merge:
+                self.assertEqual(rt.prepare(ctx, root / "gpu", root / "trust"), "ok")
+                ctx.run_text.assert_not_called()
+                ctx.run_stream.assert_not_called()
+                merge.assert_called_once()
+                ctx.args.aweme_bundle = None
+                ctx.build_env.return_value = {"PATH": "/usr/bin"}
+                ctx.run_stream.return_value = (1, "failure")
+                with mock.patch.object(rt, "_repository", return_value=root), self.assertRaisesRegex(ValueError, "A829"):
+                    rt.prepare(ctx, root / "gpu", root / "trust")
+                merge.assert_called_once()
+                self.assertEqual(ctx.run_stream.call_args.args[1][1], str(root / "tools/nt04/driver/build.sh"))
+
+    def test_runtime_inventory_cannot_be_replaced_by_same_count(self):
+        for optional in (False, True):
+            addon, trust = synthetic_runtime(optional=optional)
+            for name in ([b"addons/NativeAdrenoMetal.publish", b"xpc/launchd.plist"] +
+                         ([b"sbin/opd-debugd", b"sbin/opd-debug-exec"] if optional else [])):
+                wrong = addon.replace(name + b"\0", b"X" + name[1:] + b"\0")
+                self.assertNotEqual(wrong, addon)
+                with self.assertRaisesRegex(ValueError, "base inventory"):
+                    m.aweme_runtime.validate(wrong, trust)
+
+    def test_driver_and_manifest_match(self):
+        rt = m.aweme_runtime
+        addon, trust = synthetic_runtime()
+        self.assertEqual(rt.validate(addon, trust), trust[-24:-4].hex())
+        self.assertEqual(rt.validate(*synthetic_runtime(optional=False)), trust[-24:-4].hex())
+        wrong_name = addon.replace(b"NMAdrenoMetal.bundle", b"XXAdrenoMetal.bundle")
+        for a, t in ((addon[:24], trust), (wrong_name, trust), (addon, trust[:-1]),
+                     (addon, trust[:-24] + bytes(20) + trust[-4:]), (addon, b"")):
+            with self.assertRaises(ValueError):
+                rt.validate(a, t)
+        for item in rt.MODES:
+            files = rt._plugin(addon)
+            files[item] += b" " if item != rt.PLUGIN else b""
+            if item == rt.PLUGIN:
+                files[item] = files[item][:24] + b"x" + files[item][25:]
+            with self.assertRaises(ValueError):
+                rt._driver_digest(files)
+
+    def test_auth_failure_invalidates_old_package(self):
+        with tempfile.TemporaryDirectory() as td:
+            args = m.build_parser().parse_args(["auth", "--work", td, "--state-dir", td, "--force-auth"])
+            ctx = m.Context(args)
+            ctx.ensure_release = mock.Mock()
+            ctx.run_json = mock.Mock(return_value=(0, {"ok": True}))
+            ctx.mark_stage("auth")
+            ctx.mark_stage("package")
+            ctx.auth_runtime_dir.mkdir()
+            for name in (m.aweme_runtime.ADDON, m.aweme_runtime.TRUST):
+                (ctx.auth_runtime_dir / name).write_bytes(b"base")
+            with mock.patch.object(m.aweme_runtime, "prepare", side_effect=ValueError("no driver")), \
+                    self.assertRaises(m.BlockedError):
+                m.stage_auth(ctx)
+            self.assertFalse(ctx.stage_done("package"))
+            self.assertFalse(ctx.stage_done("auth"))
 
 
 class BoardConfigHelperTests(unittest.TestCase):
@@ -259,12 +407,13 @@ class LocalVerificationTests(unittest.TestCase):
         vroot.write_bytes(b"VROOT")
         for name in ("appsync-addon.bin", "appsync-owner-trust.bundle", "build_auth_runtime.json"):
             (auth / name).write_bytes(b"x")
+        addon, trust = synthetic_runtime()
         files = {
             "kernel-next.macho": kernel.read_bytes(),
             "kernel-next.macho.adt": adt.read_bytes(),
             "kernel-next.macho.vroot": vroot.read_bytes(),
-            "kernel-next.macho.gpuaddon": b"addon",
-            "kernel-next.macho.trustcache": b"trust",
+            "kernel-next.macho.gpuaddon": addon,
+            "kernel-next.macho.trustcache": trust,
             "unixnu.toml": (ROOT / "reference/next-single.toml").read_bytes(),
         }
         sums = []
@@ -284,9 +433,10 @@ class LocalVerificationTests(unittest.TestCase):
                     "vroot": str(vroot),
                     "vroot_sha256": hashlib.sha256(vroot.read_bytes()).hexdigest(),
                 },
-                "auth": {"status": "done", "addon_sha256": m.menu.sha(b"addon"),
-                         "trust_sha256": m.menu.sha(b"trust")},
+                "auth": {"status": "done", "addon_sha256": m.menu.sha(addon),
+                         "trust_sha256": m.menu.sha(trust)},
                 "patches": {"status": "done"},
+                "package": {"status": "done"},
             },
         }
         (state / "state.json").write_text(json.dumps(state_doc), encoding="utf-8")
@@ -305,6 +455,64 @@ class LocalVerificationTests(unittest.TestCase):
             res = m.verify_artifacts(ctx)
             self.assertFalse(res["ok"])
             self.assertTrue(any("WeChat" in e for e in res["errors"]))
+
+    def test_stale_or_failed_stage_cannot_verify(self):
+        with tempfile.TemporaryDirectory() as td:
+            ctx = self._make_ctx(Path(td))
+            for name in ("auth", "package"):
+                for status in ("stale", "failed", "building"):
+                    ctx.mark_stage(name, status=status)
+                    self.assertFalse(m.verify_artifacts(ctx)["ok"])
+                ctx.mark_stage(name)
+            self.assertTrue(m.verify_artifacts(ctx)["ok"])
+
+    def test_force_package_dry_run_failure_invalidates_prior_success(self):
+        with tempfile.TemporaryDirectory() as td:
+            ctx = self._make_ctx(Path(td))
+            ctx.args.force_package = True
+            ctx.args.serial = None
+            ctx.state["release_dir"] = str(ROOT)
+            for key, suffix in (("addon", ".gpuaddon"), ("trust", ".trustcache")):
+                src = ctx.esp_update_dir / ("kernel-next.macho" + suffix)
+                local = ctx.artifacts_dir / key
+                local.write_bytes(src.read_bytes())
+                ctx.stage("auth")[key] = str(local)
+            ctx.run_json = mock.Mock(return_value=(1, {"ok": False}))
+            with self.assertRaisesRegex(m.OpdError, "dry-run"):
+                m.stage_package(ctx)
+            self.assertEqual(ctx.stage("package")["status"], "failed")
+            self.assertFalse(m.verify_artifacts(ctx)["ok"])
+            ctx.args.force_package = False
+            ctx.run_json.return_value = (0, {"ok": True})
+            m.stage_package(ctx)
+            self.assertTrue(m.verify_artifacts(ctx)["ok"])
+            self.assertEqual(ctx.run_json.call_count, 2)
+
+    def test_cached_auth_checks_strict_mode_and_bundle_content(self):
+        with tempfile.TemporaryDirectory() as td:
+            ctx = self._make_ctx(Path(td))
+            ctx.args.force_auth = False
+            ctx.args.strict_cdhashes = True
+            ctx.mark_stage("auth", addon=str(ctx.esp_update_dir / "kernel-next.macho.gpuaddon"),
+                           trust=str(ctx.esp_update_dir / "kernel-next.macho.trustcache"),
+                           aweme_cdhash="checked", strict_cdhashes=False)
+            with self.assertRaisesRegex(m.SafetyError, "strict-cdhashes"):
+                m.stage_auth(ctx)
+            self.assertFalse(m.verify_artifacts(ctx)["ok"])
+            ctx.mark_stage("auth", strict_cdhashes=True)
+            m.stage_auth(ctx)
+            bundle = Path(td) / "NMAdrenoMetal.bundle"
+            (bundle / "_CodeSignature").mkdir(parents=True)
+            for name in m.aweme_runtime.MODES:
+                (bundle / name).write_bytes(b"test")
+            ctx.args.aweme_bundle = str(bundle)
+            with self.assertRaisesRegex(m.SafetyError, "force-auth"):
+                m.stage_auth(ctx)
+            ctx.mark_stage("auth", aweme_input=m._aweme_input(ctx))
+            m.stage_auth(ctx)
+            (bundle / "NMAdrenoMetal").write_bytes(b"changed")
+            with self.assertRaisesRegex(m.SafetyError, "force-auth"):
+                m.stage_auth(ctx)
 
     def test_mark_stage_preserves_non_done_status(self):
         with tempfile.TemporaryDirectory() as td:
@@ -374,16 +582,18 @@ class ForceInstallTests(unittest.TestCase):
         (esp / "kernel-next.macho.adt").write_bytes(adt)
         (esp / "kernel-next.macho").write_bytes(b"fixture")
         (esp / "unixnu.toml").write_bytes((ROOT / "reference/next-single.toml").read_bytes())
-        for ext in (".gpuaddon", ".trustcache", ".vroot"):
-            (esp / ("kernel-next.macho" + ext)).write_bytes(ext.encode())
+        addon, trust = synthetic_runtime()
+        (esp / "kernel-next.macho.gpuaddon").write_bytes(addon)
+        (esp / "kernel-next.macho.trustcache").write_bytes(trust)
+        (esp / "kernel-next.macho.vroot").write_bytes(b".vroot")
         (esp / "SHA256SUMS.txt").write_text("".join(
             f"{m.sha256_file(esp / k)}  {k}\n" for k in FORCE_ESP_FILES))
         stages = {
             "build": {"status": "done", "adt_sha256": hashlib.sha256(adt).hexdigest(),
                       "kernel_sha256": hashlib.sha256(b"fixture").hexdigest(),
                       "vroot_sha256": m.menu.sha(b".vroot")},
-            "auth": {"status": "done", "addon_sha256": m.menu.sha(b".gpuaddon"),
-                     "trust_sha256": m.menu.sha(b".trustcache")},
+            "auth": {"status": "done", "addon_sha256": m.menu.sha(addon),
+                     "trust_sha256": m.menu.sha(trust)},
             "package": {"status": "done", "completed_at": self.PKG_TIME, "esp_update": str(esp)},
         }
         if install_status is not None:
@@ -520,6 +730,34 @@ class ForceInstallTests(unittest.TestCase):
         return json.loads((harness["state"] / "state.json").read_text(encoding="utf-8"))
 
     # -- CLI / default behaviour -------------------------------------------
+
+    def test_install_cannot_silently_reuse_non_strict_auth(self):
+        harness = self._setup(install_status=None)
+        ctx = harness["ctx"]
+        ctx.args.strict_cdhashes = True
+        with self.assertRaisesRegex(m.SafetyError, "strict-cdhashes"):
+            m.stage_install(ctx)
+        self.assertEqual(harness["probes"], [])
+
+    def test_rehashed_r1_addon_rejected_before_install(self):
+        for first in (False, True):
+            harness = self._setup(flow="first-time" if first else "upgrade",
+                                  mode="first-time" if first else "next",
+                                  install_status=None, confirm_write=False)
+            ctx = harness["ctx"]
+            if first:
+                ctx.mark_stage("baseline")
+            esp = ctx.esp_update_dir
+            plugin = esp / "kernel-next.macho.gpuaddon"
+            old = plugin.read_bytes()
+            plugin.write_bytes(old[:8] + struct.pack("<I", 98) + old[12:])
+            ctx.mark_stage("auth", addon_sha256=m.sha256_file(plugin))
+            (esp / "SHA256SUMS.txt").write_text("".join(
+                f"{m.sha256_file(esp / k)}  {k}\n" for k in FORCE_ESP_FILES))
+            with self.assertRaisesRegex(m.SafetyError, "A829"):
+                m.stage_install(ctx)
+            self.assertEqual(harness["probes"], [])
+            self.assertEqual(harness["backups"], [])
 
     def test_force_install_flag_parsed_and_default_false(self):
         parser = m.build_parser()

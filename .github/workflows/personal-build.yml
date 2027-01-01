@@ -31,6 +31,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          [[ "${{ runner.environment }}" == github-hosted ]]
           [[ "$RID" =~ ^[0-9a-f]{32}$ && "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.visibility,.fork,.owner.type')" == $'private\nfalse\nUser' ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
@@ -42,6 +43,8 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
+      - name: Check the r2 source pin before processing any private input
+        run: python3 -B -c 'from tools.cloud19.common import release_digest; release_digest()'
       - name: Reclaim unused SDK space on the disposable hosted VM
         if: runner.environment == 'github-hosted'
         run: |

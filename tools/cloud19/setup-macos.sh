@@ -16,7 +16,7 @@ esac
 unset SDKROOT
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1
 export PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONDONTWRITEBYTECODE=1
-for tool in brew python3 xcrun xcodebuild clang codesign hdiutil plutil git make; do need "$tool"; done
+for tool in brew python3 xcrun xcodebuild clang codesign hdiutil plutil git make curl tar shasum lipo nm otool strip; do need "$tool"; done
 python3 -I -c 'import sys,platform,venv,tomllib
 if sys.version_info < (3,11) or platform.machine() != "arm64": sys.exit(1)' ||
     fail "select arm64 Python 3.11+ with venv (setup-python 3.12)"
@@ -43,6 +43,9 @@ for sdk in macosx iphoneos; do
     for tool in clang clang++ ar strip; do
         xcrun --sdk "$sdk" --find "$tool" >/dev/null || fail "missing $sdk $tool"
     done
+done
+for tool in vtool dwarfdump; do
+    xcrun --find "$tool" >/dev/null || fail "missing $tool for the A829 plug-in"
 done
 apple_clang() {
     [[ $(clang --version) == *"Apple clang"* ]] || fail "keep Apple clang first on PATH"
@@ -79,12 +82,18 @@ if [[ $mode == --install ]]; then
     for tool in ld.lld lld-link; do ln -s "$lld_bin/$tool" "$bin/$tool"; done
     for tool in bison flex; do ln -s "$(brew --prefix "$tool")/bin/$tool" "$bin/$tool"; done
     if ! command -v unifdef >/dev/null; then ln -s "$(brew --prefix unifdef)/bin/unifdef" "$bin/unifdef"; fi
-    if command -v rustup >/dev/null; then
+    # Homebrew can expose just rustup on PATH. Its cargo/rustc proxies
+    # remain under the formula prefix on such runners.
+    if command -v rustup >/dev/null && [[ -x "$(dirname "$(command -v rustup)")/cargo" &&
+                                        -x "$(dirname "$(command -v rustup)")/rustc" ]]; then
         rustbin=$(dirname "$(command -v rustup)")
     else
         rustbin="$(brew --prefix rustup)/bin"
     fi
-    for tool in rustup rustc cargo; do ln -s "$rustbin/$tool" "$bin/$tool"; done
+    for tool in rustup rustc cargo; do
+        [[ -x "$rustbin/$tool" ]] || fail "missing Rust proxy $tool"
+        ln -s "$rustbin/$tool" "$bin/$tool"
+    done
     export PATH="$bin:$PATH"
     rustup toolchain install 1.98.0 --profile minimal --component rust-src --no-self-update
     check_space
@@ -121,6 +130,11 @@ rustup component list --toolchain 1.98.0 --installed | grep -E '^rust-src([ -]|$
     fail "rust-src for 1.98.0 unavailable"
 cargo +1.98.0 --version
 rustc +1.98.0 --version
+stdlib="$(rustc +1.98.0 --print sysroot)/lib/rustlib/src/rust/library"
+[[ -f "$stdlib/.cargo/config.toml" && -d "$stdlib/vendor" ]] ||
+    fail "rust-src lacks the offline standard library dependencies for A829"
+rustc +1.98.0 --print target-list | grep -Fx arm64e-apple-ios >/dev/null ||
+    fail "arm64e iOS target unsupported"
 if [[ $mode == --install ]]; then
     printf '%s\n' "$bin" >> "$GITHUB_PATH"
     printf 'LLVM_BIN=%s\nCLANG_BIN=%s\n' "$LLVM_BIN" "$CLANG_BIN" >> "$GITHUB_ENV"

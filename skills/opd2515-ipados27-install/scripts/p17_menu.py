@@ -9,7 +9,10 @@ import subprocess
 import tomllib
 from pathlib import Path
 
-TITLE = "iPad OS - v0.1.6.2"
+TITLE = "iPad OS - v0.1.6.3"
+PREVIOUS_TITLE = "iPad OS - v0.1.6.2"
+REFERENCE_SHA256 = "47478ce34a2f5d86c2fc378efc2f6087c3650dff9ac1a81a0ba3ab19df3bef01"
+AWEME_FLAGS = "agx-nmone=0 agx-nmv2=Aweme nm-disk-cache=0"
 SIZE = 512 * 1024**2
 BASE = "EFI/UniXNU/"
 PAYLOAD = BASE + "Payloads/"
@@ -24,6 +27,10 @@ FIXED = {"EFI/BOOT/BOOTAA64.EFI", BASE + "UniXNU.efi", BASE + "Drivers/DarwinBoo
 SINGLE = FIXED | set(DEST.values())
 DUAL = SINGLE | STABLE
 TEMPLATES = {
+    "single": "542ab1cbe6ca1d7e8195ae5b7417075e6c1179b6a73466e42901ed84b5b78652",
+    "dual": "592f4e47285e0b7e0e4eaebe38fbfeb6b0b4762e5e411dcb8d417065de507b41",
+}
+PREVIOUS_TEMPLATES = {
     "single": "b1da74a920c1dc32787df1f4481e63f7d43c80e442b9d93a26f593f50a8fdd7d",
     "dual": "3f9946cdc804e44c7d241bbf5a92e43bdca3eaba6bcb8ea90a783595977741a4",
 }
@@ -40,6 +47,33 @@ class LayoutError(ValueError):
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def render(reference: bytes, layout: str = "single") -> bytes:
+    """Derive the exact 0.1.6.3 menu, never editing a custom user menu."""
+    if (not isinstance(reference, bytes) or sha(reference) != REFERENCE_SHA256
+            or not isinstance(layout, str) or layout not in TEMPLATES):
+        raise LayoutError("参考菜单或布局未知，停止生成 NEXT 包")
+    # First derive the old, pinned layout. Preserve spacing, padding, and STABLE args.
+    result = reference.replace(b"NEXT - iPadOS 27", PREVIOUS_TITLE.encode(), 1)
+    result = result.replace(b"STABLE - iPadOS 27", b"STABLE", 1)
+    if layout == "single":
+        first = result.index(b"[[entry]]")
+        second = result.index(b"[[entry]]", first + 1)
+        result = result[:first] + result[second:]
+    if sha(result) != PREVIOUS_TEMPLATES[layout]:
+        raise LayoutError("旧版 NEXT 菜单校验不一致")
+    cfg = tomllib.loads(result.decode())
+    target, = [e for e in cfg["entry"] if e["id"] == "ipados-next"]
+    args = target["args"] + " " + AWEME_FLAGS
+    if len(args.encode("ascii")) >= 1020:
+        raise LayoutError("NEXT 启动参数过长")
+    result = result.replace(PREVIOUS_TITLE.encode(), TITLE.encode(), 1)
+    result = result.replace(target["args"].encode(), args.encode(), 1)
+    target.update(title=TITLE, args=args)
+    if sha(result) != TEMPLATES[layout] or tomllib.loads(result.decode()) != cfg:
+        raise LayoutError("NEXT 菜单校验不一致")
+    return result
 
 
 def layout(menu: bytes, names: set[str]) -> dict:
@@ -62,14 +96,21 @@ def layout(menu: bytes, names: set[str]) -> dict:
         kind = "baseline"
     else:
         kind = "dual" if has_entry else "single"
-        # Normalize only known historical titles. The full byte comparison also
-        # protects ordering, arguments, identity links, default and tool actions.
-        if title not in (TITLE, "0.1.6.2", "0.1.6.2 NEXT", "51.7-ag01 NEXT", "NEXT - iPadOS 27"):
-            raise LayoutError("自定义启动标题，停止自动覆盖")
-        normalized = menu.replace(f'title = "{title}"'.encode(), f'title = "{TITLE}"'.encode(), 1)
-        for old in (b"51.7 STABLE", b"STABLE - iPadOS 27"):
-            normalized = normalized.replace(b'title = "' + old + b'"', b'title = "STABLE"', 1)
-        if sha(normalized) != TEMPLATES[kind]:
+        if title == TITLE:
+            # The current title is only valid with the exact current arguments.
+            expected = TEMPLATES[kind]
+            normalized = menu
+        else:
+            # Only known historical title spellings may vary in a legacy menu.
+            if title not in (PREVIOUS_TITLE, "0.1.6.2", "0.1.6.2 NEXT",
+                             "51.7-ag01 NEXT", "NEXT - iPadOS 27"):
+                raise LayoutError("自定义启动标题，停止自动覆盖")
+            normalized = menu.replace(f'title = "{title}"'.encode(),
+                                      f'title = "{PREVIOUS_TITLE}"'.encode(), 1)
+            for old in (b"51.7 STABLE", b"STABLE - iPadOS 27"):
+                normalized = normalized.replace(b'title = "' + old + b'"', b'title = "STABLE"', 1)
+            expected = PREVIOUS_TEMPLATES[kind]
+        if sha(normalized) != expected:
             raise LayoutError("菜单含未识别的配置或启动参数，停止自动覆盖")
     return {"layout": kind, "title": title, "files": len(names), "stable_entry": has_entry,
             "stable_files": len(names & STABLE), "default": cfg["boot"]["default"]}

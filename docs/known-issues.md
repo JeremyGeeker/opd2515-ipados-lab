@@ -1,6 +1,6 @@
 # OPD2515 当前问题与验收方法
 
-**2027-01-01** · [抖音首帧停住 #6](release-0.1.6.3.md) 已在 v0.1.6.3 nt04 临时启动中复测通过。普通安装不启用此插件。
+**2027-01-01** · [v0.1.6.3 正式版](release-0.1.6.3.md)已在机内验证抖音播放、加速度计与陀螺仪能力上报。请使用 r2 一键安装工具。
 
 适用于 OPD2515 的 iPadOS 27.0.1（24A446），基于 [Build #51.7](../UPSTREAM.md)。全屏版 v0.1.6.2 已写入 NEXT，沿用 ag01 内核及 219eddb 运行层。同一设备先保留 Stable，再改为单版本，两轮均可脱线进入桌面。第三次脱线启动确认新标题 `iPad OS - v0.1.6.2` 显示完整。详见[实机验收](release-0.1.6.2.md#两轮脱线启动)和[单版本回退条件](release-0.1.6.2.md#启动与回退)。
 
@@ -22,7 +22,7 @@
 | 已完成 | [显示唤醒](display-wake.md) / [应用索引](app-index.md) | wakeroll02 三次启动（两次全程拔线）亮屏恢复与解锁通过；三次均应用可打开、索引匹配备份成功；v0.1.1 内核已在本机 NEXT 实机启动验证 | 已由机主实测；连续十次/整夜/低电量与索引根因仍待后续（见 [wakeroll02 验证](wakeroll02-verification.md)） |
 | 已完成 | [#4 微信 8.0.81 启动崩溃](#4-微信-8081-启动崩溃) | 16 KiB 回调跳板模板与 4 KiB 页内核不兼容；加入两条 `WeChat` `text_fixups` 并重建 ADT 后启动到登录页、无新崩溃 | 机主确认修复成功；[微信修复记录](wechat-8.0.81.md) |
 | 已完成 | [#5 哔哩哔哩 9.25.1 视频无法播放](#5-哔哩哔哩-9251-视频无法播放) | renderer=0 补丁包（AVSampleBufferDisplayLayer/系统合成）在 B 站 HD 3.75.2 与通用版 9.25.1 播放正常 | 机主确认；issue #5 已关闭 |
-| 临时版通过 | [#6 抖音 41.7.0 卡首帧](#6-抖音-4170-卡首帧) | 首开、换片、返回第一条、重新打开均正常 | [nt04 验证与回退](release-0.1.6.3.md) |
+| 机内版通过 | [#6 抖音 41.7.0 卡首帧](#6-抖音-4170-卡首帧) | 首开、换片、返回第一条、重新打开均正常 | [正式版验证与回退](release-0.1.6.3.md) |
 | 已修复（skill，端到端待验证） | [外部设备安装问题（#7）](#外部设备安装问题issue-7v015-已修复) | v0.1.5 修复四类外部设备问题：首次 Data 的 0061 标记前置流程、跨机 kernel/UUID/vroot、`daemons` 目录顺序、干净 base addon 的 launchd 缓存与跨工具链 CDHash；**尚未**在第二台干净设备 + 新 IPSW 上端到端验证 | 见该节与 [issue #7](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/7) |
 | 跟踪中 | [#10 AirDrop](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10) | 社区反馈，仍 open；本页与 v0.1.5/v0.1.6 未展开处理 | 见 issue #10 |
 | 跟踪中 | [#11 多账号 FairPlay](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/11) | 社区反馈，仍 open；本页与 v0.1.5/v0.1.6 未展开处理 | 见 issue #11 |
@@ -30,7 +30,7 @@
 | 已验证报告中的崩溃链 | [#14 微信登录后崩溃](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/14) | 已有登录验证，合并后主界面切页正常 | 通话、支付、小程序和长期使用未覆盖 |
 | 已验证内置录音 | [#15 内置麦克风](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/15) | 临时启动和首轮机内启动均能跨熄屏录音，回放有声 | 更多应用的输入路由、长期待机与蓝牙输入需另测 |
 | 历史 | [平板更新与安全桥接（v0.1.6）](#平板更新与安全桥接v016) | 仅做过不写盘的真机演练 | 已搁置 |
-| 已知问题 | QQ 飞车、[自带 Music](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/12) | QQ 飞车提示设备不兼容，Music 无法正常播放 | 本次未处理 |
+| 待验证 | QQ 飞车、自带 Music | QQ 飞车「获取」在补齐运动节点后恢复，下载与运行待测。自带 Music 仍有播放问题 |
 | 跟踪中 | [#13 自动填充与 VPN](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/13)、[#16 显示缩放黑屏](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/16) | 全屏规则只影响应用启动时的画布选择 | 不要为验证应用全屏切换系统显示缩放 |
 | P0 | [界面流畅度](#界面流畅度) | 内屏约 120 Hz。切页与连续滚动的帧间隔分布不同；王者荣耀可 120 FPS 运行。视频无画面问题单列在应用兼容 #6 | 在同一套操作下对比响应时间和帧间隔，复测功耗与温度；视频路径按 issue 定位 |
 | P1 | [相机不能变焦](#相机与变焦) | 前后摄通过虚拟 UVC 接入，已找到对焦和曝光处理，未见变焦控制 | 后摄可调数码变焦，预览和成片取景一致，恢复 1× 正常 |
@@ -57,7 +57,7 @@
 
 ## 应用兼容问题
 
-以下问题属于应用/自研运行时与当前 OPD2515 iPadOS 27 环境的兼容性，不是 App Store 购买/下载/安装链路。当前状态：#4 微信、#5 哔哩哔哩已解决并关闭；#6 抖音在 nt04 实测通过；QQ 飞车与自带 Music 为已知问题。
+以下问题属于应用/自研运行时与当前 OPD2515 iPadOS 27 环境的兼容性，不是 App Store 购买/下载/安装链路。当前状态：#4 微信、#5 哔哩哔哩已解决并关闭；#6 抖音在机内正式版实测通过；QQ 飞车与自带 Music 为已知问题。
 
 ### #4 微信 8.0.81 启动崩溃
 
@@ -81,9 +81,11 @@
 - **已确认**：App Store 安装、启动与音频正常，无 Aweme 崩溃报告；VT 探测 H.264/HEVC/AV1 硬解均可用，系统 AVPlayer H.264 可显示，王者荣耀 120 FPS；Aweme 包含 `TTFFmpeg`、`bytevc0/bytevc1enc`、`libvcn`、`AWEDemaciaPlayer`、`AWEMediumVideoImpl`、`AWEVideoFeed`、`ByteBenchCol-Metal` 等自研视频栈。
 - **受控 spindump（冻结时 3 秒采样）**：`m2v-*` GPU 工作线程已空闲 33.6 秒；Aweme 无线程阻塞在 `NativeAdrenoMetal`；`VDecod2/VOutle2/Playe2/AOutle2`、Looper 与 VideoToolbox 回调均在条件等待，主线程空闲。结论：首帧后 TTVideoEngine 未再向 Metal 前端提交新帧，问题在解码/播放/显示链路，而非 PSO 标签或驱动等待。
 - **实验**：已构建并实机测试含 `render-pipeline-label` 与 video-stats 的运行层，未改善，已完整回滚至 219eddb 运行层。
-- **2027-01-01 复测通过**　[nt04](release-0.1.6.3.md) 仅让进程名 `Aweme` 使用 NativeMetal-A829。重开前后的视频都能继续播放。旧采样只描述当时的停顿，仍无法确定最初停在解码、提交还是显示环节。若再次出现，请在 #6 写明抖音版本、系统版本、是否启用 nt04 和触发步骤。
+- **2027-01-01 机内复测通过**　[正式版](release-0.1.6.3.md)让进程名 `Aweme` 使用 NativeMetal-A829，首次播放、切换与退出重开均正常。如仍能复现，请在 #6 注明应用版本、安装工具修订号和操作步骤。
 
 ### QQ 飞车无法下载
+
+**2027-01-01 更新**　补齐加速度计和陀螺仪硬件描述后，两项系统查询恢复为可用，机主确认临时测试版详情页的「获取」可以点击。相同设备树已随正式版启动并通过 Core Motion 测试。尚未核对商店的具体拒绝条件，也未验证游戏下载和运行。以下保留早期现象。
 
 - 现象：下载时提示“设备不兼容”。未另开 issue；需复现并定位商店/设备兼容判定来源。
 

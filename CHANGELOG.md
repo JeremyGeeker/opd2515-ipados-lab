@@ -2,11 +2,15 @@
 
 本文件记录对外可见的版本变化。实现细节、实机证据与证据边界见对应版本的 Release 说明与 [docs/](docs/README.md)。
 
-## 主分支 · 尚未随发布附件分发
+## v0.1.6.3 · r2 · 2027-01-01
+
+- [正式版实测](docs/release-0.1.6.3.md)覆盖抖音首开、切换和重开。保留 ag01，只有进程名 `Aweme` 选择独立图形插件。
+- 补充加速度计和陀螺仪设备树节点，机内重启后两项系统能力及 Core Motion 均正常。临时版实测《QQ飞车》的「获取」恢复可用，未确认下载安装。
+- [一键安装工具](docs/oneclick-install.md)将两项修复纳入正式 NEXT。支持已有标准单、双版本菜单，保持首次启动流程和升级前备份。请使用 r2 附件及全新工作目录，保留旧版回退资料。
 
 - [#19](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/19) 新增 [Windows 个人云构建](docs/cloud-build.md)。可由个人私仓的 macOS 运行器打包，WSL2 本地校验与设备绑定。首装所需的大系统卷在本地组装。完整私仓实编和实机写入仍待验证。
 
-## [v0.1.6.3] — 2027-01-01 · 抖音卡首帧修复（可选 nt04）
+## [v0.1.6.3] — 2027-01-01 · 抖音卡首帧修复（r1 历史版本，可选 nt04）
 
 [下载源码包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) · [实测、构建与回退](docs/release-0.1.6.3.md)
 

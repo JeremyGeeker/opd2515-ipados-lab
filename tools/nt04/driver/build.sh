@@ -19,7 +19,7 @@ export RUSTUP_TOOLCHAIN=1.98.0 RUSTUP_AUTO_INSTALL=0
 unset SDKROOT
 [[ $(shasum -a 256 "$scripts/rust-pac-rewrite.py" | cut -d ' ' -f1) == "$pac_hash" ]] ||
     { echo "Unexpected UniXNU rust-pac-rewrite.py" >&2; exit 1; }
-for tool in git xcrun meson ninja cargo llvm-objcopy python3; do
+for tool in git xcrun meson ninja cargo rustc llvm-objcopy python3; do
     command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
 mkdir "$4"
@@ -67,7 +67,10 @@ for name in ['backend-xnu-adreno/src/lib.rs', 'backend-xnu-adreno/src/transport.
         raise SystemExit(f'Unexpected platform guard in {path}')
     path.write_text(text.replace('target_os = "macos"', 'any(target_os = "macos", target_os = "ios")'))
 PY
-cargo +1.98.0 build --frozen --release --target arm64e-apple-ios -p native-metal-v2-ffi -Z build-std=std,panic_unwind
+# rust-src includes the standard library's pinned vendor directory.
+vendor_config="$(rustc +1.98.0 --print sysroot)/lib/rustlib/src/rust/library/.cargo/config.toml"
+[[ -f "$vendor_config" ]] || { echo 'Install rust-src for Rust 1.98.0' >&2; exit 1; }
+cargo +1.98.0 build --config "$vendor_config" --frozen --release --target arm64e-apple-ios -p native-metal-v2-ffi -Z build-std=std,panic_unwind
 prepare_rust_pac "$CARGO_TARGET_DIR/arm64e-apple-ios/release/libnative_metal_v2_ffi.a" "$out/librust_pac.a"
 
 TAG=$( { echo "$MESA_TREE"; cat tools/a830-build-config patches/*.patch "${AIR_SOURCES[@]}" cpp/air-to-nir/src/*.hpp \

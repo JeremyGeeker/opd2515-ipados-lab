@@ -13,9 +13,9 @@ import tempfile
 import time
 import uuid
 
-from .client import check_blank_header, validate_device
+from .client import check_blank_header, validate_device, validate_next
 from .common import (FW, INPUT, SCHEMA, ROOT, check_profile, digest, installer as inst,
-                     require, unpack, verify_delivery, zip_files)
+                     release_digest, require, unpack, verify_delivery, zip_files)
 
 
 def profile_for(dev, data_gib=None):
@@ -119,6 +119,8 @@ def private_repo(repo, check_commit):
             and info["full_name"].lower() == repo.lower() and info["default_branch"] == "main",
             "Use your own independent PRIVATE repository with main as default")
     if check_commit:
+        # Fail before sending a request when using a pre-r2 or unpacked tree.
+        release_digest()
         others = gh("api", "--paginate", f"repos/{repo}/collaborators", "--jq", ".[].login")
         require(not set(others.splitlines()) - {user}, "Use a private repo without collaborators")
         require(not sp.check_output(["git", "status", "--porcelain"], cwd=ROOT).strip(),
@@ -183,6 +185,7 @@ def receive(args):
         unpack(archive, staged, request=False)
         profile = verify_delivery(staged)
         require(profile["request_id"] == rid, "Request ID mismatch")
+        validate_next(staged / "esp-update")
         staged.rename(dest)
     print("Verified", profile["flow"], profile["sku"], "No device writes.")
     print("Remove the dedicated secret OPD_INPUT_" + rid.upper(), "and private input release input-" + rid)

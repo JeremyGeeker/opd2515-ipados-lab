@@ -23,12 +23,26 @@ FIRST = {"kernel-stable.macho" + ext for ext in installer.menu.SUFFIXES} | {
 HEADERS = {"vroot/" + name + "/manifest.header.bin" for name in ("OS", "SystemOS")}
 INPUT = FW | {"request.json"}
 MIB = 1024 ** 2
-SCHEMA = "opd2515-personal-24A446-1"
+# Revision 1 also reported 0.1.6.3, but shipped a different kernel and menu.
+SCHEMA = "opd2515-personal-24A446-r2"
+ARCHIVE = "opd2515-ipados-lab-0.1.6.3-r2.tar.gz"
 
 
 def require(ok, why):
     if not ok:
         raise ValueError(why)
+
+
+def release_digest():
+    """Only Git checkouts pin the final tarball. Never trust a downloaded sidecar."""
+    pin = ROOT / "tools/cloud19/release.sha256"
+    require(pin.is_file() and not pin.is_symlink() and pin.stat().st_size < 256,
+            "Missing source pin. Use the r2 main checkout")
+    match = re.fullmatch(r"([0-9a-f]{64})  " + re.escape(ARCHIVE) + r"\n?", pin.read_text("ascii"))
+    require(match and int(match[1], 16), "Unexpected public source pin")
+    require(ARCHIVE == f"opd2515-ipados-lab-{installer.SKILL_VERSION}-{installer.INSTALLER_REVISION}.tar.gz",
+            "Cloud sources do not match the installer")
+    return match[1]
 
 
 def check_profile(p):
@@ -114,8 +128,9 @@ def verify_delivery(path):
     require(not path.is_symlink() and not manifest.is_symlink() and manifest.is_file()
             and manifest.stat().st_size < 32768, "No valid delivery manifest")
     data = json.loads(manifest.read_bytes())
-    require(set(data) == {"schema", "profile", "files", "version"} and
-            data["schema"] == SCHEMA and data["version"] == installer.SKILL_VERSION,
+    require(set(data) == {"schema", "profile", "files", "version", "revision"} and
+            data["schema"] == SCHEMA and data["version"] == installer.SKILL_VERSION and
+            data["revision"] == installer.INSTALLER_REVISION,
             "Different version or format")
     profile = data["profile"]
     paths = expected(profile)
@@ -143,6 +158,7 @@ def seal_delivery(root, profile):
     names = expected(profile)
     exact_files(root, names)
     with (root / "delivery.json").open("x") as f:
-        json.dump({"schema": SCHEMA, "version": installer.SKILL_VERSION, "profile": profile,
+        json.dump({"schema": SCHEMA, "version": installer.SKILL_VERSION,
+                   "revision": installer.INSTALLER_REVISION, "profile": profile,
                    "files": {n: digest(root/n) for n in sorted(names)}}, f, sort_keys=True)
     verify_delivery(root)

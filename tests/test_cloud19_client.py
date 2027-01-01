@@ -4,6 +4,7 @@ import argparse
 import contextlib
 import io
 import hashlib
+import runpy
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ from unittest import mock
 from tools.cloud19 import client, common
 
 inst = client.inst
+fixtures = runpy.run_path(str(Path(__file__).with_name("test_oneclick_install.py")))
 
 
 def checksums(folder):
@@ -45,12 +47,12 @@ class ClientTests(unittest.TestCase):
         self.esp.mkdir(parents=True)
         self.template = Path(inst.__file__).resolve().parents[3] / "reference" / "unixnu.toml"
         (self.esp / "unixnu.toml").write_bytes(inst.next_menu(self.template.read_bytes()))
-        rules = [str(i) for i in range(19)] + inst.FULLSCREEN_RULES + inst.WECHAT_RULES
-        text = ("\0".join(rules) + "\0").encode()
-        adt = b"text-fixups".ljust(32, b"\0") + len(text).to_bytes(4, "little") + text
+        addon, trust = fixtures["synthetic_runtime"]()
         for name in inst.menu.NEXT:
             (self.esp / name).write_bytes(b"test")
-        (self.esp / "kernel-next.macho.adt").write_bytes(adt)
+        (self.esp / "kernel-next.macho.adt").write_bytes(fixtures["synthetic_adt"]())
+        (self.esp / "kernel-next.macho.gpuaddon").write_bytes(addon)
+        (self.esp / "kernel-next.macho.trustcache").write_bytes(trust)
         (self.esp / "kernel-next.macho").write_bytes(" ".join(inst.REQUIRED_KERNEL_MARKERS).encode())
         checksums(self.esp)
 
@@ -58,6 +60,19 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(client.read_binding(self.binding_path, self.profile), self.binding)
         with self.assertRaises(inst.SafetyError):
             client.read_binding(self.binding_path, dict(self.profile, request_id="b" * 32))
+
+    def test_rejects_rehashed_payload_without_motion_or_aweme_runtime(self):
+        client.validate_next(self.esp)
+        for suffix, payload in (("adt", fixtures["synthetic_adt"](missing=True)),
+                                ("gpuaddon", b"old runtime"), ("trustcache", b"wrong runtime")):
+            with self.subTest(suffix=suffix):
+                path = self.esp / ("kernel-next.macho." + suffix)
+                original = path.read_bytes()
+                path.write_bytes(payload)
+                checksums(self.esp)
+                with self.assertRaises(inst.SafetyError):
+                    client.validate_next(self.esp)
+                path.write_bytes(original)
 
     def test_wrong_device_or_layout(self):
         for change in ({"p16": {"unique_guid": "BAD"}}, {"battery_level": None},
@@ -79,7 +94,7 @@ class ClientTests(unittest.TestCase):
 
     def offline(self):
         self.enterContext(mock.patch.object(client.Client, "ensure_flasher"))
-        self.enterContext(mock.patch.object(client.Client, "run_text"))
+        self.enterContext(mock.patch.object(client.Client, "run_text", return_value=(0, "", "")))
         self.enterContext(mock.patch.object(inst, "_dry_next"))
         self.enterContext(mock.patch.object(client.Client, "probe_device",
                                             side_effect=AssertionError("unexpected device probe")))
@@ -151,7 +166,7 @@ class ClientTests(unittest.TestCase):
             return 0, {"ok": True}
 
         self.enterContext(mock.patch.object(client.Client, "ensure_flasher"))
-        self.enterContext(mock.patch.object(client.Client, "run_text"))
+        self.enterContext(mock.patch.object(client.Client, "run_text", return_value=(0, "", "")))
         self.enterContext(mock.patch.object(client.Client, "run_json", side_effect=upstream))
         self.enterContext(mock.patch.object(client.Client, "probe_device", return_value=dev))
         self.enterContext(mock.patch.object(client.shutil, "which", return_value="mock"))

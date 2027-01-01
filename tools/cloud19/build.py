@@ -11,12 +11,11 @@ import sys
 import tarfile
 import tomllib
 
-from .common import (FW, HEADERS, INPUT, SCHEMA, check_profile, digest, exact_files, expected,
-                     installer as inst, require, seal_delivery, unpack, zip_files)
+from .common import (ARCHIVE, FW, HEADERS, INPUT, ROOT, SCHEMA, check_profile, digest,
+                     exact_files, expected, installer as inst, release_digest, require,
+                     seal_delivery, unpack, zip_files)
 
-ARCHIVE = "opd2515-ipados-lab-0.1.6.3-r1"
 SOURCE = "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/"
-SHA256 = "d3a92c78e0e977f54141eb8b45703fee1f0d065bbfb643014a01be2dd5c9cf1e"
 IPSW = ("https://updates.cdn-apple.com/2026FallFCS/6074e110-d48d-40c2-b0e8-b611520941a3/"
         "iPad17,1,iPad17,2,iPad17,3,iPad17,4_27.0.1_24A446_Restore.ipsw")
 TARGET = "ipados-27.0.1-24A446"
@@ -43,14 +42,20 @@ def read_request(job, rid):
 
 
 def release(job):
-    filename = ARCHIVE + ".tar.gz"
-    path = job / filename
-    subprocess.run(["curl", "-fsSL", "--proto", "=https", "--retry", "3", "-o", path,
-                    SOURCE + filename], check=True)
-    require(digest(path) == SHA256, "Unexpected public release")
+    # The locally extracted public archive contains its own verified sources,
+    # never a digest of itself. Actions always require the checkout's pin.
+    if (ROOT / "manifest.json").is_file():
+        require(not (ROOT / ".git").exists() and os.environ.get("GITHUB_ACTIONS") != "true",
+                "Use a clean checkout in Actions")
+        return ROOT
+    sha256 = release_digest()
+    path = job / ARCHIVE
+    subprocess.run(["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
+                    "--retry", "3", "-o", path, SOURCE + ARCHIVE], check=True)
+    require(digest(path) == sha256, "Unexpected public release")
     with tarfile.open(path) as tar:
         tar.extractall(job, filter="data")
-    return job / ARCHIVE
+    return job / ARCHIVE.removesuffix(".tar.gz")
 
 
 class Cloud(inst.Context):
@@ -64,18 +69,27 @@ class Cloud(inst.Context):
         # Use the exact environment checked by setup-macos. Resolving python3
         # via another symlink outside this venv loses its site-packages.
         env = dict(os.environ)
-        env.pop("SDKROOT", None)
+        for name in ("SDKROOT", "A829_REPO", "MESA_REPO", "AWEME_BUNDLE"):
+            env.pop(name, None)
         env.update(UNIXNU_IPSW=IPSW, UNIXNU_IPSW_JOBS="8", PYTHONDONTWRITEBYTECODE="1")
         env.update(extra or {})
         return env
 
 
-def compile_kits(job, profile, progress):
-    progress("release")
+def build_context(job):
+    # No local overrides on a hosted Mac. The installer resolves the two
+    # fixed Git commits and builds the Aweme plug-in from public sources.
+    require(not any(os.environ.get(n) for n in ("A829_REPO", "MESA_REPO", "AWEME_BUNDLE")),
+            "Custom sources and plug-ins are not supported in cloud builds")
     args = inst.build_parser().parse_args([
         "package", "--work", str(job / "board"), "--state-dir", str(job / "state"),
         "--release-dir", str(release(job)), "--clang-bin", os.environ["CLANG_BIN"]])
-    ctx = Cloud(args)
+    return Cloud(args)
+
+
+def compile_kits(job, profile, progress):
+    progress("release")
+    ctx = build_context(job)
     progress("bootstrap")
     inst.stage_bootstrap(ctx)
     unixnu = ctx.work / "work/UniXNU"

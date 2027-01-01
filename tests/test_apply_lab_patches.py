@@ -112,6 +112,12 @@ def _baseline_board_text() -> str:
     lines += ["# fixture filler"] * (517 - len(lines))
     lines += [f'  "{entry}",' for entry in CONTEXT_ENTRIES]
     lines += ["]", "kernel_args = [", '  "cpus=8",', "]"]
+    lines += [
+        f'[os_overrides."{PROFILE}".adt.arm-io.isp.u32]',
+        '"camera-front" = 1', '"camera-rear" = 1', "",
+        f'[os_overrides."{PROFILE}".adt.buttons.string]',
+        '"compatible" = "buttons"', '"device_type" = "buttons"',
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -666,6 +672,7 @@ class ApplyLabPatchesCliTests(unittest.TestCase):
         self.assertEqual(_snapshot(self.workspace), workspace_before)
         self.assertEqual(_snapshot(self.release), release_before)
         self.assertEqual(_statuses(data)[labs.PATCH_0004], "not_applied")
+        self.assertFalse(data["motion_nodes"]["ok"])
         self.assertEqual(data["wechat_fixups"]["state"], "missing")
         self.assertEqual(data["wechat_fixups"]["count"], 19)
         self.assertFalse(data["wechat_fixups"]["in_ipados_payload"])
@@ -697,7 +704,8 @@ class ApplyLabPatchesCliTests(unittest.TestCase):
         self.assertEqual(data["wechat_fixups"]["state"], "applied")
         self.assertEqual(data["wechat_fixups"]["count"], 23)
         self.assertTrue(data["fullscreen_fixups"]["ok"])
-        for name in (*labs.AG01_PATCHES, labs.FULLSCREEN_PATCH):
+        self.assertTrue(data["motion_nodes"]["ok"])
+        for name in (*labs.AG01_PATCHES, labs.FULLSCREEN_PATCH, labs.MOTION_PATCH):
             self.assertEqual(statuses[name], "applied")
         self.assertTrue(data["wechat_fixups"]["in_ipados_payload"])
         self.assertEqual(data["wechat_fixups"]["occurrences"], {RULE_0: 1, RULE_1: 1})
@@ -837,6 +845,40 @@ class ApplyLabPatchesCliTests(unittest.TestCase):
         result = _cli(self.release, self.workspace, "--check", "--json")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue(json.loads(result.stdout)["ok"])
+
+    def test_motion_patch_must_be_pinned(self):
+        before = _snapshot(self.workspace)
+        patch = self.release / labs.MOTION_PATCH
+        patch.write_bytes(patch.read_bytes().replace(b"0xff00", b"0xffff"))
+        report = labs.apply_lab_patches(self.release, self.workspace)
+        self.assertFalse(report["ok"])
+        self.assertFalse(report["motion_nodes"]["ok"])
+        self.assertEqual(before, _snapshot(self.workspace))
+
+    def test_motion_node_collision_stops_before_any_write(self):
+        board = self.workspace / labs.BOARD_RELPATH
+        board.write_text(board.read_text() + f'[os_overrides."{PROFILE}".adt.arm-io.accel.u32]\n')
+        before = _snapshot(self.workspace)
+        report = labs.apply_lab_patches(self.release, self.workspace)
+        self.assertFalse(report["ok"])
+        self.assertFalse(report["motion_nodes"]["ok"])
+        self.assertEqual(before, _snapshot(self.workspace))
+
+    def test_upgrade_fullscreen_board_changes_only_the_motion_nodes(self):
+        self.assertTrue(labs.apply_lab_patches(self.release, self.workspace)["ok"])
+        expected = _snapshot(self.workspace)
+        undone = labs.run_git_apply(self.workspace, self.release / labs.MOTION_PATCH,
+                                    reverse=True, check=False)
+        self.assertEqual(undone.returncode, 0)
+        before = _snapshot(self.workspace)
+        report = labs.apply_lab_patches(self.release, self.workspace, check=True)
+        self.assertFalse(report["motion_nodes"]["ok"])
+        self.assertEqual(report["pending"], [labs.MOTION_PATCH])
+        self.assertEqual(before, _snapshot(self.workspace))
+        result = labs.apply_lab_patches(self.release, self.workspace)
+        self.assertTrue(result["ok"], result["errors"])
+        self.assertTrue(result["motion_nodes"]["ok"])
+        self.assertEqual(expected, _snapshot(self.workspace))
 
     def test_corrupt_display_input_stops_before_any_write(self):
         before = _snapshot(self.workspace)

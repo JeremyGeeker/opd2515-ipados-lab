@@ -1,0 +1,19 @@
+--- a/board/opd2515/board.toml
++++ b/board/opd2515/board.toml
+@@ -685,6 +685,16 @@
+ "camera-front" = 1
+ "camera-rear" = 1
+ 
++# OPD2515 runs both sensors through its existing ADSP and HID drivers.
++# Describe those endpoints in the device tree. No second bus driver or MMIO.
++[os_overrides."ipados-27.0.1-24A446".adt.arm-io.accel.u32]
++"device-usage-page" = 0xff00
++"device-usage" = 3
++
++[os_overrides."ipados-27.0.1-24A446".adt.arm-io.gyro.u32]
++"device-usage-page" = 0xff00
++"device-usage" = 9
++
+ [os_overrides."ipados-27.0.1-24A446".adt.buttons.string]
+ "compatible" = "buttons"
+ "device_type" = "buttons"

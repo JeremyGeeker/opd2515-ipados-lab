@@ -101,20 +101,23 @@ def bundle(path):
     return files, match[1]
 
 
-def merge_addon(source, dest, extra, helper):
+def merge_addon(source, dest, extra, helper, *, base_count=98):
+    # Historical RAM builds use 98 files. Formal installs also accept the
+    # clean 96-file profile after checking its required contents.
+    require(base_count in (96, 98) and len(extra) == 3, "unexpected profile")
     old = file_bytes(source)
-    require(old[:24] == struct.pack("<8sIIQ", b"NGPUADD2", 98, 0, len(old)),
-            "expected the tested 98-file layout")
+    require(old[:24] == struct.pack("<8sIIQ", b"NGPUADD2", base_count, 0, len(old)),
+            "unexpected base layout")
     before = helper["read"](source)
     names = {name.casefold() for name, _, _ in before}
-    require(len(names) == len(before) == 98 and "addons/nativeadrenometal.publish" in names
+    require(len(names) == len(before) == base_count and "addons/nativeadrenometal.publish" in names
             and not any((n + "/").startswith(PREFIX.casefold()) for n in names),
             "ambiguous addon or plugin already present")
     delta = dest.with_suffix(".delta")
     helper["write"](delta, extra)
     # Preserve even the original compression and padding of the existing files.
     records = old[24:] + delta.read_bytes()[24:]
-    dest.write_bytes(struct.pack("<8sIIQ", b"NGPUADD2", 101, 0, 24 + len(records)) + records)
+    dest.write_bytes(struct.pack("<8sIIQ", b"NGPUADD2", base_count + len(extra), 0, 24 + len(records)) + records)
     require(helper["read"](dest) == before + extra, "addon readback mismatch")
 
 

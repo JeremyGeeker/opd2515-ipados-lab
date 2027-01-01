@@ -29,7 +29,8 @@ class SourceBundleTests(unittest.TestCase):
         stable, next_os = [e for e in base["entry"] if e["type"] == "xnu"]
         self.assertEqual([stable["id"], next_os["id"]], ["ipados-stable", "ipados-next"])
         stable["title"] = "STABLE"
-        next_os["title"] = "iPad OS - v0.1.6.2"
+        next_os["title"] = "iPad OS - v0.1.6.3"
+        next_os["args"] += " agx-nmone=0 agx-nmv2=Aweme nm-disk-cache=0"
         self.assertEqual(tomllib.loads((reference / "next-dual.toml").read_text(encoding="utf-8")), base)
         base["entry"].remove(stable)
         self.assertEqual(tomllib.loads((reference / "next-single.toml").read_text(encoding="utf-8")), base)
@@ -42,19 +43,21 @@ class SourceBundleTests(unittest.TestCase):
             (dest / "reference/next-dual.toml").unlink()
             self.assertEqual(len(verifier.verify_menus(dest)), 2)
 
-    def test_installer_revision_is_separate_from_tested_build(self):
+    def test_r2_installer_targets_the_onboard_profile(self):
         manifest = {
-            "version": "0.1.6.3", "kernel_release": "v0.1.6.2", "tag": "v0.1.6.3",
-            "installer_revision": "r1",
+            "version": "0.1.6.3", "kernel_release": "v0.1.6.3", "tag": "v0.1.6.3",
+            "installer_revision": "r2",
             "release_url": f"{verifier.REPOSITORY}/releases/tag/v0.1.6.3",
             "device_state": {
-                "persistent_fullscreen_verified": True, "untethered_boot_count": 3,
-                "onboard": "single", "tested_title": "iPad OS - v0.1.6.2",
+                "persistent_fullscreen_verified": True, "prior_0162_untethered_boot_count": 3,
+                "persistent_aweme_verified": True, "persistent_motion_verified": True,
+                "onboard": "single", "tested_title": "iPad OS - v0.1.6.3",
             },
             "oneclick_install": {
-                "version": "0.1.6.3", "menu_title": "iPad OS - v0.1.6.2",
-                "standalone_asset": "opd2515-ipados27-install-skill-0.1.6.3-r1.zip",
+                "version": "0.1.6.3", "menu_title": "iPad OS - v0.1.6.3",
+                "standalone_asset": "opd2515-ipados27-install-skill-0.1.6.3-r2.zip",
                 "device_end_to_end_verified": False,
+                "auto_aweme_fix": True, "auto_motion_nodes": True, **verifier.PROFILE,
             },
         }
         path = ROOT / "skills/opd2515-ipados27-install/release.json"
@@ -62,7 +65,7 @@ class SourceBundleTests(unittest.TestCase):
         self.assertEqual(verifier.verify_revision(manifest, skill), [])
         for section, name, bad in [
             (manifest, "kernel_release", "v0.1.6.2-r1"),
-            (manifest, "kernel_release", "v0.1.6.3"),
+            (manifest, "kernel_release", "v0.1.6.2"),
             (manifest, "version", "0.1.6.2"),
             (manifest, "tag", "v0.1.6.2"),
             (manifest, "tag", "v0.1.6.3-r1"),
@@ -71,9 +74,14 @@ class SourceBundleTests(unittest.TestCase):
             (skill, "version", "0.1.6.2"),
             (skill, "tag", "v0.1.6.2"),
             (manifest["device_state"], "persistent_fullscreen_verified", False),
-            (manifest["device_state"], "untethered_boot_count", 1),
+            (manifest["device_state"], "prior_0162_untethered_boot_count", 1),
             (manifest["device_state"], "tested_title", "0.1.6.2"),
-            (manifest["device_state"], "tested_title", "iPad OS - v0.1.6.3"),
+            (manifest["device_state"], "tested_title", "iPad OS - v0.1.6.2"),
+            (manifest["oneclick_install"], "auto_motion_nodes", False),
+            (manifest["oneclick_install"], "auto_aweme_fix", False),
+            (skill, "installer_revision", "r1"),
+            (skill, "motion_nodes", ["accel"]),
+            (skill, "aweme_args", ["agx-nmv2=Other"]),
             (manifest["oneclick_install"], "device_end_to_end_verified", True),
             (manifest["oneclick_install"], "menu_title", "0.1.6.2 NEXT"),
             (manifest["oneclick_install"], "standalone_asset", "old.zip"),

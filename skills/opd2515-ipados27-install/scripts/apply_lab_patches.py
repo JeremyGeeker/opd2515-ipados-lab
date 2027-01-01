@@ -21,6 +21,7 @@ Increments managed here, in application order:
     ``text_fixups`` array, never the default/macOS array)
   * ``patches/fullscreen/auto-canvas-24A446.patch`` -> the same iPadOS profile
   * audio-ram 01 through 03 and ag01 04 -> the board drivers
+  * ``patches/nt04/motion-nodes.patch`` -> iPadOS accel and gyro nodes
 
 ``patches/0003-apple-auth-store-guid-align.patch`` is intentionally not applied
 to the Build #51.7 workspace: the verified AppleAuthStore ``opd2515-phase2``
@@ -90,6 +91,7 @@ FULLSCREEN_RULES = (
     "dyld_shared_cache_arm64e.36,456bcd8,3a00e094401ca24e611ca34e,140300343900e0941c000014",
 )
 FULLSCREEN_PATCH = "patches/fullscreen/auto-canvas-24A446.patch"
+MOTION_PATCH = "patches/nt04/motion-nodes.patch"
 AG01_PATCHES = (
     "patches/audio-ram/01-adsp-wpss.patch",
     "patches/audio-ram/02-audio-wake.patch",
@@ -97,6 +99,7 @@ AG01_PATCHES = (
     "patches/ag01/04-gles01.patch",
 )
 BOARD_DIGESTS = {
+    MOTION_PATCH: "89d8d914b82906c07a1fd5fcbbab107ec57336870cd60a53acec4948e7ea3970",
     "patches/audio-ram/01-adsp-wpss.patch": "2107ed8500aaf66f4dd0876234bb6a4cdd429fe29d165cfd6218625424904895",
     "patches/audio-ram/02-audio-wake.patch": "607801def74fc239327c51abe6cad49584d38ae7cb0c7b0249a193f645b62dc0",
     "patches/audio-ram/03-mic-gain.patch": "be4d9112641c57414fdab27d6f97c9fda147e0562fcf795fb88dc23dce4ddb35",
@@ -161,6 +164,7 @@ PATCH_OUTPUT_ORDER: Tuple[str, ...] = (
     PATCH_0004,
     *AG01_PATCHES,
     FULLSCREEN_PATCH,
+    MOTION_PATCH,
 )
 
 SKIPPED_PATCHES: Tuple[Dict[str, str], ...] = (
@@ -1288,6 +1292,27 @@ def _inspect_wechat_patch(
     return entry, wechat_report
 
 
+def _verify_motion_nodes(text: str) -> None:
+    """The pinned patch supplies the exact values. Reject duplicate or conflicting declarations."""
+    prefix = ("os_overrides", IPADOS_PROFILE, "adt", "arm-io")
+    names = ("accel", "gyro")
+    paths = [_table_header(line) for line in text.splitlines()]
+    motion = [path for path in paths if path and any(n in path for n in names)]
+    if motion != [(*prefix, n, "u32") for n in names]:
+        raise ApplyError("Expected a single 24A446 arm-io table per motion endpoint")
+    if sys.version_info >= (3, 11):
+        # On installer hosts also detect dotted keys, quoted aliases and inline tables.
+        import tomllib
+        node = tomllib.loads(text)
+        for key in prefix:
+            if not isinstance(node, dict) or key not in node:
+                raise ApplyError("Missing 24A446 arm-io table")
+            node = node[key]
+        for name, usage in zip(names, (3, 9)):
+            if node.get(name) != {"u32": {"device-usage-page": 0xff00, "device-usage": usage}}:
+                raise ApplyError(f"Unexpected properties for the {name} motion node")
+
+
 def _inspect_board_series(release_dir, workspace, patches, pending, actions):
     """Check interdependent patches in a scratch copy before any workspace change.
 
@@ -1296,7 +1321,7 @@ def _inspect_board_series(release_dir, workspace, patches, pending, actions):
     Each real change goes through the same FileBackup as 0004 and XNU.
     """
     paths = set()
-    series = (*AG01_PATCHES, FULLSCREEN_PATCH)
+    series = (*AG01_PATCHES, FULLSCREEN_PATCH, MOTION_PATCH)
     for rel in series:
         src = release_dir / rel
         if not src.is_file() or sha256_file(src) != BOARD_DIGESTS[rel]:
@@ -1342,7 +1367,9 @@ def _inspect_board_series(release_dir, workspace, patches, pending, actions):
                 pending.append(rel)
                 actions.append(dict(type="git_apply", name=rel, target_root=".",
                                     patch=str(src), sha256=BOARD_DIGESTS[rel], files=entry["files"]))
-        result = analyze_wechat_fixups((trial / BOARD_RELPATH).read_text(encoding="utf-8"))
+        board_text = (trial / BOARD_RELPATH).read_text(encoding="utf-8")
+        _verify_motion_nodes(board_text)
+        result = analyze_wechat_fixups(board_text)
         if not result["ok"] or result["count"] != FINAL_FIXUPS:
             raise ApplyError("Expected 19 base, 2 fullscreen and 2 WeChat rules in 24A446")
 
@@ -1411,6 +1438,7 @@ def evaluate_workspace(release_dir: Path, workspace: Path) -> Dict[str, Any]:
         except (ApplyError, OSError, ValueError, subprocess.SubprocessError) as exc:
             errors.append(f"Board patch preflight failed: {exc}")
     display_ok = patches.get(FULLSCREEN_PATCH, {}).get("status") == "already_applied"
+    motion_ok = not errors and patches.get(MOTION_PATCH, {}).get("status") == "already_applied"
 
     return {
         "release_dir": release_dir,
@@ -1420,6 +1448,7 @@ def evaluate_workspace(release_dir: Path, workspace: Path) -> Dict[str, Any]:
         "xnu_series": xnu_series,
         "wechat_fixups": wechat_report,
         "fullscreen_fixups": {"rules": list(FULLSCREEN_RULES), "ok": display_ok},
+        "motion_nodes": {"nodes": ["accel", "gyro"], "ok": motion_ok},
         "skipped_patches": [dict(item) for item in SKIPPED_PATCHES],
         "notes": list(NOTES),
         "errors": errors,
@@ -1648,6 +1677,7 @@ def build_public_report(report: Dict[str, Any], mode: str) -> Dict[str, Any]:
         "xnu_series": report.get("xnu_series", {}),
         "wechat_fixups": report.get("wechat_fixups", {}),
         "fullscreen_fixups": report.get("fullscreen_fixups", {}),
+        "motion_nodes": report.get("motion_nodes", {}),
         "skipped_patches": report.get("skipped_patches", []),
         "notes": report.get("notes", []),
         "pending": report.get("pending", []),
@@ -1755,7 +1785,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Apply or check the OPD2515 iPadOS Lab increments (0001, 0002, XNU 0056..0061 + "
-            "series, KeyStoreProbe bootargs, WeChat, ag01 drivers, fullscreen) on a Build #51.7 workspace. "
+            "series, KeyStoreProbe bootargs, WeChat, ag01 drivers, fullscreen, motion nodes) on a Build #51.7 workspace. "
             "Host-only, offline, idempotent; 0003 comes from the AppleAuthStore branch."
         ),
         epilog=(

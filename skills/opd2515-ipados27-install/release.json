@@ -5,9 +5,9 @@
   "tag": "v0.1.6.3",
   "release_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3",
   "repository": "https://github.com/JeremyGeeker/opd2515-ipados-lab",
-  "release_tarball_asset": "opd2515-ipados-lab-0.1.6.3-r1.tar.gz",
-  "tarball_name": "opd2515-ipados-lab-0.1.6.3-r1.tar.gz",
-  "tarball_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r1.tar.gz",
+  "release_tarball_asset": "opd2515-ipados-lab-0.1.6.3-r2.tar.gz",
+  "tarball_name": "opd2515-ipados-lab-0.1.6.3-r2.tar.gz",
+  "tarball_url": "https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r2.tar.gz",
   "tarball_sha256": "",
   "tarball_bytes": 0,
   "bundled": true,
@@ -23,7 +23,7 @@
   ],
   "wechat_patch": "patches/0004-wechat-8.0.81-text-fixups.patch",
   "entrypoint": "scripts/opd2515_oneclick_install.py",
-  "notes": "Build on the Mac from local inputs. The standalone skill pins the release tarball digest and size. The copy in the tarball sets bundled=true. OPD Update is retired for this release. The installer builds the v0.1.6.2 ag01 baseline. The optional nt04 RAM build requires separate preparation.",
+  "notes": "Build the ag01 NEXT profile from local inputs. Only Aweme uses the A829 plugin. The accelerometer and gyro are described in the 24A446 board tree. Standalone installers pin the matching complete source archive. Do not reuse earlier state directories.",
   "fullscreen_fixups": [
     "dyld_shared_cache_arm64e.36,456bcc8,f62100374100e094f40300aa20030034,96000036605640f9a02dffb50c010014",
     "dyld_shared_cache_arm64e.36,456bcd8,3a00e094401ca24e611ca34e,140300343900e0941c000014"
@@ -36,6 +36,16 @@
     "patches/ag01/04-gles01.patch"
   ],
   "build_id": "a37fbc5a-ag01",
-  "menu_title": "iPad OS - v0.1.6.2",
-  "installer_revision": "r1"
+  "menu_title": "iPad OS - v0.1.6.3",
+  "installer_revision": "r2",
+  "motion_patch": "patches/nt04/motion-nodes.patch",
+  "motion_nodes": [
+    "accel",
+    "gyro"
+  ],
+  "aweme_args": [
+    "agx-nmone=0",
+    "agx-nmv2=Aweme",
+    "nm-disk-cache=0"
+  ]
 }

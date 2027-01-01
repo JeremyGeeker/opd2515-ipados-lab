@@ -1,9 +1,9 @@
 # OPD2515 iPadOS 27 从 0 到 1 安装指南（Agent / 维护者执行版）
 
-> **v0.1.6.3 · 工具修订 r1** · OPD2515 本地构建与单版本升级
+> **v0.1.6.3 · 工具修订 r2** · OPD2515 本地构建与单版本升级
 > 目标设备：**OPPO Pad Mini（OPD2515 / OP6548L1，SM8845P，256 GB / 512 GB）**  
 > 目标系统：**iPadOS 27.0.1（24A446）**  
-> **没有 Mac 的 Windows 用户**请先读[个人云构建指南](docs/cloud-build.md)。该实验路径通过 WSL2 和个人私仓运行，仍需先在本地完成 BL、Root 和 p16 准备。下文的本地编译步骤使用 Mac。常规安装目标为 v0.1.6.2，安装器不会部署 [v0.1.6.3 抖音首帧修复](docs/release-0.1.6.3.md)。后者需要单独的本地构建和临时引导。旧任务请保留备份并使用新的 `--work` 与 `--state-dir`。
+> **没有 Mac 的 Windows 用户**请先读[个人云构建指南](docs/cloud-build.md)。该实验路径通过 WSL2 和个人私仓运行，仍需先在本地完成 BL、Root 和 p16 准备。下文的本地编译步骤使用 Mac。常规 NEXT 目标为 [v0.1.6.3 正式版](docs/release-0.1.6.3.md)。用 r2 完整包或独立安装工具，保留旧任务和备份，改用新的 `--work` 和 `--state-dir`。请先准备 [A829 构建依赖](docs/oneclick-install.md#准备抖音插件)。
 >
 > **机内基线实测**　全屏版已写入机内 NEXT。第一次脱线启动保留双入口，验证了王者荣耀、哔哩哔哩、微信和跨熄屏录音。第二次仅保留一个 iPadOS 版本，复核了哔哩哔哩和微信。第三次只改标题，确认 `iPad OS - v0.1.6.2` 完整显示并进入桌面。详见[实机记录](docs/release-0.1.6.2.md)。
 
@@ -24,12 +24,12 @@
 
 ### 0.1 v0.1.6.3 发行包
 
-在 [v0.1.6.3 发布页](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) 选 `opd2515-ipados-lab-0.1.6.3-r1.tar.gz` 和同名 `.sha256`。GitHub 自动生成的源码快照缺少发行清单。
+在 [v0.1.6.3 发布页](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) 选 `opd2515-ipados-lab-0.1.6.3-r2.tar.gz` 和同名 `.sha256`。GitHub 自动生成的源码快照缺少发行清单。
 
 ```sh
-shasum -a 256 -c opd2515-ipados-lab-0.1.6.3-r1.tar.gz.sha256 &&
-tar -xzf opd2515-ipados-lab-0.1.6.3-r1.tar.gz &&
-cd opd2515-ipados-lab-0.1.6.3-r1
+shasum -a 256 -c opd2515-ipados-lab-0.1.6.3-r2.tar.gz.sha256 &&
+tar -xzf opd2515-ipados-lab-0.1.6.3-r2.tar.gz &&
+cd opd2515-ipados-lab-0.1.6.3-r2
 ```
 
 下文的 `<release>` 指这个解压目录，`<flasher>` 指 §4.1 的上游仓库，`<WORK>` 指 §4.2 的源码工作区。请使用绝对路径。
@@ -65,7 +65,7 @@ python3 tools/check_docs.py
 | 上游源码（OPPO-Pad-Mini-macOS-Release、UniXNU、AdrenoMetal、GopFramebuffer、SoftwareAES、XnuPrelink 等） | 按固定 commit 克隆并打上游 Build #51.7 纯文本补丁 | `apply_build50_patches.py`、`BUILD_FROM_SOURCE.md` |
 | AppleAuthStore 4 KiB 产物（compat、anisetted、nacd、sapd） | 从公开 fork/PR 源码本地交叉编译 | 本指南 §6、fork `opd2515-phase2` |
 | Apple Music FP 引擎（`libCoreFP.so`、`libstoreapi.so`）、`AOSKit_x86_64.zlib`、`GKCentralCache.momd` | 由 fork 脚本从 Apple 官方分发包/APK 拉取，或从自己本地的 24A446 OS 镜像提取 | 本指南 §6 |
-| 运行层 `gpuaddon`、`trustcache` | 由本地基准运行层与本地 AppleAuthStore 产物合并；含设备专属 `opd-debugd` token | `tools/build_auth_runtime.py` |
+| 运行层 `gpuaddon`、`trustcache` | 由本地基准运行层与本地 AppleAuthStore 产物合并；如带可选调试工具则含设备专属 `opd-debugd` token | `tools/build_auth_runtime.py` |
 | p16/p17 镜像、p17/p16 备份、`IDENTITY.BIN`、`opd-debugd` token | 本机生成或备份 | 本指南 §4、§7 |
 | 账号、密码、验证码、Cookie、DSID、ECID、序列号、`store_guid` 具体值、完整串口日志 | 设备与账号自身 | 永不公开 |
 
@@ -86,12 +86,12 @@ python3 tools/check_docs.py
 
 ### 0.4 一键安装 Agent Skill
 
-r1 需要**全新的 `--work` 和 `--state-dir`**。保留旧备份，不复用上版任务记录、菜单或构建缓存。在完整发行包根目录运行以下命令。把示例路径换成自己的路径，后续同一任务始终使用同一对目录。
+r2 需要**全新的 `--work` 和 `--state-dir`**。保留旧备份，不复用上版任务记录、菜单或构建缓存。在完整发行包根目录运行以下命令。把示例路径换成自己的路径，后续同一任务始终使用同一对目录。
 
 ```sh
 tool="$PWD/skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py"
-work="$HOME/opd2515-work-r1"
-state="$HOME/opd2515-oneclick-r1"
+work="$HOME/opd2515-work-r2"
+state="$HOME/opd2515-oneclick-r2"
 python3 -B "$tool" doctor --device --work "$work" --state-dir "$state"
 python3 -B "$tool" run --work "$work" --state-dir "$state" \
   --ipsw /path/to/iPadOS_27.0.1_24A446_Restore.ipsw
@@ -99,18 +99,18 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 
 上例只做检查和本地构建。写入前请确认当前设备、数据备份、回退路径和机主授权。
 
-| p17 当前状态 | r1 更新后的 iPadOS 版本选项 | Stable 文件 |
+| p17 当前状态 | r2 更新后的 iPadOS 版本选项 | Stable 文件 |
 |---|---|---|
-| 单版本，11 个文件 | `iPad OS - v0.1.6.2` | 不补建文件 |
-| 单版本，16 个文件，含完整的 5 个 Stable 文件 | `iPad OS - v0.1.6.2` | 五个文件保留，菜单继续隐藏 Stable |
-| 已有标准双版本，16 个文件 | `iPad OS - v0.1.6.2` 和 `STABLE` | 原件保留 |
-| 在同一任务中从零首装 | 首次启动阶段默认 Stable，首次升级后只显示 `iPad OS - v0.1.6.2` | 五个文件留在机内 |
+| 单版本，11 个文件 | `iPad OS - v0.1.6.3` | 不补建文件 |
+| 单版本，16 个文件，含完整的 5 个 Stable 文件 | `iPad OS - v0.1.6.3` | 五个文件保留，菜单继续隐藏 Stable |
+| 已有标准双版本，16 个文件 | `iPad OS - v0.1.6.3` 和 `STABLE` | 原件保留 |
+| 在同一任务中从零首装 | 首次启动阶段默认 Stable，首次升级后只显示 `iPad OS - v0.1.6.3` | 五个文件留在机内 |
 
 重启、关机和工具项保留。**工具不自动删除 Stable 文件。** 定制菜单、无效引用或残缺的 Stable 文件组须先检查，停止自动写入。
 
 - **已有 p17**　用 §7.2 的 `inspect-menu` 核对本机备份，再按[升级说明](docs/oneclick-install.md)确认写入。不要重新分区或初始化数据卷。
 - **首次安装**　仅适用于已有 p16、尚无 p17 的设备。需要写入全新 SHNGROOT 时，除 `--confirm-write` 外还需要 `--allow-p16-write`。按 §4.6 完成基线首启，回 ColorOS 后才可运行 `python3 -B "$tool" run --work "$work" --state-dir "$state" --first-boot-done --confirm-write`。
-- **独立工具**　发行页另提供 `opd2515-ipados27-install-skill-0.1.6.3-r1.zip`。检查 `release.json` 的构建包地址与摘要。详见[安装工具说明](skills/opd2515-ipados27-install/SKILL.md)。BL 解锁与创建 p16 仍需按 §3 处理。
+- **独立工具**　发行页另提供 `opd2515-ipados27-install-skill-0.1.6.3-r2.zip`。检查 `release.json` 的构建包地址与摘要。详见[安装工具说明](skills/opd2515-ipados27-install/SKILL.md)。BL 解锁与创建 p16 仍需按 §3 处理。
 
 ---
 
@@ -131,7 +131,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 [S7] 启动 Next，复核版本、实际窗口、录音和既有功能（§8）
 ```
 
-> 首次使用 [r1 安装工具](docs/oneclick-install.md)时，请按 §0.4 指定独立工作和状态目录。
+> 首次使用 [r2 安装工具](docs/oneclick-install.md)时，请按 §0.4 指定独立工作和状态目录。
 
 ### 路线选择
 
@@ -188,9 +188,12 @@ fastboot getvar product    # 必须是 canoe
 - Python 3.11+（上游构建用 `python@3.12`），LLVM/lld、`zstd`、`mtools`、`dtc`、`cmake`、`unifdef`、`android-platform-tools`、`blacktop/tap/ipsw`、`bison`、`glslang`、`shaderc`、`spirv-tools`、`meson`、`ninja`；首次构建 AdrenoMetal 还需 Rust 1.98.0 + `rust-src`。上游完整命令：
 
 ```sh
-brew install python@3.12 llvm lld zstd mtools dtc cmake unifdef android-platform-tools blacktop/tap/ipsw bison glslang shaderc spirv-tools meson ninja
+brew install python@3.12 llvm lld zstd mtools dtc cmake unifdef android-platform-tools blacktop/tap/ipsw bison glslang shaderc spirv-tools meson ninja flex rustup
+export PATH="$(brew --prefix rustup)/bin:$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$PATH"
 rustup toolchain install 1.98.0 --profile minimal --component rust-src
-export PATH="/opt/homebrew/opt/python@3.12/bin:/opt/homebrew/opt/llvm/bin:$PATH"
+python3.12 -m venv "$HOME/.venvs/opd2515-r2"
+. "$HOME/.venvs/opd2515-r2/bin/activate"
+python3 -m pip install meson==1.9.1 Mako==1.3.10 MarkupSafe==3.0.4 packaging==25.0 PyYAML==6.0.3 ply==3.11
 ```
 
 - Apple Silicon Mac 首次连接 Android/GBL 设备时，如弹出 “Allow accessory to connect?” 请允许；否则 `adb devices`/`fastboot devices` 为空。
@@ -403,7 +406,7 @@ python3 "$S/apply_build50_patches.py" --verify-only --json
 
 ```sh
 python3 "$S/apply_build50_patches.py" \
-  --workspace "$HOME/opd2515-work-r1" --clone --apply --json
+  --workspace "$HOME/opd2515-work-r2" --clone --apply --json
 ```
 
 这会克隆 6 个固定上游仓库（OPPO-Pad-Mini-macOS-Release、UniXNU、AdrenoMetal、GopFramebuffer、SoftwareAES、XnuPrelink）及 UniXNU 子模块，并原子应用 Build #51.7 的 6 份纯文本补丁。后续命令中 `<WORK>` 指该目录，`<release>` 指解压后的发布包根目录（含 `patches/`、`tools/`、`reference/`），`<flasher>` 指 §4.1 的 `$FLASHER` 目录；新开终端请重新设置这些变量。
@@ -424,8 +427,10 @@ python3 "$S/extract_vendor_fw.py" \
 ### 4.4 配置工作区、拉取开源依赖与官方 IPSW
 
 ```sh
-cd "$HOME/opd2515-work-r1/work/UniXNU"
-export PATH="/opt/homebrew/opt/python@3.12/bin:/opt/homebrew/opt/llvm/bin:$PATH"
+cd "$HOME/opd2515-work-r2/work/UniXNU"
+python3.12 -m venv "$HOME/.venvs/opd2515-r2"
+. "$HOME/.venvs/opd2515-r2/bin/activate"
+python3 -m pip install meson==1.9.1 Mako==1.3.10 MarkupSafe==3.0.4 packaging==25.0 PyYAML==6.0.3 ply==3.11
 unset SDKROOT
 
 cat > unixnu.local.toml <<'EOF'
@@ -445,7 +450,7 @@ EOF
 
 ### 4.5 构建基准运行层、SHNGROOT v2 与基线内核
 
-以下命令在 `<WORK>/work/UniXNU`（即 `$HOME/opd2515-work-r1/work/UniXNU`）执行；先按 §4.4 设置 `PATH` 并 `unset SDKROOT`。
+以下命令在 `<WORK>/work/UniXNU`（即 `$HOME/opd2515-work-r2/work/UniXNU`）执行；先按 §4.4 设置 `PATH` 并 `unset SDKROOT`。
 
 #### 4.5.1 首次生成 Data 种子与基准运行层（只做一次）
 
@@ -474,7 +479,7 @@ data_ramdisk      = "<WORK>/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515
 #### 4.5.2 构建基线内核与 payload
 
 ```sh
-cd "$HOME/opd2515-work-r1/work/UniXNU"
+cd "$HOME/opd2515-work-r2/work/UniXNU"
 ./unixnu kernel
 ./unixnu payload
 ```
@@ -487,12 +492,12 @@ p16 分区本身由 §3.3 创建。以下命令先在宿主机生成镜像，再
 
 ```sh
 # 4a. 核对本地已解密的 OS/SystemOS 与 VROOT01 头（路径以实际构建输出为准）
-DEC="$HOME/opd2515-work-r1/work/UniXNU/out/ipsw/24A446"
-VROOT="$HOME/opd2515-work-r1/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/tree/build/verified-root-24A446"
+DEC="$HOME/opd2515-work-r2/work/UniXNU/out/ipsw/24A446"
+VROOT="$HOME/opd2515-work-r2/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/tree/build/verified-root-24A446"
 ls -lh "$DEC" "$VROOT/OS/manifest.header.bin" "$VROOT/SystemOS/manifest.header.bin"
 
 # 4b. 构建 SHNGROOT v2（host-only；脚本拒绝直接写 /dev/*）
-cd "$HOME/opd2515-work-r1"
+cd "$HOME/opd2515-work-r2"
 python3 "$S/extract_ipsw_ipados27.py" --mode build-shngroot \
   --decrypted-dir "$DEC" --vroot-dir "$VROOT" \
   --out ./shngroot-opd2515-24A446.img --dry-run
@@ -518,7 +523,7 @@ adb exec-out "su -c 'dd if=/dev/block/by-name/unixnu bs=4096 count=1 2>/dev/null
 先打包基线启动镜像并生成 `local-ipados27-kit`。
 
 ```sh
-cd "$HOME/opd2515-work-r1"
+cd "$HOME/opd2515-work-r2"
 python3 scripts/pack_bootimg.py \
   --unixnu-efi releases/efi/UniXNU.efi \
   --payload work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27/payload/payload.img \
@@ -546,7 +551,7 @@ python3 "$S/setup_dualboot_p17.py" --backup-dir ./opd2515-backup \
 - 如果 Android 未暴露 `/dev/block/sda17`（`BLKRRPART EBUSY`），脚本会提示重启；重启后运行带 `--skip-partition --format-p17` 的第二阶段。
 - 仅当本次写入了全新 SHNGROOT，手动选择 `INIT` 一次，完成初始化后重启。已初始化过的设备切勿选择 INIT 或添加 `data-reset=1`。
 - 让默认的 Stable 进入桌面一次，确认 Data 可用后回到 ColorOS。这一步让系统生成 `ls-store-rebuilt-4`，避免首次启动补丁 `0061` 时因缺少标记而反复重启。
-- 在同一首装任务中确认 `--first-boot-done` 后，工具才执行首次 NEXT 升级。正式菜单只显示 `iPad OS - v0.1.6.2`，不再显示 INIT 或 STABLE。五个 Stable 文件保留在分区内。
+- 在同一首装任务中确认 `--first-boot-done` 后，工具才执行首次 NEXT 升级。正式菜单只显示 `iPad OS - v0.1.6.3`，不再显示 INIT 或 STABLE。五个 Stable 文件保留在分区内。
 
 ---
 
@@ -623,7 +628,9 @@ git -C "<WORK>" apply "<release>/patches/xnu/KeyStoreProbe-bootargs.diff"
 
 ```sh
 cd "<WORK>/work/UniXNU"
-export PATH="/opt/homebrew/opt/python@3.12/bin:/opt/homebrew/opt/llvm/bin:$PATH"
+python3.12 -m venv "$HOME/.venvs/opd2515-r2"
+. "$HOME/.venvs/opd2515-r2/bin/activate"
+python3 -m pip install meson==1.9.1 Mako==1.3.10 MarkupSafe==3.0.4 packaging==25.0 PyYAML==6.0.3 ply==3.11
 unset SDKROOT
 export OPD_BUILD_ID=a37fbc5a-ag01   # 自行修改构建号时保留实际记录
 ./unixnu kernel
@@ -806,7 +813,28 @@ python3 tools/build_auth_runtime.py \
 - 启动时 `lsof`/日志会显示 `store alignment mode=0x1 guid_len=12`（六个商店/账号进程）。
 
 ---
+### 6.5 r2 的抖音插件与运动节点
 
+一键安装的 `patches` 和 `build` 会应用并检查[运动传感器节点](patches/nt04/motion-nodes.patch)。`auth` 在原运行层上增加 A829 插件和配套模块。使用 `package` 时请选择同一任务完成的产物，旧版 98 项运行层不能搭配 r2 菜单。
+
+手工维护时，请在完整包根目录准备与本机匹配的 [A829 插件](tools/nt04/driver/README.md)。以下仅在本地生成配套文件，`WORK` 指向本次板级构建目录，`AWEME_BUNDLE` 指向本机构建的插件。使用 `export WORK AWEME_BUNDLE` 将已设置的变量传给 Python。要求 §6.4 的两个原文件已在 `auth-runtime`，输出另存至新目录。
+
+```sh
+PYTHONPATH=skills/opd2515-ipados27-install/scripts python3 -B - <<'PYCODE'
+import os
+from pathlib import Path
+import aweme_runtime
+out = Path("aweme-runtime")
+if out.exists():
+    raise SystemExit("请保留已有产物并换用新目录")
+aweme_runtime.assemble(Path.cwd(), Path(os.environ["WORK"]) / "work/UniXNU",
+                       Path(os.environ["AWEME_BUNDLE"]),
+                       Path("auth-runtime/appsync-addon.bin"),
+                       Path("auth-runtime/appsync-owner-trust.bundle"), out)
+PYCODE
+```
+
+---
 ## 7. 组装 Next 更新包并写入 p17
 
 > 只在 **ColorOS Root ADB** 下写 p17。先用 §7.2 的只读步骤备份 512 MiB 引导分区并核对布局，再组包。原有的 Stable 文件保持不变。单版本设备无需补齐另一套启动文件。
@@ -815,7 +843,7 @@ python3 tools/build_auth_runtime.py \
 
 使用 §5 的本机内核与 ADT、§6 的配套运行层及已核准的菜单。`<reviewed-menu>` 代表已复核的目标配置路径。先按 §7.2 备份并识别当前布局，再对照 §0.4 选择 `reference/next-single.toml` 或 `reference/next-dual.toml`。逐项核对路径、参数和动作后再组包。
 
-- 默认项 `ipados-next`，标题严格写作 `iPad OS - v0.1.6.2`，倒计时 3 秒。内核仍指向 `Payloads/kernel-next.macho`，保留数据持久化参数，移除初始化项。
+- 默认项 `ipados-next`，标题严格写作 `iPad OS - v0.1.6.3`，倒计时 3 秒。内核仍指向 `Payloads/kernel-next.macho`，保留数据持久化参数，移除初始化项。
 - 单版本菜单只含一个 XNU 系统项。已有标准双版本的升级继续显示 `STABLE`。不得将单版本菜单误判为首次安装。
 - 保留第一层 ColorOS 入口、第二层的重启、关机和工具动作。定制菜单停止自动写入。
 
@@ -825,8 +853,8 @@ T="<WORK>/work/UniXNU/out/opd2515/ipados-27.0.1-24A446/opd2515_ipados27"
 cp "$T/kernel/kernel.macho" ./esp-update/kernel-next.macho
 mtype -i "$T/payload/payload.img" ::/EFI/UniXNU/Payloads/kernel.macho.adt > ./esp-update/kernel-next.macho.adt
 mtype -i "$T/payload/payload.img" ::/EFI/UniXNU/Payloads/kernel.macho.vroot > ./esp-update/kernel-next.macho.vroot
-cp ./auth-runtime/appsync-addon.bin ./esp-update/kernel-next.macho.gpuaddon
-cp ./auth-runtime/appsync-owner-trust.bundle ./esp-update/kernel-next.macho.trustcache
+cp ./aweme-runtime/appsync-addon.bin ./esp-update/kernel-next.macho.gpuaddon
+cp ./aweme-runtime/appsync-owner-trust.bundle ./esp-update/kernel-next.macho.trustcache
 cp "<reviewed-menu>" ./esp-update/unixnu.toml
 (cd ./esp-update && shasum -a 256 kernel-next.macho kernel-next.macho.adt kernel-next.macho.vroot \
   kernel-next.macho.gpuaddon kernel-next.macho.trustcache unixnu.toml > SHA256SUMS.txt)
@@ -900,7 +928,7 @@ python3 -B "$tool" inspect-menu --image ./p17.after.img
 ### 8.1 启动
 
 1. 拔掉 USB，在 ColorOS 正常关机，黑屏约 10 秒后先按住音量上再按电源，看到 `Entering Boot Menu` 就松手。
-2. 第一层选 **iPadOS 27**。更新后应在第二层看到 `iPad OS - v0.1.6.2`，等待 3 秒自动进入。尚在基线初始化阶段时请按 §4.6 操作。
+2. 第一层选 **iPadOS 27**。更新后应在第二层看到 `iPad OS - v0.1.6.3`，等待 3 秒自动进入。尚在基线初始化阶段时请按 §4.6 操作。
 3. 解锁并打开设置，确认桌面可交互后再接回 Mac。若启动异常，按 §7.4 区分单版本和双版本的回退路径。
 
 ### 8.2 期望的内核与商店状态
@@ -911,7 +939,11 @@ python3 -B "$tool" inspect-menu --image ./p17.after.img
 - App Store 可打开；使用设备所有者本人 Apple ID 登录（含双重认证）；购买历史加载；免费应用获取/购买 → 下载 → 安装成功。
 - 设置 `store_align.txt` 默认为 `guid`（或不存在即默认）；不要改为 `guid,dt,ua` 除非明确需要并接受 iOS-only 应用 `OsIncompatible` 风险。
 
-### 8.3 v0.1.6.2 验收
+### 8.3 v0.1.6.3 验收
+
+核对 NEXT 标题、`ag01`、两个运动节点和完整运行层（原清单加 3 个插件文件，共 99 或 101 项）。检查传感器能力和实际取样，复测抖音首开、切片、返回和重开。具体结果见[机内记录](docs/release-0.1.6.3.md)。
+
+#### 旧版 v0.1.6.2 验收
 
 - 应用索引：串口应出现 `[opd-files] present=0xffff`、`[opd-apps] union_stage=5 union_status=0 ls_status=-4`、`[opd-index] scanned=… matched=1 saved=1 failed=0 ignored=0 errno=0 roll=1`；缓存目录出现 `.opd-ls02-…bak`；主屏/搜索可打开预装应用（相机、Safari 等）。
 - 亮屏：锁屏后短按电源应恢复画面并解锁；串口可观察 `[dpu] wake bl fallback`（若系统已自行恢复亮度，该日志可以没有）。长时间、低电量与不同亮度仍需自行复测。
@@ -928,11 +960,11 @@ python3 -B "$tool" inspect-menu --image ./p17.after.img
 
 历史版本曾完成商店免费应用获取、安装、游戏帧率与视频播放测试。本次没有重跑这些项目。
 
-测试机曾单独备份并移除五个 Stable 原文件。r1 升级保留已有 Stable 文件。手工部署结果不能替代对新版安装脚本的端到端实测。
+测试机曾单独备份并移除五个 Stable 原文件。r2 升级保留已有 Stable 文件。手工部署结果不能替代对新版安装脚本的端到端实测。
 
 v0.1.6 的更新器与桥接仅做过无写盘演练，历史资料见[平板更新说明](docs/tablet-updater.md)。
 
-仍未验证/已知问题：重启后的新 App Store 下载/安装；应用更新与收据持久化（部分安装 `Code=5002`）；长期多轮重启与未登录浏览；付费购买/订阅/内购；QQ 飞车下载提示“设备不兼容”、自带 Music 无法正常播放（均为应用/系统兼容问题，非商店链路；微信 #4 与哔哩哔哩 #5 已修复关闭）；应用索引旧缓存失效根因；唤醒的连续十次/整夜/低电量/全亮度范围。详见 `docs/known-issues.md` 与 `docs/store-phase2.md`。
+仍未验证/已知问题：重启后的新 App Store 下载/安装；应用更新与收据持久化（部分安装 `Code=5002`）；长期多轮重启与未登录浏览；付费购买/订阅/内购；QQ 飞车下载及游戏运行、自带 Music 无法正常播放（均为应用/系统兼容问题，非商店链路；微信 #4 与哔哩哔哩 #5 已修复关闭）；应用索引旧缓存失效根因；唤醒的连续十次/整夜/低电量/全亮度范围。详见 `docs/known-issues.md` 与 `docs/store-phase2.md`。
 
 ---
 

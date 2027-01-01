@@ -98,8 +98,8 @@ class Client(inst.Context):
             require(self.state.get("created_p17") == identity, "p17 与首装创建的分区不匹配")
 
 
-def prepare_next(ctx):
-    esp = ctx.esp_update_dir
+def validate_next(esp):
+    """Check the kernel, motion nodes and A829 payload without Apple tools or ADB."""
     kernel = esp / "kernel-next.macho"
     require(not inst._verify_kernel_markers(kernel), "内核标记不完整")
 
@@ -109,6 +109,12 @@ def prepare_next(ctx):
     build = dict(kernel_sha256=digest(""), adt_sha256=digest(".adt"), vroot_sha256=digest(".vroot"))
     auth = dict(addon_sha256=digest(".gpuaddon"), trust_sha256=digest(".trustcache"))
     inst.check_next_payload(esp, build, auth)
+    return build, auth
+
+
+def prepare_next(ctx):
+    esp = ctx.esp_update_dir
+    build, auth = validate_next(esp)
     inst._dry_next(ctx, esp)
     ctx.mark_stage("build", **build)
     ctx.mark_stage("auth", **auth)

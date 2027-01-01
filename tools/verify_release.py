@@ -17,18 +17,18 @@ from pathlib import Path
 
 EXPECTED_VERSION = "0.1.6.3"
 EXPECTED_TAG = "v0.1.6.3"
-INSTALLER_REVISION = "r1"
-EXPECTED_RELEASE_KIND = "nt04_aweme_opt_in"
-# nt04 is an optional RAM build. The installer still targets the tested ag01 baseline.
-EXPECTED_KERNEL_RELEASE = "v0.1.6.2"
-MENU_TITLE = "iPad OS - v0.1.6.2"
+INSTALLER_REVISION = "r2"
+EXPECTED_RELEASE_KIND = "ag01_aweme_motion"
+# The onboard ag01 kernel is unchanged. The NEXT configuration and driver are new.
+EXPECTED_KERNEL_RELEASE = "v0.1.6.3"
+MENU_TITLE = "iPad OS - v0.1.6.3"
 TARBALL_NAME = f"opd2515-ipados-lab-{EXPECTED_VERSION}-{INSTALLER_REVISION}.tar.gz"
 STANDALONE_ASSET = f"opd2515-ipados27-install-skill-{EXPECTED_VERSION}-{INSTALLER_REVISION}.zip"
 REPOSITORY = "https://github.com/JeremyGeeker/opd2515-ipados-lab"
 PINNED_MENUS = {
     "reference/unixnu.toml": "47478ce34a2f5d86c2fc378efc2f6087c3650dff9ac1a81a0ba3ab19df3bef01",
-    "reference/next-single.toml": "b1da74a920c1dc32787df1f4481e63f7d43c80e442b9d93a26f593f50a8fdd7d",
-    "reference/next-dual.toml": "3f9946cdc804e44c7d241bbf5a92e43bdca3eaba6bcb8ea90a783595977741a4",
+    "reference/next-single.toml": "542ab1cbe6ca1d7e8195ae5b7417075e6c1179b6a73466e42901ed84b5b78652",
+    "reference/next-dual.toml": "592f4e47285e0b7e0e4eaebe38fbfeb6b0b4762e5e411dcb8d417065de507b41",
 }
 BUILD_ID = "a37fbc5a-ag01"
 KERNEL_SHA256 = "458acf4300009bdca183fbcbae773187f1f53deb81863bb485f94aeb3f7a1038"
@@ -53,7 +53,14 @@ NT04_PATCHES = {
     "patches/nt04/idle-span.patch": "cbf4b40041deb753c7ad810982ed92bec75aed330e7adb077c1b92f7470a6c71",
     "tools/nt04/driver/ipados.patch": "b223c7bebf695e6368b8e2f2579751a329cbfc92c3531af332caf5bb42b880d6",
 }
+MOTION_PATCH = "patches/nt04/motion-nodes.patch"
+PROFILE = {
+    "motion_patch": MOTION_PATCH,
+    "motion_nodes": ["accel", "gyro"],
+    "aweme_args": ["agx-nmone=0", "agx-nmv2=Aweme", "nm-disk-cache=0"],
+}
 PINNED_PATCHES = {
+    MOTION_PATCH: "89d8d914b82906c07a1fd5fcbbab107ec57336870cd60a53acec4948e7ea3970",
     **NT04_PATCHES,
     **AG01_PATCHES,
     FULLSCREEN_PATCH: "1abc59e586a8b3b1ea5f3007311e13fd6c5b7e46a5ddf1894be114d37d103098",
@@ -197,12 +204,15 @@ def verify_revision(manifest: dict, skill: dict) -> list[str]:
         ("manifest.oneclick_install", manifest.get("oneclick_install"), {
             "version": EXPECTED_VERSION, "standalone_asset": STANDALONE_ASSET,
             "menu_title": MENU_TITLE, "device_end_to_end_verified": False,
+            "auto_aweme_fix": True, "auto_motion_nodes": True, **PROFILE,
         }),
         ("manifest.device_state", manifest.get("device_state"), {
-            "persistent_fullscreen_verified": True, "untethered_boot_count": 3,
+            "persistent_fullscreen_verified": True, "prior_0162_untethered_boot_count": 3,
+            "persistent_aweme_verified": True, "persistent_motion_verified": True,
             "onboard": "single", "tested_title": MENU_TITLE,
         }),
         ("skill release.json", skill, {
+            **PROFILE,
             "version": EXPECTED_VERSION, "tag": EXPECTED_TAG, "release_url": release_url,
             "installer_revision": INSTALLER_REVISION,
             "menu_title": MENU_TITLE, "tarball_name": TARBALL_NAME,
@@ -408,6 +418,8 @@ def main() -> int:
         "tools/nt04/driver/build.sh",
         "tools/nt04/driver/ios-bindings.h",
         "tests/test_nt04.py",
+        "skills/opd2515-ipados27-install/scripts/aweme_runtime.py",
+        "skills/opd2515-ipados27-install/scripts/motion_adt.py",
         "tests/test_release_source.py",
         "tools/verify_release.py",
         "tools/check_docs.py",
@@ -581,7 +593,14 @@ def main() -> int:
     runtime = manifest.get("runtime_requirements") or {}
     check(runtime.get("included") is False,
           "manifest.runtime_requirements.included must be false")
-    runtime_files = runtime.get("files") or {}
+    outputs = runtime.get("files") or {}
+    names = {"kernel-next.macho.gpuaddon", "kernel-next.macho.trustcache"}
+    check(runtime.get("allowed_driver_entries") == [99, 101] and isinstance(outputs, dict)
+          and set(outputs) == names and all(isinstance(value, dict) and
+              value.get("included") is False and value.get("digest_source") == "local-build"
+              and value.get("p17_path") == "EFI/UniXNU/Payloads/" + key
+              for key, value in outputs.items()), "expected two locally built A829 runtime components")
+    runtime_files = runtime.get("baseline_0162") or {}
     check(runtime_files.get("kernel-next.macho.gpuaddon", {}).get("sha256")
           == "849b5af11c01d7b02c073cd464f4fa97e0460f7fb4abbd1bd29cdda15879715b",
           "manifest runtime addon sha256 missing/wrong")
@@ -605,7 +624,7 @@ def main() -> int:
           f"{len(PINNED_PATCHES)} pinned board/configuration patches, {len(PINNED_MENUS)} menus)")
     print("NOTE: build the kernel, matching runtime addon and owner trust locally. "
           f"The reference hash covers the {EXPECTED_KERNEL_RELEASE} ag01 kernel. "
-          "The optional nt04 RAM build is separate from the installer.")
+          "NEXT includes the Aweme-only plugin and motion nodes. nt04 remains a separate RAM build.")
     return 0
 
 

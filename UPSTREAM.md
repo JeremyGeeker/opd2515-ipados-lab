@@ -21,7 +21,7 @@
 
 - [Weverses / NativeMetal-A829](https://github.com/Weverses/NativeMetal-A829/tree/9f2197324cabb64b8ae1f18028b92e6d210c0b8f) 提供 Adreno 829 的编译和执行路径。上游构建配置固定 Mesa 提交 `1b7dfc3d56f45fedf0c2c76cf12c6804b3c45e49`。
 - [FengCi0 / UniXNU-erhai-ipados](https://github.com/FengCi0/UniXNU-erhai-ipados/blob/a27484afacc99abfd338ef7c42e58e140b424337/scripts/build-native-metal-plugin.py) 提供 iPhoneOS 前端适配与插件布局参考。
-- 本项目提供 [iPadOS 插件构建差异](tools/nt04/driver/README.md)和 [OPD2515 的 nt04 验证记录](docs/release-0.1.6.3.md)。这些输入单独构建，不改变原始基线清单。保留各上游许可与署名。
+- 本项目提供 [iPadOS 插件构建差异](tools/nt04/driver/README.md)和 [OPD2515 的 机内验证记录](docs/release-0.1.6.3.md)。r2 通过本机源码构建选择性加载的插件。保留各上游许可与署名。
 
 ## 其他直接参考
 

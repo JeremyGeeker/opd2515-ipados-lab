@@ -42,10 +42,12 @@ from typing import Any, Iterable
 # Support direct CLI invocation and host tools loading this entrypoint by path.
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aweme_runtime
+import motion_adt
 import p17_menu as menu
 
 SKILL_NAME = "opd2515-ipados27-install"
-INSTALLER_REVISION = "r1"
+INSTALLER_REVISION = "r2"
 SKILL_VERSION = "0.1.6.3"
 RELEASE_TAG = "v0.1.6.3"
 
@@ -458,16 +460,36 @@ def wechat_fixup_status(text: str) -> dict[str, Any]:
     }
 
 
+def check_release_metadata(meta: dict[str, Any]) -> None:
+    name = f"opd2515-ipados-lab-{SKILL_VERSION}-{INSTALLER_REVISION}.tar.gz"
+    repository = "https://github.com/JeremyGeeker/opd2515-ipados-lab"
+    required = {
+        "schema": 1, "skill": SKILL_NAME, "version": SKILL_VERSION, "tag": RELEASE_TAG,
+        "installer_revision": INSTALLER_REVISION, "menu_title": menu.TITLE,
+        "repository": repository, "release_url": f"{repository}/releases/tag/{RELEASE_TAG}",
+        "build_id": DEFAULT_BUILD_ID, "motion_patch": "patches/nt04/motion-nodes.patch",
+        "motion_nodes": ["accel", "gyro"], "aweme_args": menu.AWEME_FLAGS.split(),
+        "wechat_fixups": WECHAT_RULES, "fullscreen_fixups": FULLSCREEN_RULES,
+        "tarball_name": name, "release_tarball_asset": name,
+        "tarball_url": f"{repository}/releases/download/{RELEASE_TAG}/{name}",
+    }
+    for key, expected in required.items():
+        if type(meta.get(key)) is not type(expected) or meta[key] != expected:
+            raise SafetyError(f"安装工具与 release.json 不匹配: {key}")
+    if meta.get("bundled") is not True and (
+            not re.fullmatch("[a-f0-9]{64}", str(meta.get("tarball_sha256"))) or
+            type(meta.get("tarball_bytes")) is not int or meta["tarball_bytes"] <= 0):
+        raise SafetyError("独立安装工具缺少固定的构建包 SHA-256 和长度")
+
+
 def next_menu(reference: bytes, layout: str = "single") -> bytes:
     """Derive both pinned upgrade layouts from the unchanged public baseline."""
     if menu.sha(reference) != REFERENCE_MENU_SHA256 or layout not in menu.TEMPLATES:
         raise SafetyError("参考菜单或布局未知，停止生成 NEXT 包")
-    result = reference.replace(b'NEXT - iPadOS 27', menu.TITLE.encode("ascii"), 1)
-    result = result.replace(b'STABLE - iPadOS 27', b'STABLE', 1)
-    if layout == "single":
-        first = result.index(b"[[entry]]")
-        second = result.index(b"[[entry]]", first + 1)
-        result = result[:first] + result[second:]
+    try:
+        result = menu.render(reference, layout)
+    except menu.LayoutError as exc:
+        raise SafetyError(str(exc)) from exc
     if menu.sha(result) != menu.TEMPLATES[layout]:
         raise SafetyError("NEXT 菜单校验不一致")
     return result
@@ -488,6 +510,10 @@ def adt_rules(adt: bytes) -> list[str]:
     if (len(rules) != 23 or len(set(rules)) != 23 or "" in rules
             or rules[19:] != FULLSCREEN_RULES + WECHAT_RULES):
         raise SafetyError(error)
+    try:
+        motion_adt.validate(adt)
+    except ValueError as exc:
+        raise SafetyError(f"ADT 运动传感器节点未通过校验: {exc}") from exc
     return rules
 
 
@@ -960,6 +986,7 @@ class Context:
         verifier = path / "tools" / "verify_release.py"
         if not manifest_path.is_file() or not verifier.is_file():
             raise SafetyError(f"release 目录缺少 manifest.json/tools/verify_release.py: {path}")
+        check_release_metadata(read_json(path / "skills" / SKILL_NAME / "release.json"))
         manifest = read_json(manifest_path)
         if (manifest.get("version") != SKILL_VERSION or manifest.get("tag") != RELEASE_TAG or
                 manifest.get("installer_revision") != INSTALLER_REVISION):
@@ -996,14 +1023,10 @@ class Context:
         if not rel_json.is_file():
             raise BlockedError(f"未找到 release.json，且无法从当前 skill 定位 release: {rel_json}")
         meta = read_json(rel_json)
-        url = meta.get("tarball_url")
-        name = f"opd2515-ipados-lab-{SKILL_VERSION}-{INSTALLER_REVISION}.tar.gz"
-        if (meta.get("tarball_name") != name or meta.get("tag") != RELEASE_TAG or
-                meta.get("installer_revision") != INSTALLER_REVISION or meta.get("menu_title") != menu.TITLE):
-            raise SafetyError("安装工具与 release.json 的修订号、菜单或附件名不匹配")
+        check_release_metadata(meta)
+        url = meta["tarball_url"]
+        name = meta["tarball_name"]
         expected = (meta.get("tarball_sha256") or "").lower()
-        if not url:
-            raise BlockedError("release.json 缺少 tarball_url；请用 --release-dir 指定已解压的发布包")
         rel_root = self.state_dir / "release"
         rel_root.mkdir(parents=True, exist_ok=True)
         tar_path = rel_root / name
@@ -1704,8 +1727,12 @@ def stage_patches(ctx: Context) -> None:
     fs = report.get("fullscreen_fixups") or {}
     if not fs.get("ok") or fs.get("rules") != FULLSCREEN_RULES or wx.get("count") != 23:
         raise OpdError("全屏与微信规则组合未通过校验")
-    ctx.mark_stage("patches", report=report, wechat_fixups=wx, fullscreen_fixups=fs)
-    ctx.log("patches", "补丁已应用并校验；ag01 驱动和 iPadOS 23 条规则（含全屏、微信各两条）已就绪")
+    motion = report.get("motion_nodes") or {}
+    if motion.get("ok") is not True:
+        raise OpdError("加速度计和陀螺仪补丁未通过校验")
+    ctx.mark_stage("patches", report=report, wechat_fixups=wx, fullscreen_fixups=fs,
+                   motion_nodes=motion)
+    ctx.log("patches", "补丁已应用并校验；ag01 驱动、运动传感器和 iPadOS 23 条规则（含全屏、微信各两条）已就绪")
     ctx.log("patches", "注意：./unixnu kernel 每次重编都会重新准备 XNU。后续不要手工替换 board.toml；重建请重跑本 skill 或应用器。")
 
 
@@ -1759,9 +1786,54 @@ def stage_build(ctx: Context) -> None:
                      f"(共 {len(packed_rules)} 条，含全屏和 WeChat 各两条)")
 
 
+def _aweme_input(ctx: Context) -> dict[str, Any] | None:
+    """Identify a requested local bundle by both its path and its exact contents."""
+    supplied = getattr(ctx.args, "aweme_bundle", None)
+    if not supplied:
+        return None
+    root = Path(supplied).expanduser().absolute()
+    expected = set(aweme_runtime.MODES) | {"_CodeSignature"}
+    if root.is_symlink() or not root.is_dir() or root.name != "NMAdrenoMetal.bundle":
+        raise SafetyError("本地 A829 插件目录无效")
+    entries = {p.relative_to(root).as_posix(): p for p in root.rglob("*")}
+    if (set(entries) != expected or any(p.is_symlink() for p in entries.values())
+            or not all(entries[name].is_file() for name in aweme_runtime.MODES)):
+        raise SafetyError("本地 A829 插件文件清单无效")
+    return {"path": str(root), "sha256": {k: sha256_file(entries[k]) for k in aweme_runtime.MODES}}
+
+
+def _check_auth_request(ctx: Context) -> None:
+    cached = ctx.stage("auth")
+    if getattr(ctx.args, "strict_cdhashes", False) and cached.get("strict_cdhashes") is not True:
+        raise SafetyError("缓存未启用严格校验，请使用 --force-auth --strict-cdhashes 重新生成")
+    requested = _aweme_input(ctx)
+    if requested and cached.get("aweme_input") != requested:
+        raise SafetyError("指定的本地 A829 插件与缓存不一致，请使用 --force-auth 重新生成")
+
+
 def stage_auth(ctx: Context) -> None:
     if ctx.stage_done("auth") and not ctx.args.force_auth:
+        _check_auth_request(ctx)
+        cached = ctx.stage("auth")
+        for field in ("addon", "trust"):
+            path = Path(cached.get(field) or "")
+            if (not cached.get("aweme_cdhash") or path.is_symlink() or not path.is_file()
+                    or sha256_file(path) != cached.get(field + "_sha256")):
+                raise SafetyError("A829 运行层缓存缺失或已变动，请用 --force-auth 重新生成")
         return
+    if ctx.stage_done("package"):
+        ctx.mark_stage("package", status="stale")
+    ctx.mark_stage("auth", status="building")
+    try:
+        ctx.ensure_release()
+        _build_auth(ctx)
+    except (OpdError, OSError, ValueError, subprocess.SubprocessError) as exc:
+        ctx.fail_stage("auth", str(exc))
+        raise
+
+
+def _build_auth(ctx: Context) -> None:
+    local_input = _aweme_input(ctx)
     script = Path(__file__).resolve().parent / "auth_runtime.py"
     if not script.is_file():
         raise BlockedError(f"缺少运行层构建辅助: {script}")
@@ -1785,7 +1857,18 @@ def stage_auth(ctx: Context) -> None:
     for p in (addon, trust):
         if not p.is_file():
             raise OpdError(f"auth-runtime 输出缺失: {p}")
+    ctx.log("auth", "准备 Aweme 专用 A829 插件并校验合并后的运行层…")
+    try:
+        driver_hash = aweme_runtime.prepare(ctx, addon, trust)
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError, OpdError) as exc:
+        message = f"A829 插件构建或配套校验失败，停止生成 NEXT 包。{exc}"
+        raise BlockedError(message) from exc
+    if _aweme_input(ctx) != local_input:
+        raise SafetyError("本地 A829 插件在组装期间发生变化，停止生成 NEXT 包")
+    addon = ctx.state_dir / "aweme-runtime" / aweme_runtime.ADDON
+    trust = ctx.state_dir / "aweme-runtime" / aweme_runtime.TRUST
     ctx.mark_stage("auth", report=report, addon=str(addon), trust=str(trust),
+                   aweme_cdhash=driver_hash, aweme_input=local_input,
                    addon_sha256=sha256_file(addon), trust_sha256=sha256_file(trust),
                    strict_cdhashes=bool(ctx.args.strict_cdhashes))
     ctx.log("auth", f"运行层合并完成: addon={sha256_file(addon)[:16]}..., trust={sha256_file(trust)[:16]}...")
@@ -1817,15 +1900,36 @@ def check_next_payload(esp: Path, built: dict[str, Any], auth: dict[str, Any],
     if sorted(sums) != sorted(f"{digest}  {name}" for name, digest in expected.items()):
         raise SafetyError("更新目录摘要清单与本次构建不一致")
     adt_rules((esp / "kernel-next.macho.adt").read_bytes())
+    try:
+        driver_hash = aweme_runtime.validate((esp / "kernel-next.macho.gpuaddon").read_bytes(),
+                                             (esp / "kernel-next.macho.trustcache").read_bytes())
+    except ValueError as exc:
+        raise SafetyError(f"NEXT 的 A829 插件或配套清单校验失败: {exc}") from exc
+    if auth.get("aweme_cdhash", driver_hash) != driver_hash:
+        raise SafetyError("NEXT 的 A829 插件与当前运行层不一致")
     return expected
 
 
 def stage_package(ctx: Context) -> None:
     if ctx.stage_done("package") and not ctx.args.force_package:
+        if not ctx.stage_done("build") or not ctx.stage_done("auth"):
+            raise UsageError("先运行 build 与 auth")
+        _check_auth_request(ctx)
         check_next_payload(ctx.esp_update_dir, ctx.stage("build"), ctx.stage("auth"))
         return
-    if not ctx.stage_done("build") or not ctx.stage_done("auth"):
-        raise UsageError("先运行 build 与 auth")
+    # A failed or interrupted replacement must not leave a previous dry run marked done.
+    ctx.mark_stage("package", status="building")
+    try:
+        if not ctx.stage_done("build") or not ctx.stage_done("auth"):
+            raise UsageError("先运行 build 与 auth")
+        _check_auth_request(ctx)
+        _build_package(ctx)
+    except (OpdError, OSError, ValueError, subprocess.SubprocessError) as exc:
+        ctx.fail_stage("package", str(exc))
+        raise
+
+
+def _build_package(ctx: Context) -> None:
     build_stage = ctx.state["stages"]["build"]
     auth_stage = ctx.state["stages"]["auth"]
     ref_toml = ctx.release_dir / "reference" / "unixnu.toml"
@@ -1968,6 +2072,9 @@ def _dry_next(ctx: Context, esp: Path) -> None:
 def install_next(ctx: Context) -> int:
     if not ctx.stage_done("package"):
         raise UsageError("先运行 package")
+    if not ctx.stage_done("build") or not ctx.stage_done("auth"):
+        raise UsageError("构建或运行层未就绪，请重新生成更新包")
+    _check_auth_request(ctx)
     install_status = ctx.state.get("stages", {}).get("install", {}).get("status")
     if install_status == "done" and not ctx.force_install:
         ctx.log("install", "install 阶段已完成；跳过重复写入。")
@@ -1977,6 +2084,7 @@ def install_next(ctx: Context) -> int:
                           "（保留现有布局，备份 p17 并全盘回读）。")
     cli = "python3 <skill>/scripts/opd2515_oneclick_install.py run --confirm-write"
     if not ctx.args.confirm_write:
+        check_next_payload(ctx.esp_update_dir, ctx.stage("build"), ctx.stage("auth"))
         ctx.log("install", "dry-run：已完成本地构建与包校验；未写设备。")
         ctx.log("install", f"确认后重跑并加 --confirm-write：{cli}")
         return EXIT_OK
@@ -1987,7 +2095,7 @@ def install_next(ctx: Context) -> int:
     if not dev.get("p17_exists"):
         raise BlockedError("未发现 p17 unixnu_esp；这是首次安装，请使用 first-time 流程（去掉已有 p17 前提）")
     if dev["p17"]["size_bytes"] != menu.SIZE:
-        raise SafetyError("r1 自动升级仅支持标准 512 MiB 启动分区")
+        raise SafetyError("r2 自动升级仅支持标准 512 MiB 启动分区")
     if ctx.state.get("flow") == "first-time":
         status = ctx.state.get("stages", {}).get("install", {}).get("status")
         first_boot = bool(ctx.args.first_boot_done or ctx.state.get("first_boot_done"))
@@ -2114,6 +2222,10 @@ def install_first_time(ctx: Context) -> int:
         raise UsageError("先运行 baseline")
     if not ctx.stage_done("package"):
         raise UsageError("先运行 package")
+    if not ctx.stage_done("build") or not ctx.stage_done("auth"):
+        raise UsageError("构建或运行层未就绪，请重新生成更新包")
+    _check_auth_request(ctx)
+    check_next_payload(ctx.esp_update_dir, ctx.stage("build"), ctx.stage("auth"))
     baseline = ctx.state["stages"].get("baseline") or {}
     kit = Path(baseline.get("kit") or ctx.first_time_kit)
     first_toml = Path(baseline.get("first_boot_toml") or "")
@@ -2245,9 +2357,15 @@ def stage_install(ctx: Context) -> int:
 def verify_artifacts(ctx: Context) -> dict[str, Any]:
     errors: list[str] = []
     checks: dict[str, Any] = {}
-    if not ctx.stage_done("build"):
-        errors.append("build 阶段未完成")
+    for name in ("build", "auth", "package"):
+        if not ctx.stage_done(name):
+            errors.append(f"{name} 阶段未完成")
+    if errors:
         return {"ok": False, "errors": errors, "checks": checks}
+    try:
+        _check_auth_request(ctx)
+    except (SafetyError, OSError) as exc:
+        errors.append(str(exc))
     b = ctx.state["stages"]["build"]
     kernel = Path(b["kernel_copy"])
     adt = Path(b["adt"])
@@ -2463,7 +2581,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         description=(
             "OPD2515 iPadOS 27 one-click installer (0->1 after BL unlock + p16).\n"
-            f"稳定安装沿用 ag01（{menu.TITLE}）。抖音 nt04 需单独构建并临时启动。"
+            f"{menu.TITLE} {INSTALLER_REVISION} 使用 ag01、Aweme 专用驱动和运动传感器节点。"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
@@ -2479,10 +2597,10 @@ def build_parser() -> argparse.ArgumentParser:
         "auth", "package", "install", "verify", "status", "inspect-menu",
     ])
     ap.add_argument("--image", help="本机 512 MiB p17 备份路径，仅供 inspect-menu 只读检查")
-    ap.add_argument("--work", default=str(Path.home() / "opd2515-work-r1"),
-                    help="workspace (Build #51.7 checkout); default ~/opd2515-work-r1")
-    ap.add_argument("--state-dir", default=str(Path.home() / "opd2515-oneclick-r1"),
-                    help="state/logs/backups/release/flasher dir; default ~/opd2515-oneclick-r1")
+    ap.add_argument("--work", default=str(Path.home() / "opd2515-work-r2"),
+                    help="workspace (Build #51.7 checkout); default ~/opd2515-work-r2")
+    ap.add_argument("--state-dir", default=str(Path.home() / "opd2515-oneclick-r2"),
+                    help="state/logs/backups/release/flasher dir; default ~/opd2515-oneclick-r2")
     ap.add_argument("--release-dir", default=None,
                     help="extracted release root (contains manifest.json and tools/)")
     ap.add_argument("--flasher-dir", default=None,
@@ -2498,6 +2616,12 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--clang-bin", default="/opt/homebrew/opt/llvm/bin",
                     help="LLVM bin dir for unixnu.local.toml")
     ap.add_argument("--auth-src", default=None, help="existing AppleAuthStore checkout (opd2515-phase2 @ 808f303)")
+    ap.add_argument("--a829-repo", default=os.environ.get("A829_REPO"),
+                    help="本机 NativeMetal-A829 仓库（A829_REPO），默认下载固定提交")
+    ap.add_argument("--mesa-repo", default=os.environ.get("MESA_REPO"),
+                    help="本机 Mesa 仓库（MESA_REPO），默认下载固定提交")
+    ap.add_argument("--aweme-bundle", default=os.environ.get("AWEME_BUNDLE"),
+                    help="本机已构建的 NMAdrenoMetal.bundle（AWEME_BUNDLE），仍须通过签名与版本校验")
     ap.add_argument("--auth-stage", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--strict-cdhashes", action="store_true",
                     help="fail unless the four AppleAuthStore CDHashes equal the maintainer reference; "

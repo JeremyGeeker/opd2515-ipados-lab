@@ -5,8 +5,10 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -15,6 +17,7 @@ import zipfile
 from tools.cloud19 import build, common as c, request
 
 inst = c.installer
+fixtures = runpy.run_path(str(Path(__file__).with_name("test_oneclick_install.py")))
 
 
 def sample(profile, output):
@@ -25,6 +28,12 @@ def sample(profile, output):
         target.write_bytes(b"test" if name not in c.HEADERS else bytes(544))
     source = (c.ROOT / "reference/unixnu.toml").read_text()
     (output / "esp-update/unixnu.toml").write_bytes(inst.next_menu(source.encode()))
+    kernel = output / "esp-update/kernel-next.macho"
+    kernel.write_bytes(" ".join(inst.REQUIRED_KERNEL_MARKERS).encode())
+    kernel.with_suffix(".macho.adt").write_bytes(fixtures["synthetic_adt"]())
+    addon, trust = fixtures["synthetic_runtime"]()
+    kernel.with_suffix(".macho.gpuaddon").write_bytes(addon)
+    kernel.with_suffix(".macho.trustcache").write_bytes(trust)
     first = output / "first-time-kit"
     if first.exists():
         (first / "unixnu.toml").write_text(
@@ -100,6 +109,65 @@ class TransferTests(unittest.TestCase):
         self.assertNotIn("SDKROOT", env)
         self.assertEqual(env["UNIXNU_IPSW"], build.IPSW)
         self.assertEqual(env["TEST_BUILD"], "yes")
+
+    def test_checkout_requires_exact_revision_and_local_pin_before_extraction(self):
+        checkout, job = self.base / "checkout", self.base / "job"
+        job.mkdir()
+        pin = checkout / "tools/cloud19/release.sha256"
+        pin.parent.mkdir(parents=True)
+        self.enterContext(mock.patch.object(c, "ROOT", checkout))
+        self.enterContext(mock.patch.object(build, "ROOT", checkout))
+        source = self.base / c.ARCHIVE
+        prefix = c.ARCHIVE.removesuffix(".tar.gz")
+        self.assertEqual(prefix, "opd2515-ipados-lab-0.1.6.3-r2")
+        with tarfile.open(source, "w:gz") as archive:
+            archive.addfile(tarfile.TarInfo(prefix + "/manifest.json"))
+        line = c.digest(source) + "  " + c.ARCHIVE + "\n"
+        def fetch(command, check):
+            self.assertTrue(check)
+            self.assertEqual(command[-1], build.SOURCE + c.ARCHIVE)
+            shutil.copyfile(source, command[-2])
+        download = self.enterContext(mock.patch.object(subprocess, "run", side_effect=fetch))
+        for text in (None, line.replace("-r2.", "-r1."), line * 2, "0" * 64 + line[64:]):
+            if text is not None:
+                pin.write_text(text)
+            with self.assertRaises(ValueError):
+                build.release(job)
+        download.assert_not_called()
+        pin.write_text("a" * 64 + line[64:])
+        with self.assertRaisesRegex(ValueError, "Unexpected public release"):
+            build.release(job)
+        self.assertFalse((job / prefix).exists())
+        pin.write_text(line)
+        self.assertTrue((build.release(job) / "manifest.json").is_file())
+
+    def test_bundled_directory_requires_installer_verification_and_cannot_override_ci(self):
+        (self.base / "manifest.json").write_text("{}")
+        self.enterContext(mock.patch.object(build, "ROOT", self.base))
+        self.enterContext(mock.patch.dict(build.os.environ, {"GITHUB_ACTIONS": "true"}))
+        with self.assertRaisesRegex(ValueError, "clean checkout"):
+            build.release(self.base)
+        build.os.environ.update(GITHUB_ACTIONS="false", CLANG_BIN="clang", A829_REPO="",
+                                MESA_REPO="", AWEME_BUNDLE="")
+        ctx = build.build_context(self.base)
+        self.assertEqual(Path(ctx.args.release_dir), self.base)
+        with self.assertRaises(inst.SafetyError):
+            ctx.ensure_release()
+        for name in ("A829_REPO", "MESA_REPO", "AWEME_BUNDLE"):
+            with mock.patch.dict(build.os.environ, {name: "override"}), self.assertRaises(ValueError):
+                build.build_context(self.base)
+
+    def test_same_version_older_installer_is_rejected(self):
+        root = self.base / "package"
+        sample(self.p, root)
+        c.seal_delivery(root, self.p)
+        path = root / "delivery.json"
+        data = json.loads(path.read_bytes())
+        self.assertEqual(data["revision"], "r2")
+        for change in ({"revision": "r1"}, {"schema": "opd2515-personal-24A446-1"}):
+            path.write_text(json.dumps(dict(data, **change)))
+            with self.assertRaisesRegex(ValueError, "Different version"):
+                c.verify_delivery(root)
 
     def test_no_probe_in_cloud(self):
         with self.assertRaises(RuntimeError):

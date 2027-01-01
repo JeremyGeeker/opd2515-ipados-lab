@@ -2,7 +2,9 @@
 
 你可以在 Windows 上准备材料、接收构建结果和运行安装器。编译仍由 GitHub Actions 的 Apple Silicon Mac 执行，无需自备 Mac。平板只连接本地电脑，云端任务无法替你确认安装或写入分区。
 
-**这是主分支的实验流程。** 仅面向 OPPO Pad Mini OPD2515 / OP6548L1 和 iPadOS 27.0.1（24A446）。安装目标是 ag01 基线，菜单显示 `iPad OS - v0.1.6.2`，不含 nt04 临时版。合成数据的主机测试不能证明云端完整编译、WSL2 USB 传输或另一台平板安装成功。旧版发布压缩包没有本流程，请用下文的 `main` 源码。
+**这是主分支的实验流程。** 仅面向 OPPO Pad Mini OPD2515 / OP6548L1 和 iPadOS 27.0.1（24A446）。安装目标为正式版 `0.1.6.3-r2`，菜单显示 `iPad OS - v0.1.6.3`。保留 ag01 的默认图形驱动，仅进程名为 `Aweme` 时选择 A829，设备树提供加速度计和陀螺仪节点。合成数据的主机测试不能证明云端完整编译、WSL2 USB 传输或另一台平板安装成功。
+
+**请使用下文的 `main` 检出。** 云端按 `tools/cloud19/release.sha256` 核对固定的 r2 源码附件，解包后还要通过发行包校验。该摘要独立于压缩包，请勿用解包目录或旧版标签代替检出。旧的请求、交付、状态目录和 r2 不混用。正在执行旧版首装的设备应先按对应版本说明完成或恢复本次安装。
 
 ## 开始前
 
@@ -57,6 +59,7 @@ git clone --branch main --single-branch https://github.com/JeremyGeeker/opd2515-
 cd opd2515-cloud
 git log -1 --oneline
 git status --porcelain
+python3 -B -c 'from tools.cloud19.common import release_digest; print(release_digest())'
 REPO="$(gh api user --jq .login)/opd2515-personal"
 gh repo create "$REPO" --private
 git remote add personal "https://github.com/$REPO.git"
@@ -66,7 +69,7 @@ gh repo view "$REPO" --json visibility,isFork,defaultBranchRef
 
 确认输出为 `PRIVATE`、`isFork=false`、默认分支 `main`。若新仓的默认分支不同，推送后在仓库设置改为 `main`。确认 Actions 已启用。本地工作树须保持干净，提交必须和私仓 `main` 一致。从提交请求到接收完成，不要改动代码或更新分支。
 
-可先单独运行环境预检。它不使用平板材料，也不会生成可供安装的包。若预检失败，先查看日志中的 SDK、空间或工具错误。
+可先单独运行环境预检。它检查托管 Mac、编译工具、Rust 1.98.0 自带的离线标准库依赖和 r2 源码包，并运行合成测试。它不使用平板材料，也不会编译可供安装的包。若预检失败，先查看日志中的 SDK、空间或工具错误。
 
 ```bash
 gh workflow run cloud-check.yml --repo "$REPO" --ref main
@@ -77,7 +80,7 @@ gh run list --repo "$REPO" --workflow cloud-check.yml
 
 **只有接受下列传输与费用后才执行提交。** 请求包含本机的 7 份 GPU、Wi-Fi、视频和传感器材料，以及本次请求号、容量和安装方案。传感器材料可能含设备校准数据。脚本把 age 加密的请求上传到个人私仓的预发布附件，把本次输入私钥单独存入该仓库的 Actions Secret。运行器会解密输入并在构建时接触明文。请确认你有权在云端处理这些材料。
 
-云端从 Apple 获取固定版本的 IPSW，构建并验证 NEXT 文件。首装还会生成基线，缺少 SHNGROOT 时附带两份校验头。结果使用本次生成的公钥加密。
+云端从 Apple 获取固定版本的 IPSW，从[固定提交](../tools/nt04/driver/README.md)获取 A829 与 Mesa 源码，编译专用插件并验证 NEXT 文件。不需要上传插件或源码。首装还会生成基线，缺少 SHNGROOT 时附带两份校验头。结果使用本次生成的公钥加密。
 
 本机保留 `binding.json` 和结果私钥 `result.key`。请勿提交整个任务目录、设备备份、原始日志或系统镜像。丢失结果私钥将无法解密交付。
 
@@ -163,7 +166,7 @@ fi
 "${CLIENT[@]}" --check-device
 ```
 
-第一条调用只做主机侧准备，第二条才只读核对平板。两条都通过并且确认备份可用后，再根据 `flow` 选择下面**一个**分支。请勿合并执行所有写入命令。
+接收和导入时都会检查内核标记、运动节点、A829 插件和配套清单，WSL 无需 Xcode。第一条调用只做主机侧准备，第二条才只读核对平板。两条都通过并且确认备份可用后，再根据 `flow` 选择下面**一个**分支。请勿合并执行所有写入命令。
 
 若重开终端，先回到 `$HOME/opd2515-cloud`，将 `JOB` 设回原任务路径，再重建上述数组。请勿对已提交的任务重新执行 `prepare`。
 

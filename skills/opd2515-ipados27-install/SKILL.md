@@ -14,11 +14,17 @@ This release contains no prebuilt kernel or updater IPA. The installer builds on
 Use fresh `--state-dir` and `--work` directories when changing versions. Keep the previous
 directories and backups for recovery.
 
-**Installer revision r1.** Use the `-r1` archives on the v0.1.6.3 release.
-This Mac workflow installs the tested v0.1.6.2 baseline. The optional nt04
-Aweme fix requires a separate RAM build from the full source archive. Never
-flash that image or reuse a previous release’s work or state directory.
-The second-level boot title is exactly `iPad OS - v0.1.6.2`. Its internal ID is
+**Installer revision r2.** Use the `-r2` source archive or the matching standalone ZIP.
+The final ag01 NEXT profile includes the Aweme-only A829 plugin and both motion nodes.
+Keep first boot on the original Stable path. Never flash a RAM image.
+The auth stage builds the plugin using pinned NativeMetal-A829 and Mesa sources.
+Check the [Mac prerequisites](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/main/tools/nt04/driver/README.md)
+first. To use local repositories pass `--a829-repo` and `--mesa-repo`, or set
+`A829_REPO` and `MESA_REPO`. A locally built `NMAdrenoMetal.bundle` can instead
+be provided via `--aweme-bundle` or `AWEME_BUNDLE`. Verify all 99 or 101 entries (base inventory plus three plugin files), the
+matching module, and both ADT nodes. Block the upgrade if the checks fail.
+
+The second-level boot title is exactly `iPad OS - v0.1.6.3`. Its internal ID is
 `ipados-next`. To inspect a complete 512 MiB backup locally, with mtools installed:
 
 ```sh
@@ -71,8 +77,8 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
   and **does not write the device**.
 - `--until <stage>` stops after `bootstrap`, `prepare`, `runtime`, `baseline`, `patches`,
   `build`, `auth`, `package`, `install`, or `verify`.
-- `run` is resumable. State, logs and backups live under `~/opd2515-oneclick-r1/`
-  (`--state-dir`), and the workspace defaults to `~/opd2515-work-r1` (`--work`).
+- `run` is resumable. State, logs and backups live under `~/opd2515-oneclick-r2/`
+  (`--state-dir`), and the workspace defaults to `~/opd2515-work-r2` (`--work`).
 - Before writing p17 the script runs upstream `preflight_check.py`, backs up the whole
   512 MiB p17 to `backups/p17-before-*.img`, runs `atomic_upgrade_p17.py --slot next`
   (6/6 cold-read verification, `IDENTITY.BIN` unchanged) and records a full p17 readback.
@@ -80,7 +86,7 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run 
 
 ### Installing the standalone skill (hand to another agent)
 
-The release also attaches `opd2515-ipados27-install-skill-0.1.6.3-r1.zip`. Unzip it and give
+The release also attaches `opd2515-ipados27-install-skill-0.1.6.3-r2.zip`. Unzip it and give
 the directory to the agent; `release.json` pins the matching release tarball URL and
 SHA-256. The agent runs the same commands. The skill is also present inside the release
 tarball at `skills/opd2515-ipados27-install/`.
@@ -93,9 +99,9 @@ tarball at `skills/opd2515-ipados27-install/`.
 | `prepare` | Probe device/p16/p17/Data headroom; extract firmware; auto-align firmware pins; write `unixnu.local.toml`; `defconfig`, `fetch`, `ipsw fetch` | none (read-only ADB) |
 | `runtime` | Temporarily enable runtime + AdrenoMetal; `./unixnu runtime --init-data`; restore safe `board.toml`; pin runtime paths | none |
 | `baseline` | First-time only: build Build #51.7 baseline kernel/payload, SHNGROOT v2 if needed, full-kit with safe first-boot menu | none |
-| `patches` | Apply `0001`, `0002`, XNU `0056`–`0061` + `series`, `KeyStoreProbe-bootargs.diff`, WeChat `0004`, fullscreen and the four ag01 driver patches | none |
-| `build` | `./unixnu kernel` (172 patches) + `./unixnu payload`; verify 22 markers, extract ADT + vroot and compare all 23 rules with the profile | none |
-| `auth` | Clone `AppleAuthStore@808f303`; build 4 KiB stage (correct `mkdir daemons` order); fetch FP engines; extract `GKCentralCache.momd`; add launchd plist to a clean base addon; call `tools/build_auth_runtime.py` | none |
+| `patches` | Apply `0001`, `0002`, XNU `0056`–`0061` + `series`, `KeyStoreProbe-bootargs.diff`, WeChat `0004`, fullscreen and the four ag01 driver patches, then the two motion nodes | none |
+| `build` | `./unixnu kernel` (172 patches) + `./unixnu payload`; verify 22 markers, extract ADT + vroot and compare all 23 rules with the profile, check the two motion HID nodes | none |
+| `auth` | Clone `AppleAuthStore@808f303`; build 4 KiB stage (correct `mkdir daemons` order); fetch FP engines; extract `GKCentralCache.momd`; add launchd plist to a clean base addon; run `tools/build_auth_runtime.py`, build and verify the Aweme driver and its matching module | none |
 | `package` | Build 6-file `esp-update` (kernel, ADT, **vroot**, addon, trustcache, versioned menu) + `SHA256SUMS.txt`; upstream dry-run | none |
 | `install` | Upgrade existing p17 Next **or** set up a fresh p17 from the baseline kit (first-time) | yes (`--confirm-write`) |
 | `verify` | Re-check kernel markers, ADT rules, hashes, bundle; optionally scan a serial log | none |
@@ -115,10 +121,10 @@ the 172-patch Next kernel boots. This avoids the external-device failure in issu
    ```sh
    python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py run \
      --ipsw /path/to/iPadOS_27.0.1_24A446_Restore.ipsw \
-     --allow-p16-write --confirm-write
+     --confirm-write
    ```
-   - If p16 has no SHNGROOT, the agent must confirm the device owner's backup and accept
-     the p16 write (`--allow-p16-write`). The skill builds and writes SHNGROOT v2, then
+   - If p16 has no SHNGROOT, confirm backups and obtain the device owner's explicit approval
+     before adding `--allow-p16-write` to this command. The skill builds and writes SHNGROOT v2, then
      creates p17 with the **baseline** Stable/Next pair. The first-boot menu
      **defaults to `STABLE - iPadOS 27`** (never Next). When SHNGROOT was just written,
      it also contains a one-time `INIT - iPadOS 27 (one-time data-reset=1)` entry that
@@ -237,12 +243,14 @@ python3 skills/opd2515-ipados27-install/scripts/opd2515_oneclick_install.py buil
 
 ## 8. Hardware checks and limits
 
-The combined build was tested in RAM and then installed on one OPD2515.
-The first unplugged boot verified Bilibili and Honor of Kings at 840 × 1260 points,
+The 0.1.6.3 onboard profile was tested on one OPD2515. Douyin playback worked after
+switching videos and relaunching. After adding the sensor nodes both capabilities
+were true and Core Motion delivered 24 new samples per sensor in four seconds.
+The first unplugged v0.1.6.2 boot separately verified Bilibili and Honor of Kings at 840 × 1260 points,
 touch, WeChat navigation and internal recording through screen-off and wake.
 A second unplugged boot verified the single menu and Bilibili and WeChat.
 A separate title-only change, full readback and third unplugged boot confirmed the
 complete `iPad OS - v0.1.6.2` label and a usable desktop. These were supervised
-device operations. The r1 automated write path and installation on a second
+device operations. The r2 automated write path and installation on a second
 blank device still need end-to-end hardware testing. The historical OPD Update
 app and bridge are archived.

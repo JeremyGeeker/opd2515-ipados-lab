@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 
@@ -18,7 +19,11 @@ REF = ROOT / "reference"
 SINGLE = (REF / "next-single.toml").read_bytes()
 DUAL = (REF / "next-dual.toml").read_bytes()
 HISTORICAL = (REF / "unixnu.toml").read_bytes()
-TITLE = "iPad OS - v0.1.6.2"
+TITLE = "iPad OS - v0.1.6.3"
+OLD_TITLE = b"iPad OS - v0.1.6.2"
+FLAGS = b" agx-nmone=0 agx-nmv2=Aweme nm-disk-cache=0"
+PREVIOUS_SINGLE = SINGLE.replace(TITLE.encode(), OLD_TITLE).replace(FLAGS, b"")
+PREVIOUS_DUAL = DUAL.replace(TITLE.encode(), OLD_TITLE).replace(FLAGS, b"")
 
 
 def load(name):
@@ -40,8 +45,8 @@ def digest(data):
 class MenuLayoutTests(unittest.TestCase):
     def test_known_single_and_dual_layouts(self):
         self.assertEqual(menu.TITLE, TITLE)
-        self.assertEqual(installer.next_menu(HISTORICAL), SINGLE)
-        self.assertEqual(installer.next_menu(HISTORICAL, layout="dual"), DUAL)
+        self.assertEqual(menu.render(HISTORICAL), SINGLE)
+        self.assertEqual(menu.render(HISTORICAL, layout="dual"), DUAL)
         for template, names, kind, stable_entry, stable_files, total in (
             (SINGLE, menu.SINGLE, "single", False, 0, 11),
             (SINGLE, menu.DUAL, "single", False, 5, 16),
@@ -53,13 +58,46 @@ class MenuLayoutTests(unittest.TestCase):
                     "stable_entry": stable_entry, "stable_files": stable_files, "files": total,
                 })
 
+    def test_only_next_changes_from_preceding_profiles(self):
+        for kind, previous, current in (("single", PREVIOUS_SINGLE, SINGLE),
+                                        ("dual", PREVIOUS_DUAL, DUAL)):
+            self.assertEqual(digest(previous), menu.PREVIOUS_TEMPLATES[kind])
+            expected = tomllib.loads(previous.decode())
+            target, = [e for e in expected["entry"] if e["id"] == "ipados-next"]
+            target["title"] = TITLE
+            target["args"] += FLAGS.decode()
+            self.assertEqual(len(target["args"].encode()), 953)
+            self.assertEqual(tomllib.loads(current.decode()), expected)
+            self.assertEqual(digest(current), menu.TEMPLATES[kind])
+        self.assertEqual(digest(SINGLE), "542ab1cbe6ca1d7e8195ae5b7417075e6c1179b6a73466e42901ed84b5b78652")
+
+    def test_render_rejects_modified_reference_and_layout(self):
+        for bad in (SINGLE, DUAL, HISTORICAL + b" ", HISTORICAL.replace(b"timeout = 3", b"timeout = 4")):
+            with self.assertRaises(menu.LayoutError):
+                menu.render(bad)
+        with self.assertRaises(menu.LayoutError):
+            menu.render(HISTORICAL, "baseline")
+
+    def test_reject_mixed_old_and_new_profiles(self):
+        for args, names in ((SINGLE, menu.SINGLE), (DUAL, menu.DUAL)):
+            for bad in (args.replace(FLAGS, b""), args.replace(FLAGS, FLAGS + FLAGS),
+                        args.replace(b"Aweme", b"Other"), args.replace(TITLE.encode(), OLD_TITLE),
+                        args.replace(b"agx-nmone=0", b"agx-nmone=1"),
+                        args.replace(b"nm-disk-cache=0", b"nm-disk-cache=1")):
+                with self.assertRaises(menu.LayoutError):
+                    menu.layout(bad, names)
+        with self.assertRaises(menu.LayoutError):
+            menu.layout(DUAL.replace(b'"STABLE"', b'"51.7 STABLE"'), menu.DUAL)
+
     def test_known_old_titles_are_recognized_without_changing_the_input(self):
         for original, names, title in (
-            (SINGLE.replace(TITLE.encode(), b"0.1.6.2"), menu.SINGLE, "0.1.6.2"),
-            (DUAL.replace(TITLE.encode(), b"0.1.6.2"), menu.DUAL, "0.1.6.2"),
+            (PREVIOUS_SINGLE, menu.SINGLE, OLD_TITLE.decode()),
+            (PREVIOUS_DUAL, menu.DUAL, OLD_TITLE.decode()),
+            (PREVIOUS_SINGLE.replace(OLD_TITLE, b"0.1.6.2"), menu.SINGLE, "0.1.6.2"),
+            (PREVIOUS_DUAL.replace(OLD_TITLE, b"0.1.6.2"), menu.DUAL, "0.1.6.2"),
             (HISTORICAL, menu.DUAL, "NEXT - iPadOS 27"),
             (HISTORICAL.replace(b"NEXT - iPadOS 27", b"0.1.6.2 NEXT"), menu.DUAL, "0.1.6.2 NEXT"),
-            (DUAL.replace(TITLE.encode(), b"51.7-ag01 NEXT").replace(b'"STABLE"', b'"51.7 STABLE"'),
+            (PREVIOUS_DUAL.replace(OLD_TITLE, b"51.7-ag01 NEXT").replace(b'"STABLE"', b'"51.7 STABLE"'),
              menu.DUAL, "51.7-ag01 NEXT"),
         ):
             with self.subTest(title=title, files=len(names)):

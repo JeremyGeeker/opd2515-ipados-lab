@@ -7,15 +7,15 @@
 [![App Store](https://img.shields.io/badge/App%20Store-working-brightgreen)](docs/store-phase2.md)
 [![Honor of Kings](https://img.shields.io/badge/Honor%20of%20Kings-120%20FPS-brightgreen)](docs/store-phase2.md)
 [![Agent guide](https://img.shields.io/badge/agent-guide%200.1.6.3-blue)](AGENT_README.md)
-[![安装工具](https://img.shields.io/badge/install-0.1.6.3%20r1-blue)](docs/oneclick-install.md)
+[![安装工具](https://img.shields.io/badge/install-0.1.6.3%20r2-blue)](docs/oneclick-install.md)
 
 **OPPO Pad Mini（OPD2515）上的 iPadOS 27.0.1 社区移植。** 本仓库提供相对上游 Build #51.7 的增量补丁、主机构建工具和实机记录。
 
-**[v0.1.6.3 发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3)** · [抖音修复与复测方法](docs/release-0.1.6.3.md) · [更新日志](CHANGELOG.md)
+**[v0.1.6.3 发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3)** · [抖音、运动传感器修复与实测](docs/release-0.1.6.3.md) · [更新日志](CHANGELOG.md)
 
-**抖音 41.7.0 卡首帧已在 nt04 临时版通过复测。** 首次播放、连续上滑两条、返回第一条、退出重开后再换片，画面都能继续播放。使用 [nt04 本地构建流程](docs/release-0.1.6.3.md)才能启用这一修复。常规安装仍保留 v0.1.6.2。
+**v0.1.6.3 正式版已修复抖音卡首帧，以及加速度计和陀螺仪可用却被系统报告为不支持的问题。** 一键安装工具 r2 默认将两项修复装入 NEXT。已在同一台 OPD2515 上验证正常重启和传感器取样。
 
-从桌面打开哔哩哔哩和《王者荣耀》即可满屏。内置录音可以跨熄屏持续，微信 8.0.81 登录后的图形初始化崩溃已有修复。全屏版已写入机内 NEXT，同一台 OPD2515 三次脱线启动均可进入桌面。最新单版本菜单完整显示 `iPad OS - v0.1.6.2`。
+从桌面打开哔哩哔哩和《王者荣耀》即可满屏。内置录音可以跨熄屏持续，微信 8.0.81 登录后的图形初始化崩溃已有修复。前版的[三次脱线启动记录](docs/release-0.1.6.2.md)涵盖单、双版本布局。
 
 ## 从这里开始
 
@@ -30,21 +30,21 @@
 
 ## 下载与校验
 
-**只有 Windows？** 请从主分支的[个人云构建指南](docs/cloud-build.md)开始。WSL2 采集和接收，个人私有 GitHub Actions 负责 macOS 编译，无需自备 Mac。首装和升级都以 v0.1.6.2 为目标，尚待真实私有构建和 Windows 实机验收。[进度 #19](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/19)
+**只有 Windows？** 请从主分支的[个人云构建指南](docs/cloud-build.md)开始。WSL2 采集和接收，个人私有 GitHub Actions 负责 macOS 编译，无需自备 Mac。最终 NEXT 目标为 v0.1.6.3，尚待真实私有构建和 Windows 实机验收。[进度 #19](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/19)
 
 **本地 Mac 构建**可使用下列 v0.1.6.3 发布附件。
 
-若要复测抖音，请用第一个源码包。独立安装工具支持已有单版本和双版本布局，保留原有 Stable 文件。它不会将 nt04 写入 NEXT。
+**请选择带 `-r2` 的附件。** 完整包适合本地构建和审阅源码，独立 ZIP 用于一键安装，会获取相同的源码包。两者均保留原有 Stable 文件。请使用新的工作目录，保留旧版备份。GitHub 自动生成的源码快照不含发行清单。
 
-- [源码构建包 r1](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r1.tar.gz) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r1.tar.gz.sha256)
-- [独立安装工具 r1](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados27-install-skill-0.1.6.3-r1.zip) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados27-install-skill-0.1.6.3-r1.zip.sha256)
+- [源码构建包 r2](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r2.tar.gz) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados-lab-0.1.6.3-r2.tar.gz.sha256)
+- [独立安装工具 r2](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados27-install-skill-0.1.6.3-r2.zip) · [SHA-256](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/download/v0.1.6.3/opd2515-ipados27-install-skill-0.1.6.3-r2.zip.sha256)
 
 将第一个压缩包和对应校验文件下载到同一目录。在 Mac 上先核对摘要，再解包验证。这组命令不会访问平板。
 
 ```sh
-shasum -a 256 -c opd2515-ipados-lab-0.1.6.3-r1.tar.gz.sha256 &&
-tar -xzf opd2515-ipados-lab-0.1.6.3-r1.tar.gz &&
-cd opd2515-ipados-lab-0.1.6.3-r1 &&
+shasum -a 256 -c opd2515-ipados-lab-0.1.6.3-r2.tar.gz.sha256 &&
+tar -xzf opd2515-ipados-lab-0.1.6.3-r2.tar.gz &&
+cd opd2515-ipados-lab-0.1.6.3-r2 &&
 python3 -B tools/verify_release.py
 ```
 
@@ -58,9 +58,10 @@ python3 -B tools/verify_release.py
 | [内置麦克风 #15](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/15) | 语音备忘录跨熄屏连续录音、唤醒及回放通过，掉样和溢出增量均为 0 |
 | [微信 8.0.81 #14](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/14) | 保留登录前的两条兼容规则，补齐 GLES 属性。独立版完成登录，组合版主界面和切页通过 |
 | 启动与数据 | [双版本、单版本](docs/release-0.1.6.2.md#两轮脱线启动)和[改名后的第三次启动](docs/release-0.1.6.2.md#第三次脱线启动与菜单改名)均通过。单版本没有可选的 Stable，请保存[本机回退备份](docs/release-0.1.6.2.md#启动与回退) |
-| [历史功能验证](docs/store-phase2.md) | 先前版本已测 App Store 单账号登录、获取与安装，以及王者 120 FPS。此次未重新测帧率或商店 |
+| [历史功能验证](docs/store-phase2.md) | 先前版本已测 App Store 单账号登录、获取与安装，以及王者 120 FPS。此轮未复测帧率或完整下载安装 |
 | [唤醒和索引](docs/wakeroll02-verification.md) | 早期版本三轮启动通过。本次临时版和首轮机内版均确认跨熄屏录音与唤醒 |
-| [抖音卡首帧 #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) | [v0.1.6.3 nt04 临时版](docs/release-0.1.6.3.md) 仅为进程名 `Aweme` 选择 A829 插件，首次播放和重开均通过 |
+| [抖音卡首帧 #6](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) | 仅为进程名 `Aweme` 启用 A829。机内版首开、换片、返回和退出重开均可连续播放 |
+| [加速度计、陀螺仪](docs/release-0.1.6.3.md) | 机内版两路均可用。临时版测试时《QQ飞车》恢复显示可点的「获取」，尚未验证安装和游戏运行 |
 | 尚未解决 | [隔空投送接收](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/10)、[系统大字体黑屏](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/16)等，详见[问题清单](docs/known-issues.md) |
 
 ## 为什么能打通 App Store
@@ -116,8 +117,8 @@ flowchart LR
 
 ## 近期更新
 
-- **工具修订 r1**　可用 [`inspect-menu --image`](INSTALL_FROM_ZERO.md#72-主机端-dry-run-和备份) 只读检查本机启动分区备份。已有单版本升级后仍为单版本。
-- **v0.1.6.3**　[抖音首帧修复、A829 插件构建与回退](docs/release-0.1.6.3.md)，仅在临时引导下实测。
+- **工具修订 r2**　可用 [`inspect-menu --image`](INSTALL_FROM_ZERO.md#72-主机端-dry-run-和备份) 只读检查本机启动分区备份。已有单版本升级后仍为单版本。
+- **v0.1.6.3**　[抖音插件和运动节点已纳入常规升级](docs/release-0.1.6.3.md)。首次安装仍先完成 Stable 引导。
 - **v0.1.6.2**　新增自动全屏、内置录音及微信登录后图形修复。[实测数据](docs/release-0.1.6.2.md)
 - **v0.1.6**　历史版 OPD 更新 App 与 Mac 桥接，后续已搁置。
 - **v0.1.5 及更早版本**　安装工具、微信启动修复、应用索引和唤醒等变化见[完整更新日志](CHANGELOG.md)。
