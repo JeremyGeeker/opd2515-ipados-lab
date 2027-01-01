@@ -70,6 +70,7 @@
 | 文档 | 性质 | 当前是否代表最新结论 | 内容 |
 |---|---|---|---|
 | [README](../README.md) | 项目总览 | ✅ 当前 | 快速开始、下载、实机状态、应用问题、文档导航、复现 |
+| [免责声明与非商业引用声明](disclaimer.md) | 项目声明 | 当前 | 商业引用限制、既有许可、设备风险与责任范围 |
 | [INSTALL_FROM_ZERO](../INSTALL_FROM_ZERO.md) | 执行指南 | ✅ 当前 | BL 解锁后完整安装、构建、写入、验收与回滚 |
 | [AGENT_README](../AGENT_README.md) | Agent 执行指南 | ✅ 当前 | 包内容、版本、约束、Step 0–7、Handoff TODO |
 | [release-0.1.6.3.md](release-0.1.6.3.md) | 正式版 | 当前 | 抖音、运动传感器、[A829 插件](../tools/nt04/driver/README.md)、实测与回退 |

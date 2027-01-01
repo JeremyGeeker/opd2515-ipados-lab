@@ -4,6 +4,8 @@
 
 > 相关文档：[贡献指南](CONTRIBUTING.md) · [Agent 硬性约束](AGENT_README.md#3-硬性约束必须遵守) · [安装指南的安全边界](INSTALL_FROM_ZERO.md#9-故障排查与安全边界) · [已知问题](docs/known-issues.md)
 
+请阅读[免责声明与非商业引用声明](docs/disclaimer.md)。第三方展示仓库链接或项目截图不能证明其获得授权。请勿向代装人员提供密码、验证码或设备身份文件。
+
 ## 支持的版本
 
 | 版本 | 状态 | 说明 |

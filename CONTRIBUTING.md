@@ -90,4 +90,6 @@ python3 tools/verify_release.py
 
 ## 许可
 
+对外引用项目名称、文档和实测记录时，请阅读[免责声明与非商业引用声明](docs/disclaimer.md)。参与贡献不代表获得以项目名义推广商品或服务的授权。
+
 本仓库原创文档、工具与补丁采用 [BSD-2-Clause-Patent](LICENSE)。上游组件与补丁保留各自许可，详见 [UPSTREAM.md](UPSTREAM.md)、[patches/xnu/README.md](patches/xnu/README.md) 与各上游仓库。提交贡献即表示你有权按相应许可提供该内容。

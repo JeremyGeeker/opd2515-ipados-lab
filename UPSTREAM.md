@@ -35,6 +35,8 @@
 
 ## 许可范围
 
+[免责声明与非商业引用声明](docs/disclaimer.md)说明项目方对商业引用和冒名宣传的要求，不改变本仓库及上游材料的许可条款。
+
 本仓库的原创工具、文档和显示补丁采用 [BSD-2-Clause-Patent](LICENSE)。补丁保留原驱动的许可和署名。上游[源码补丁说明](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/patches/build51_7/LICENSE.md)单独列出各组件的许可。刷机项目的脚本、技能和文档另有[仓库许可](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/LICENSE)，这里只引用链接。
 
 Apple、OPPO 和 Qualcomm 的系统、固件及其他专有文件均未收录。项目由社区独立维护，与厂商无隶属关系。

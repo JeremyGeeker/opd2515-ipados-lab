@@ -4,6 +4,8 @@ Windows 用户请先看[个人云构建流程](cloud-build.md)，该流程仍待
 
 仅限 OPD2515、iPadOS 27.0.1（24A446）。先阅读[实机边界](release-0.1.6.2.md)、[安装指南](../INSTALL_FROM_ZERO.md)和[安全要求](../SECURITY.md)。
 
+使用前请阅读[免责声明与非商业引用声明](disclaimer.md)。第三方展示本工具的运行截图，不代表项目方授权其提供收费安装服务。
+
 ## 交付物
 
 [下载发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3)。在同一页面选择带 `-r2` 的构建包或独立安装工具。构建包带有 `skills/opd2515-ipados27-install/`。独立工具 ZIP 中的 `release.json` 固定构建包的下载地址、大小和 SHA-256。GitHub 自动生成的源码快照缺少发行清单。
