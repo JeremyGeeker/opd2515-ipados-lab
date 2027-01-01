@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Read-only layout inspection for OPD2515 FAT32 boot images, never an ADB client."""
 from __future__ import annotations
 

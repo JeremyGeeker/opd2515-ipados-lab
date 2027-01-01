@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Offline tests for the AppleAuthStore runtime build helper.
 
 These tests run on Linux CI without network, hdiutil, codesign or plutil.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Apply the three RAM audio patches in isolation and exercise the resulting source."""
 import argparse
 import os

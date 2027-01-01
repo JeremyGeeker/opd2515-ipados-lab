@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause-Patent
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // Include the actual driver callback, with host-side stand-ins for I/O and the
 // brightness curve. We test the dispatch decision, not photometry or timing.
 #include <cstdint>

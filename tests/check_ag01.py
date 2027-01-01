@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Check the four ag01 changes in a temporary directory. Never access hardware."""
 import argparse
 import hashlib

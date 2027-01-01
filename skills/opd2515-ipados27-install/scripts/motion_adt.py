@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Check OPD2515 motion endpoints in the packed UniXNU Apple device tree."""
 from __future__ import annotations
 

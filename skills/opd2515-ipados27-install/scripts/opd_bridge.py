@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """OPD2515 v0.1.6 Mac-side safe bridge for the ``OPD 更新`` iPadOS app.
 
 This is the reference implementation of the Mac half of

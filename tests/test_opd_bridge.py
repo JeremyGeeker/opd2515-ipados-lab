@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Offline tests for the OPD2515 v0.1.6 Mac bridge (opd_bridge.py).
 
 Everything here is host-only and device-free: temporary state/package

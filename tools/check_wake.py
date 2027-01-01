@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Run the Build 51.7 callback before and after applying the wake patch in a temporary tree."""
 import argparse
 import hashlib

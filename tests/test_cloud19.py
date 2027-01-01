@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """No device, GitHub account, proprietary binaries or network required."""
 import argparse
 import contextlib

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Read-only access to the local 24A446 geometry implementation."""
 
 import os

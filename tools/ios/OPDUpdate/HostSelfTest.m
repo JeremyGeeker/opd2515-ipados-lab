@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // NON-SHIPPING macOS host self-test for the real shared OPDUpdate crypto/feed/policy code.
 // Compiled and run by run_crypto_selftest.py; never included in OPDUpdate.app.
 #import <Foundation/Foundation.h>

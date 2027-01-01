@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // OPDUpdate — HTTP client for the Mac bridge routes under /u/<token>/ only:
 // GET feed.json, GET status, POST ack. No cookies, no cache, no redirects, no token headers.
 #import <Foundation/Foundation.h>

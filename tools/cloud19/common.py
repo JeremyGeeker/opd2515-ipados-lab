@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Strict interchange format for OPD2515 personal builds. Contains no device I/O."""
 import hashlib
 import json

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Generate a diagnostic diff from the locally prepared Build 51.7 XNU tree, without editing it."""
 import argparse
 import difflib

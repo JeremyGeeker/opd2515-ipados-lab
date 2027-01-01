@@ -16,6 +16,6 @@ codesign --verify --strict "$NEW_OUTPUT/NMAdrenoMetal.bundle"
 
 [前端补丁](ipados.patch)和[兼容声明](ios-bindings.h)沿用 nt04 的扁平 bundle、iOS Metal 设备发现和 IOKit 接口。插件记录设备创建阶段及每秒呈现调用汇总，不记录画面。该计数不能代表实际屏幕帧率。插件自带的 ad hoc 签名只供本地组装，构建脚本不会安装插件或修改启动配置。
 
-上游 A829 仓库采用 BSD-2-Clause-Patent，Objective-C++ 前端和构建工具按文件保留 MIT 标注。iOS 适配参考 [FengCi0 的构建脚本](https://github.com/FengCi0/UniXNU-erhai-ipados/blob/a27484afacc99abfd338ef7c42e58e140b424337/scripts/build-native-metal-plugin.py)。Mesa、Rust 及各依赖沿用各自许可。此处仅提供构建脚本、声明和差异。
+上游 A829 仓库采用 BSD-2-Clause-Patent，Objective-C++ 前端和构建工具按文件保留 MIT 标注。iOS 适配参考 [FengCi0 的构建脚本](https://github.com/FengCi0/UniXNU-erhai-ipados/blob/a27484afacc99abfd338ef7c42e58e140b424337/scripts/build-native-metal-plugin.py)。Mesa、Rust 及各依赖沿用各自许可。本目录仅提供构建脚本、声明和差异。[本项目非商业许可](../../../LICENSE)只适用于有权单独授权的原创部分，保留上游代码、接口声明和补丁上下文的原有条款。
 
 一轮本机复核使用相同工具链并对齐 Cargo 缓存路径，三个文件均与 nt04 实测插件逐字节相同，实测主文件 SHA-256 为 `c72287b03f13b9dccdb952fea29d5aac50920761e4a436dcabd6725f73ba2788`。另一次全新目录构建的代码段与实测版相同，链接器生成的跳转桩和签名有差异。Rust 还会嵌入部分源码路径，更换缓存目录也会改变摘要。跨机组装须以本地签名为准，勿照搬此摘要。

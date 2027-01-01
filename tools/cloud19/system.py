@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """WSL 本地准备 OPD2515 的 24A446 系统镜像。只处理用户提供的原版 IPSW。"""
 
 from __future__ import annotations

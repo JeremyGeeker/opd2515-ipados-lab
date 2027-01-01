@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // OPDUpdate — loopback-only client for opd-debugd on http://127.0.0.1:2727.
 // Only two safe routes are ever exposed: GET /v1/hwinfo and POST /v1/power {"mode":"android"}.
 #import <Foundation/Foundation.h>

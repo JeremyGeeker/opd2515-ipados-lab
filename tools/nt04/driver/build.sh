@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 # Rebuild the nt04 iPadOS plug-in from pinned local Git objects. No device access.
 set -euo pipefail
 umask 077

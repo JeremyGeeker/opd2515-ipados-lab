@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """WSL2 request creation, private dispatch and result retrieval for OPD2515."""
 import argparse
 import hashlib

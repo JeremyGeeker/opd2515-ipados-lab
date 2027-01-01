@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Host test for the optional OPD2515 iPadOS relative gain map."""
 import argparse
 import os

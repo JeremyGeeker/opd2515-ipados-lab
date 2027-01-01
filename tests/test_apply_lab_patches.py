@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Offline tests for the WeChat 0004 patch and apply_lab_patches.py.
 
 The integration tests build a small temporary release/workspace fixture from the

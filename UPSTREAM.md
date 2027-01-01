@@ -35,8 +35,20 @@
 
 ## 许可范围
 
-[免责声明与非商业引用声明](docs/disclaimer.md)说明项目方对商业引用和冒名宣传的要求，不改变本仓库及上游材料的许可条款。
+本项目自有的原创代码、补丁和文档采用 [OPD2515 iPadOS Lab 非商业许可 1.0](LICENSE)（`LicenseRef-OPD2515-NC-1.0`）。任何第三方不得将这些内容用于商业目的。下表按内容来源划分范围，文件所在的目录和补丁中的 `+` 号本身不能证明归属。
 
-本仓库的原创工具、文档和显示补丁采用 [BSD-2-Clause-Patent](LICENSE)。补丁保留原驱动的许可和署名。上游[源码补丁说明](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/patches/build51_7/LICENSE.md)单独列出各组件的许可。刷机项目的脚本、技能和文档另有[仓库许可](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/LICENSE)，这里只引用链接。
+| 材料 | 适用条款 |
+|---|---|
+| 本项目独立编写的工具、安装脚本、测试、工作流、更新应用和文档 | 本项目非商业许可。文档引用的第三方材料保留其原有权利，许可不扩展至客观事实或技术思路 |
+| `patches/` 中的板级、驱动、显示和系统增量 | 仅本项目有权独立授权的原创部分适用非商业许可。上下文、移植片段及须按上游条款提供的修改保留原许可 |
+| [音频补丁](patches/audio-ram/01-adsp-wpss.patch)和 [XNU 增量](patches/xnu/README.md#来源与许可) | 保留上游协议头中的 BSD 声明。来自 UniXNU-fuxi 的 0060 以及其他原有代码按各自来源处理 |
+| [A829 适配](tools/nt04/driver/README.md)、SDK 接口声明和 [菜单模板](reference/) | A829、Mesa、系统接口及原菜单保留各自条款。本项目只许可独立编写且可单独授权的适配内容 |
+| 外部刷机工具、驱动、依赖、固件和构建输入 | 遵循各自的许可证或使用条款。调用工具或生成组合产物不改变各组件的许可 |
+
+分发混合成果前须同时满足各部分的许可。若上游要求衍生部分沿用原许可或禁止增加限制，应遵从该要求。若各项义务无法同时满足，请勿分发该组合。不得将本项目的非商业限制附加到上游原作上。
+
+**历史版本**　[变更前的主线](https://github.com/JeremyGeeker/opd2515-ipados-lab/tree/9e5923be5e7b4273fc5037fecc24fc52e26f0478)及已经发布的 v0.1.6.3 r1、r2 仍按当时条款使用。[原 BSD-2-Clause-Patent 全文及四项署名](LICENSES/BSD-2-Clause-Patent.md)随仓库保留。[旧版 OPD 更新应用](https://github.com/JeremyGeeker/opd2515-ipados-lab/tree/9e5923be5e7b4273fc5037fecc24fc52e26f0478/tools/ios/OPDUpdate)中标明 MIT 的历史文件保留原授权。既有授权不自动覆盖此后仅按新许可提供的新增内容。
+
+上游[源码补丁说明](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/patches/build51_7/LICENSE.md)单独列出各组件的许可。刷机项目的脚本、技能和文档另有[仓库许可](https://github.com/aigogogo123/opd2515-ipados27-flasher/blob/f87ae55a6fc3d476d13d2828f30e204149156407/LICENSE)，这里只引用链接。
 
 Apple、OPPO 和 Qualcomm 的系统、固件及其他专有文件均未收录。项目由社区独立维护，与厂商无隶属关系。

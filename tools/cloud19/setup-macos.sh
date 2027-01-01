@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 # Run in a separate Actions step after setup-python (3.12 recommended).
 # --preflight checks only the base image. --check verifies the installed
 # environment in a later step. Neither mode installs packages or edits PATH files.

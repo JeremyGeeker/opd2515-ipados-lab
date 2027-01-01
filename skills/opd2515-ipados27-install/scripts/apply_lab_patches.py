@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Apply and verify the OPD2515 iPadOS Lab increments on a Build #51.7 workspace.
 
 This is the post-Build-#51.7 companion to the upstream flasher's

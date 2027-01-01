@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Non-shipping macOS self-test harness for OPDUpdate's shared crypto/feed/policy code.
 
 Compiles the real shared Objective-C sources (OPDCrypto.m, OPDFeed.m, OPDHwInfo.m,

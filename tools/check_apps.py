@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """只读分析 OPD2515 的预装应用挂载与 LaunchServices 日志。"""
 import argparse
 import re

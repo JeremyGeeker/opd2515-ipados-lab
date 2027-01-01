@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 #import "OPDNoRedirectDelegate.h"
 
 @implementation OPDNoRedirectDelegate

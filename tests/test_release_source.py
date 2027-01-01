@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Offline tests for the source-only release and the private kernel check."""
 from __future__ import annotations
 
@@ -21,6 +22,18 @@ SPEC.loader.exec_module(verifier)
 
 
 class SourceBundleTests(unittest.TestCase):
+    def test_first_party_license_and_preserved_notices(self):
+        license_text = (ROOT / "LICENSE").read_text(encoding="utf-8")
+        skill = ROOT / "skills/opd2515-ipados27-install"
+        self.assertIn(verifier.PROJECT_LICENSE, license_text.splitlines())
+        self.assertEqual((skill / "references/license.md").read_text(encoding="utf-8"), license_text)
+        # Keep all four historical notices and the complete upstream grant.
+        prior = (ROOT / "LICENSES/BSD-2-Clause-Patent.md").read_text(encoding="utf-8")
+        self.assertEqual(hashlib.sha256(prior.encode()).hexdigest(),
+                         "5f1bbeea7f1410ef4afe33b83759b23fdabb4c5f5b1f885eec869822f73fdba8")
+        self.assertIn("+// SPDX-License-Identifier: BSD-2-Clause-Patent",
+                      (ROOT / "patches/audio-ram/01-adsp-wpss.patch").read_text(encoding="utf-8"))
+
     def test_boot_menu_pins_and_layouts(self):
         self.assertEqual(verifier.verify_menus(ROOT), [])
         reference = ROOT / "reference"
@@ -45,6 +58,7 @@ class SourceBundleTests(unittest.TestCase):
 
     def test_r2_installer_targets_the_onboard_profile(self):
         manifest = {
+            "license": verifier.PROJECT_LICENSE,
             "version": "0.1.6.3", "kernel_release": "v0.1.6.3", "tag": "v0.1.6.3",
             "installer_revision": "r2",
             "release_url": f"{verifier.REPOSITORY}/releases/tag/v0.1.6.3",
@@ -64,6 +78,8 @@ class SourceBundleTests(unittest.TestCase):
         skill = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(verifier.verify_revision(manifest, skill), [])
         for section, name, bad in [
+            (manifest, "license", "BSD-2-Clause-Patent"),
+            (skill, "license", "MIT"),
             (manifest, "kernel_release", "v0.1.6.2-r1"),
             (manifest, "kernel_release", "v0.1.6.2"),
             (manifest, "version", "0.1.6.2"),

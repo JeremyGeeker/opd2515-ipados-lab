@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Offline integrity check for the OPD2515 iPadOS Lab release bundle.
 
 Run from anywhere with python3 tools/verify_release.py. To additionally
@@ -15,6 +16,7 @@ import re
 import sys
 from pathlib import Path
 
+PROJECT_LICENSE = "LicenseRef-OPD2515-NC-1.0"
 EXPECTED_VERSION = "0.1.6.3"
 EXPECTED_TAG = "v0.1.6.3"
 INSTALLER_REVISION = "r2"
@@ -48,7 +50,7 @@ AG01_PATCHES = {
 }
 NT04_PATCHES = {
     "patches/nt04/route.patch": "1ec69f03b0c78d1c58995482e5c40edc37043c54e447c4d9e033c7195dcb191e",
-    "patches/nt04/cold.patch": "d42dc5782fdd898ef9a4be23ddb0f88f73a6f50bf148bb28e48e3dc15c9b45e2",
+    "patches/nt04/cold.patch": "ef02bf1d5477497454595377a2fbb414320a7d38318235abdc6cc718c4a0833d",
     "patches/nt04/touch.patch": "d742b5645b64df7a26556f0b1cdded43ac71aea827a190eee270f56d5d12f5e1",
     "patches/nt04/idle-span.patch": "cbf4b40041deb753c7ad810982ed92bec75aed330e7adb077c1b92f7470a6c71",
     "tools/nt04/driver/ipados.patch": "b223c7bebf695e6368b8e2f2579751a329cbfc92c3531af332caf5bb42b880d6",
@@ -197,6 +199,7 @@ def verify_revision(manifest: dict, skill: dict) -> list[str]:
     release_url = f"{REPOSITORY}/releases/tag/{EXPECTED_TAG}"
     sections = [
         ("manifest", manifest, {
+            "license": PROJECT_LICENSE,
             "version": EXPECTED_VERSION, "tag": EXPECTED_TAG, "release_url": release_url,
             "installer_revision": INSTALLER_REVISION,
             "kernel_release": EXPECTED_KERNEL_RELEASE,
@@ -212,6 +215,7 @@ def verify_revision(manifest: dict, skill: dict) -> list[str]:
             "onboard": "single", "tested_title": MENU_TITLE,
         }),
         ("skill release.json", skill, {
+            "license": PROJECT_LICENSE,
             **PROFILE,
             "version": EXPECTED_VERSION, "tag": EXPECTED_TAG, "release_url": release_url,
             "installer_revision": INSTALLER_REVISION,
@@ -411,6 +415,8 @@ def main() -> int:
         "UPSTREAM.md",
         "upstreams.json",
         "LICENSE",
+        "LICENSES/BSD-2-Clause-Patent.md",
+        "skills/opd2515-ipados27-install/references/license.md",
         "docs/release-0.1.6.2.md",
         "docs/release-0.1.6.3.md",
         "tools/nt04/prepare.py",

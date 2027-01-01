@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Offline tests for the OPD2515 one-click install skill engine."""
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // OPDUpdate — parsing for opd-debugd /v1/hwinfo (loopback only, read-only).
 #import <Foundation/Foundation.h>
 

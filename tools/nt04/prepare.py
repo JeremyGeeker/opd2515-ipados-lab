@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Prepare a local, opt-in nt04 RAM image for a verified v0.1.6.2 installation.
 
 No USB, network, flashing, or on-device cleanup. Keep all

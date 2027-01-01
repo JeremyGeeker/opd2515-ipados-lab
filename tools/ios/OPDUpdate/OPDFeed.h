@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // OPDUpdate — signed feed wrapper/payload, bridge URL normalization, ack/status models
 // and the pure power-invocation safety policy from updater-bridge-protocol.md §3–§5, §11.
 #import <Foundation/Foundation.h>

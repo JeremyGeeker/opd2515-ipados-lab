@@ -9,6 +9,11 @@ description: >-
 
 # OPD2515 iPadOS 27 One-Click Install (v0.1.6.3)
 
+This checkout's original installer code and documentation are for
+[noncommercial use only](references/license.md). Do not use them for paid
+installation or other commercial services. Upstream components and earlier
+releases retain their original licenses.
+
 Use the [source release](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3).
 This release contains no prebuilt kernel or updater IPA. The installer builds on the Mac.
 Use fresh `--state-dir` and `--work` directories when changing versions. Keep the previous

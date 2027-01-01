@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Validate the separate OPD2515 configuration diff without touching the source tree."""
 
 from pathlib import Path

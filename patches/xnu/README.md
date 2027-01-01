@@ -36,4 +36,4 @@ README 与 `INSTALL_FROM_ZERO.md` 的 §5 说明如何在 `series` 中保留 005
 - 基线与前序补丁来自 OPD2515 iPadOS 27 的 UniXNU 构建树；见仓库 [UPSTREAM.md](../../UPSTREAM.md) 与 `upstreams.json`。
 - 0056/0059 参考 `UniXNU/UniXNU-fuxi#122` 的注入/挂载思路；0060 来自 fuxi 的 JetPackCache sandbox 放行；0061 来自本项目 wakeroll02 测试内核的 LaunchServices 索引重建补丁（已实机验证）。
 - 完整 XNU 源码树、166 个前序补丁与 Apple iPadOS 源码/镜像**不包含在本仓库中**；本目录只提供本项目增量补丁，便于审计与构建对应内核产物。详见 [INSTALL_FROM_ZERO.md](../../INSTALL_FROM_ZERO.md) 的本地组装说明。
-- 修改与补丁保留原项目许可与署名；本仓库原创内容采用 [BSD-2-Clause-Patent](../../LICENSE)。Apple、OPPO 及其他专有固件/二进制不在本仓库中。
+- 原代码、上下文、上游补丁（包括 0060）和受上游条款约束的修改保留其原有许可与署名。只有本项目有权独立授权的原创增量适用[非商业许可](../../LICENSE)，详见[许可范围](../../UPSTREAM.md#许可范围)。Apple、OPPO 及其他专有固件/二进制不在本仓库中。

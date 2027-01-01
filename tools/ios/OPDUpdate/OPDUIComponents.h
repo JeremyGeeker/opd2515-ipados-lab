@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // OPDUpdate — small reusable UIKit building blocks (gradient hero, pills, step rows, cards).
 #import <UIKit/UIKit.h>
 

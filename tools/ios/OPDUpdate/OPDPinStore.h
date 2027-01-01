@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // OPDUpdate — TOFU pin store: origin (scheme://host:port) -> raw X9.63 public key (base64).
 #import <Foundation/Foundation.h>
 

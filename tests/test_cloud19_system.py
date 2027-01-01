@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Tiny ZIP and stand-in converter only. No real firmware, network or device."""
 
 from __future__ import annotations

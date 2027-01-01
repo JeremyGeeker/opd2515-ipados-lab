@@ -1,7 +1,7 @@
 # OPD2515 iPadOS 27 从 0 到 1 安装指南（Agent / 维护者执行版）
 
 > [!IMPORTANT]
-> 安装前请阅读[免责声明与非商业引用声明](docs/disclaimer.md)。第三方不得以营利或商业目的引用本指南推销代装服务。请先备份数据并确认能从同机备份恢复。
+> 安装前请阅读[免责声明与非商业引用声明](docs/disclaimer.md)。[非商业许可](LICENSE)禁止任何第三方将本项目的原创代码、补丁和文档用于收费代装等商业活动。请先备份数据并确认能从同机备份恢复。
 
 > **v0.1.6.3 · 工具修订 r2** · OPD2515 本地构建与单版本升级
 > 目标设备：**OPPO Pad Mini（OPD2515 / OP6548L1，SM8845P，256 GB / 512 GB）**  
@@ -1017,7 +1017,7 @@ v0.1.6 的更新器与桥接仅做过无写盘演练，历史资料见[平板更
 - 上游 iPadOS 刷机项目（Build #51.7，commit `f87ae55a…`）：<https://github.com/aigogogo123/opd2515-ipados27-flasher>
 - 上游基础项目（解锁/分区/源码基线，commit `a37fbc5a…`）：<https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release>
 - AppleAuthStore：<https://github.com/UniXNU/AppleAuthStore> · 本机 fork 分支：<https://github.com/JeremyGeeker/AppleAuthStore/tree/opd2515-phase2>
-- 本项目原创工具/文档/补丁：BSD-2-Clause-Patent（`LICENSE`）；上游组件与补丁保留各自许可（`UPSTREAM.md`、`upstreams.json`、`patches/xnu/README.md`）。
+- 主线原创代码、补丁和文档适用[非商业许可 1.0](LICENSE)。上游材料保留原有许可，已发布版本沿用各自条款。参阅[许可范围与来源](UPSTREAM.md#许可范围)和 [XNU 补丁说明](patches/xnu/README.md#来源与许可)。
 - v0.1.6 中的 `OPD 更新` 和 `opd_bridge.py` 仅保留历史源码。本版不提供更新 IPA。旧版生成的桥接私钥只保留在本机。
 - 本发布不包含 Apple、OPPO、Qualcomm 或其他厂商的专有固件、Apple iPadOS 源码/IPSW/OS 镜像、运行层 addon/trust、p17 镜像/备份、`IDENTITY.BIN`、账号数据或 token。AppleAuthStore 及其依赖的原作者与许可证见上游仓库。
 - 这是非官方社区实验，与 Apple、OPPO、Qualcomm、Google 无隶属或认可关系。

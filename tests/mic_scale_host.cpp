@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause-Patent
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // Host-only synthetic samples. No real capture, kernel client or device.
 #include "tests/fixture.inc"
 #define OPD2515_AUDIO_HOST_TEST 1

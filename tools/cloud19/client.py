@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Import one private cloud delivery in WSL2 and resume the stock installer."""
 from __future__ import annotations
 

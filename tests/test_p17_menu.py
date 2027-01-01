@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Host-only p17 regression tests with synthetic FAT data and mocked mtools."""
 from __future__ import annotations
 

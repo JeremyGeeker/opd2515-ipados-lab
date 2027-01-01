@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Merge locally built AppleAuthStore 4 KiB artifacts into an OPD2515 Next runtime.
 
 Inputs are all local: a base AppSync runtime addon/owner-trust (built by the

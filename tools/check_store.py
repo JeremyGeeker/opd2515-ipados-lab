@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Offline OPD2515 adaptation of the daemon-preservation rule from iDroid #1192.
 
 Read an extracted OS volume, board policy and boot entry. Print only public

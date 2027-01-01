@@ -2,6 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["unicorn==2.1.4"]
 # ///
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """OPD2515 #9. Replay only the offline 24A446 iPad screen geometry decisions.
 
 Give the path of the local, read-only iPad dyld cache. Requires ipsw 3.1.764.

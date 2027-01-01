@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Build and merge the 4 KiB AppleAuthStore runtime layer for OPD2515 iPadOS 27.
 
 This is the host-side ``auth`` stage of the ``opd2515-ipados27-install`` skill.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // OPDUpdate — pure Foundation/Security crypto helpers.
 // Shared verbatim between the shipped iOS app and the non-shipping macOS self-test harness.
 #import <Foundation/Foundation.h>

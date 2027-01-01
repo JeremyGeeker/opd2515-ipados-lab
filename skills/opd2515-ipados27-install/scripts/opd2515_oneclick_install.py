@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """OPD2515 iPadOS 27 one-click agent installer (0 -> 1, after BL unlock + p16).
 
 This script is the deterministic engine behind the `opd2515-ipados27-install`

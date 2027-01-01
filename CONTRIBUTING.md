@@ -88,8 +88,12 @@ python3 tools/verify_release.py
 6. 从 GitHub 重新下载资产复验，检查 Latest 与 CI；给上一版 Release 说明加“最新版见 vX.Y.Z”提示。
 7. 更新仓库描述、主页链接与 topics；只有内核/运行层实际变化时才更新内核哈希与设备状态。
 
+发布前核对 `manifest.json` 与安装工具 `release.json` 的 `license` 均为 `LicenseRef-OPD2515-NC-1.0`，不要沿用历史清单里的 BSD 标识。完整包保留 `LICENSE`、`LICENSES/BSD-2-Clause-Patent.md` 和 `UPSTREAM.md`。独立安装 ZIP 中的 `references/license.md` 与根许可全文保持一致。旧版归档保持原样。
+
 ## 许可
 
 对外引用项目名称、文档和实测记录时，请阅读[免责声明与非商业引用声明](docs/disclaimer.md)。参与贡献不代表获得以项目名义推广商品或服务的授权。
 
-本仓库原创文档、工具与补丁采用 [BSD-2-Clause-Patent](LICENSE)。上游组件与补丁保留各自许可，详见 [UPSTREAM.md](UPSTREAM.md)、[patches/xnu/README.md](patches/xnu/README.md) 与各上游仓库。提交贡献即表示你有权按相应许可提供该内容。
+提交你自己的原创代码、补丁或文档，即表示你有权并同意按[本项目非商业许可 1.0](LICENSE)提供这些贡献。第三方不得将授权内容用于商业目的。你保留自己贡献的著作权。
+
+引入或修改他人材料时，请在 PR 中注明来源、版本、适用许可和改动范围，保留原有版权声明及许可文本。请勿把非商业条款附加到上游部分，或提交无法同时满足各项分发条件的组合。参阅[来源与许可范围](UPSTREAM.md#许可范围)和 [XNU 补丁说明](patches/xnu/README.md#来源与许可)。

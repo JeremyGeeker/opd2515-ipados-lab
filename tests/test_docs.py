@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Checks for repository documentation navigation, links, privacy and version sync."""
 from pathlib import Path
 import tempfile

@@ -249,7 +249,7 @@ python3 -B "$tool" run --work "$work" --state-dir "$state" \
 ## 7. 许可与免责声明
 
 - 遵守[免责声明与非商业引用声明](docs/disclaimer.md)。第三方不得以营利或商业目的引用本仓库，也不得以项目方名义招揽收费服务。向机主说明实测条件和恢复风险，避免承诺安装结果。
-- 本仓库原创工具/文档/补丁采用 [BSD-2-Clause-Patent](LICENSE)；上游组件与补丁保留各自许可（见 [UPSTREAM.md](UPSTREAM.md)）。
+- 主线自有原创代码、补丁和文档适用[非商业许可 1.0](LICENSE)。不得将其用于收费代装等商业服务。区分[上游材料和旧版本](UPSTREAM.md#许可范围)，不要替换上游许可或把历史版本的许可沿用到新内容。
 - v0.1.6 中的 `OPD 更新` 和 `opd_bridge.py` 仅保留历史源码。本版不提供更新 IPA。旧版生成的桥接私钥只保留在本机。
 - 本发布不包含 Apple、OPPO 或其他厂商的专有固件、iPadOS 源码/IPSW/OS 镜像、账号数据、设备身份文件或 DRM 内容；不包含运行层 addon、trustcache、p17 镜像/备份或 `opd-debugd` token。
 - 本地重建的 AG01 内核使用 OPD2515 UniXNU/XNU 构建树与社区补丁。请核对各上游许可。

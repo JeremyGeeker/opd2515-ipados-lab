@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Build, ad-hoc sign, verify and package tools/ios/OPDUpdate -> dist/OPDUpdate-0.1.6.ipa.
 
 Targets arm64e-apple-ios27.0 with -fobjc-arc -O2 -Wall -Wextra -Werror. Uses only system

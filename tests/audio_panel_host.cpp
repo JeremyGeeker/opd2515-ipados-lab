@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause-Patent
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // Generated includes are excerpts of the candidate drivers. All I/O below is simulated.
 #include <cassert>
 #include <cstdio>

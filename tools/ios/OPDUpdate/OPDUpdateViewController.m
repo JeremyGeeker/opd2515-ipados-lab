@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // OPDUpdate — signed-feed update client UI for OPD2515 (native UIKit, portrait + landscape).
 #import "OPDUpdateViewController.h"
 #import "OPDUIComponents.h"

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Offline validation for the native OPDUpdate IPA and its source/build guardrails.
 
 The IPA artifact checks are skipped cleanly when dist/OPDUpdate-0.1.6.ipa is absent

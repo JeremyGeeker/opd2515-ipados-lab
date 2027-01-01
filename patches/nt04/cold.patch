@@ -1,5 +1,6 @@
 Subject: [EXPERIMENT] Notify OPD2515 DCVS on the first eligible direct touch
-SPDX-License-Identifier: BSD-2-Clause-Patent
+SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
+Applies to original additions only. Upstream context retains its own license.
 Motivation: https://github.com/yzddmr6/onepluspad-2pro-macos/commit/613ffad7dee2a08f7fd848b87bbac38260ba89b7
 Independent implementation for OPD2515 iPadOS. No A830 commands or clock tables.
 Base: 0.1.6.2 ag01. For an isolated experiment only, not a release default.

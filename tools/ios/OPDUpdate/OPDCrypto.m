@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 #import "OPDCrypto.h"
 
 #import <CommonCrypto/CommonDigest.h>

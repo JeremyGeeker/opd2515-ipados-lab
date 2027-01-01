@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Generate the OPD2515 24A446 mode-19 canvas policy. No app exclusions.
 
 Adapted from Frame9 #9. Only the candidate size's decision site changes.

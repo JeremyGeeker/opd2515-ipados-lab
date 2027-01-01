@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Build the r2 Aweme driver on Mac and verify NEXT on any host, without USB."""
 from __future__ import annotations
 

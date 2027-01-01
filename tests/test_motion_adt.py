@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause-Patent
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Validate packed motion nodes with small synthetic trees, no device required."""
 import importlib.util
 from pathlib import Path

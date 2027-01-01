@@ -2,7 +2,7 @@
 
 [![主机回归测试](https://github.com/JeremyGeeker/opd2515-ipados-lab/actions/workflows/check.yml/badge.svg)](https://github.com/JeremyGeeker/opd2515-ipados-lab/actions/workflows/check.yml)
 [![最新发布](https://img.shields.io/github/v/release/JeremyGeeker/opd2515-ipados-lab?label=release)](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases)
-[![License](https://img.shields.io/badge/license-BSD--2--Clause--Patent-blue)](LICENSE)
+[![原创内容仅限非商业使用](https://img.shields.io/badge/License-Noncommercial-orange)](LICENSE)
 ![设备](https://img.shields.io/badge/device-OPD2515%20%7C%20iPadOS%2027.0.1%20(24A446)-1f6feb)
 [![App Store](https://img.shields.io/badge/App%20Store-working-brightgreen)](docs/store-phase2.md)
 [![Honor of Kings](https://img.shields.io/badge/Honor%20of%20Kings-120%20FPS-brightgreen)](docs/store-phase2.md)
@@ -12,9 +12,9 @@
 **OPPO Pad Mini（OPD2515）上的 iPadOS 27.0.1 社区移植。** 本仓库提供相对上游 Build #51.7 的增量补丁、主机构建工具和实机记录。
 
 > [!IMPORTANT]
-> **任何第三方不得以营利或其他商业目的引用本仓库。** 不得用本项目的名称、链接、截图或实测结果招揽收费刷机业务、推销商品或付费教程、为商业广告引流，也不得冒称获得官方授权。
+> **本项目的原创代码、补丁和文档仅限非商业使用。任何第三方不得以营利或其他商业目的使用或引用这些内容。** 禁止用于收费刷机、预装销售、付费教程、广告引流或企业生产经营。即使免费提供工具或未实际盈利，也不能用于上述商业活动。
 >
-> 详见[免责声明与非商业引用声明](docs/disclaimer.md)。本声明不改变[现有许可证](LICENSE)已授予的权利，也不限制法律允许的引用。
+> 允许个人自用、非商业研究、修改和分享。详见[非商业许可全文](LICENSE)与[免责声明](docs/disclaimer.md)。[上游及第三方材料](UPSTREAM.md#许可范围)保留原许可，此次变更不追溯既往版本。
 
 **[v0.1.6.3 发布包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3)** · [抖音、运动传感器修复与实测](docs/release-0.1.6.3.md) · [更新日志](CHANGELOG.md)
 
@@ -37,7 +37,7 @@
 
 **只有 Windows？** 请从主分支的[个人云构建指南](docs/cloud-build.md)开始。WSL2 采集和接收，个人私有 GitHub Actions 负责 macOS 编译，无需自备 Mac。最终 NEXT 目标为 v0.1.6.3，尚待真实私有构建和 Windows 实机验收。[进度 #19](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/19)
 
-**本地 Mac 构建**可使用下列 v0.1.6.3 发布附件。
+**本地 Mac 构建**可使用下列 v0.1.6.3 发布附件。它们早于本次许可变更，适用[发布时的许可](https://github.com/JeremyGeeker/opd2515-ipados-lab/blob/v0.1.6.3-r2/LICENSE)及各文件的原有条款。
 
 **请选择带 `-r2` 的附件。** 完整包适合本地构建和审阅源码，独立 ZIP 用于一键安装，会获取相同的源码包。两者均保留原有 Stable 文件。请使用新的工作目录，保留旧版备份。GitHub 自动生成的源码快照不含发行清单。
 

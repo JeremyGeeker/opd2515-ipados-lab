@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause-Patent
+// SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 // Exercise the production completion accounting and WPSS stop/restart bodies.
 // Hardware callbacks are simulated. A synchronous completion forces the race.
 #include <cassert>

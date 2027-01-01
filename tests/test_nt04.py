@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-OPD2515-NC-1.0
 """Offline checks for the opt-in OPD2515 nt04 RAM recipe."""
 import struct
 import subprocess
