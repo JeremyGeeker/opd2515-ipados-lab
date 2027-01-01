@@ -72,3 +72,8 @@
 !/tools/nt04/driver/*.py
 !/tools/nt04/driver/*.patch
 !/tools/nt04/driver/*.h
+
+# Personal cloud build code. Never include local request or installation data.
+!/tools/cloud19/
+!/tools/cloud19/*.py
+!/tools/cloud19/setup-macos.sh
