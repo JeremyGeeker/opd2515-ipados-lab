@@ -2,13 +2,17 @@
 
 本文件记录对外可见的版本变化。实现细节、实机证据与证据边界见对应版本的 Release 说明与 [docs/](docs/README.md)。
 
+## 主分支 · 尚未随发布附件分发
+
+- [#19](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/19) 新增 [Windows 个人云构建](docs/cloud-build.md)。可由个人私仓的 macOS 运行器打包，WSL2 本地校验与设备绑定。首装所需的大系统卷在本地组装。完整私仓实编和实机写入仍待验证。
+
 ## [v0.1.6.3] — 2027-01-01 · 抖音卡首帧修复（可选 nt04）
 
 [下载源码包](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) · [实测、构建与回退](docs/release-0.1.6.3.md)
 
 - [#6 抖音 41.7.0](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/6) 在 OPD2515 上首次播放、换片、返回和重开均通过。仅给进程名 `Aweme` 选择 NativeMetal-A829。
 - 补齐插件本地构建、四份板级增量和临时镜像组装校验。保留原有 98 项，另加 3 个插件文件。测试后已回到机内版并移除新增文件。
-- nt04 仅从内存引导过。常规安装器继续部署 v0.1.6.2，菜单、默认驱动和回退入口保持原有行为。当前安装流程需要 Mac。
+- nt04 仅从内存引导过。常规安装器继续部署 v0.1.6.2，菜单、默认驱动和回退入口保持原有行为。该版 r1 附件的本地构建流程使用 Mac。
 - 临时双图标菜单的 ColorOS 入口仍有问题，未纳入发布。
 
 ## [v0.1.6.2] — 2026-12-31 · 自动全屏、内置录音、微信登录后修复

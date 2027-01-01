@@ -12,6 +12,7 @@
 
 | 项目 | 状态 | 详情 |
 |---|---|---|
+| Windows 云构建 | 主分支实验功能，私仓构建、WSL2 校验，仍需实际安装验收 | [免自备 Mac 指南](cloud-build.md) |
 | 最新发布 | [v0.1.6.3](https://github.com/JeremyGeeker/opd2515-ipados-lab/releases/tag/v0.1.6.3) · [r1 下载与校验](../README.md#下载与校验) | [发布说明](release-0.1.6.3.md) · [变更日志](../CHANGELOG.md) |
 | 内核 | `a37fbc5a-ag01`，172 项 XNU 补丁和 4 项板级增量 | [构建与验收](../INSTALL_FROM_ZERO.md) · [维护指南](../AGENT_README.md) |
 | 自动全屏 | 王者荣耀和哔哩哔哩通用版 9.25.1 的窗口均从 834 × 1194 变为 840 × 1260 点 | 全屏版已写入 NEXT，双版本、单版本均通过脱线验收 |

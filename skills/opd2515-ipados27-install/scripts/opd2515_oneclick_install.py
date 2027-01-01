@@ -1421,6 +1421,12 @@ def stage_prepare(ctx: Context) -> None:
             raise OpdError("extract_vendor_fw 失败；请确认设备在 ColorOS Root ADB 且固件完整")
     else:
         ctx.log("prepare", f"复用已提取固件: {fw_dir}")
+    prepare_sources(ctx, fw_dir, ipsw, data_gib, flow, sku)
+
+
+def prepare_sources(ctx: Context, fw_dir: Path, ipsw: str | Path, data_gib: int,
+                    flow: str, sku: str) -> None:
+    """Build-only path, shared by local preparation and the isolated runner."""
     # 2. Stage firmware into workspace paths.
     gpu_src = fw_dir / "gpu-firmware"
     wifi_src = fw_dir / "wifi-bdf"
@@ -1447,7 +1453,10 @@ def stage_prepare(ctx: Context) -> None:
     env = ctx.build_env()
     # defconfig is cheap and idempotent.
     ctx.log("prepare", "unixnu defconfig opd2515_ipados27_defconfig")
-    ctx.run_stream("prepare", ["./unixnu", "defconfig", "opd2515_ipados27_defconfig"], cwd=unixnu, env=env)
+    rc, _ = ctx.run_stream("prepare", ["./unixnu", "defconfig", "opd2515_ipados27_defconfig"],
+                           cwd=unixnu, env=env)
+    if rc != 0:
+        raise OpdError("unixnu defconfig 失败")
     if not ctx.state.get("fetch_done") or ctx.args.force_fetch:
         ctx.log("prepare", "unixnu fetch（拉取固定开源组件，首次较慢）...")
         rc, _ = ctx.run_stream("prepare", ["./unixnu", "fetch"], cwd=unixnu, env=env)
@@ -1594,7 +1603,7 @@ def _build_kernel_and_payload(ctx: Context, stage: str, build_id: str | None,
             "payload_json": meta}
 
 
-def stage_baseline(ctx: Context) -> None:
+def stage_baseline(ctx: Context, *, defer_shngroot: bool = False) -> None:
     if ctx.state.get("flow") != "first-time":
         return
     if ctx.stage_done("baseline") and not ctx.args.force_baseline:
@@ -1617,7 +1626,11 @@ def stage_baseline(ctx: Context) -> None:
     need_shngroot = (not bool(dev.get("shngroot_present"))) or bool(ctx.args.force_shngroot)
     shngroot_info: dict[str, Any] = {"needed": need_shngroot}
     unixnu = ctx.work / "work" / "UniXNU"
-    if need_shngroot or ctx.args.force_shngroot:
+    if need_shngroot and defer_shngroot:
+        # The personal runner supplies the two headers, the owner assembles the
+        # full image locally. Keep the first-boot menu consistent with a new p16.
+        shngroot_info["deferred"] = True
+    elif need_shngroot:
         out_ipsw = unixnu / "out" / "ipsw" / "24A446"
         vroot = unixnu / "out" / "opd2515" / "ipados-27.0.1-24A446" / "opd2515_ipados27" / "tree" / "build" / "verified-root-24A446"
         image = ctx.state_dir / "shngroot-opd2515-24A446.img"

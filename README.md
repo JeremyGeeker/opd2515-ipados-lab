@@ -30,7 +30,9 @@
 
 ## 下载与校验
 
-**目前完整安装需要 Mac。** 仅有 Windows 暂时无法按现有流程安装。[无 Mac 云构建建议 #19](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/19) 仍在讨论。
+**只有 Windows？** 请从主分支的[个人云构建指南](docs/cloud-build.md)开始。WSL2 采集和接收，个人私有 GitHub Actions 负责 macOS 编译，无需自备 Mac。首装和升级都以 v0.1.6.2 为目标，尚待真实私有构建和 Windows 实机验收。[进度 #19](https://github.com/JeremyGeeker/opd2515-ipados-lab/issues/19)
+
+**本地 Mac 构建**可使用下列 v0.1.6.3 发布附件。
 
 若要复测抖音，请用第一个源码包。独立安装工具支持已有单版本和双版本布局，保留原有 Stable 文件。它不会将 nt04 写入 NEXT。
 
@@ -46,7 +48,7 @@ cd opd2515-ipados-lab-0.1.6.3-r1 &&
 python3 -B tools/verify_release.py
 ```
 
-请选择 Release 附件。GitHub 自动生成的源码快照没有发行清单。内核与设备专用组件须在本地重建，公开包不含预编译内核、系统镜像、设备身份、备份或 IPA。v0.1.6 的 [OPD 更新](docs/tablet-updater.md) 已搁置。
+本地安装请选择 Release 附件。GitHub 自动生成的源码快照没有发行清单。内核与设备专用组件须按设备构建，公开包不含预编译内核、系统镜像、设备身份、备份或 IPA。v0.1.6 的 [OPD 更新](docs/tablet-updater.md) 已搁置。
 
 ## 实机状态
 
