@@ -14,6 +14,19 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
+      - name: Reclaim unused SDK space on the disposable hosted VM
+        if: runner.environment == 'github-hosted'
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          if [[ "${ANDROID_HOME:-}" == "$HOME/Library/Android/sdk" && "$HOME" == /Users/runner ]]; then
+            rm -rf -- "$HOME/Library/Android/sdk"
+          fi
+          xcrun simctl runtime delete all || echo "Simulator runtimes not removable"
+          if [[ -d /Applications/Xcode_27.3.app/Contents/Developer ]]; then
+            echo 'DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer' >> "$GITHUB_ENV"
+          fi
+          df -h "$RUNNER_TEMP"
       - name: Check architecture, SDKs and free space
         run: bash tools/cloud19/setup-macos.sh --preflight
       - name: Prepare compiler and dependencies
