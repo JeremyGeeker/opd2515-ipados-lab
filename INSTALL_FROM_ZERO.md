@@ -916,7 +916,8 @@ python3 -B "$tool" inspect-menu --image ./p17.after.img
 - 应用索引：串口应出现 `[opd-files] present=0xffff`、`[opd-apps] union_stage=5 union_status=0 ls_status=-4`、`[opd-index] scanned=… matched=1 saved=1 failed=0 ignored=0 errno=0 roll=1`；缓存目录出现 `.opd-ls02-…bak`；主屏/搜索可打开预装应用（相机、Safari 等）。
 - 亮屏：锁屏后短按电源应恢复画面并解锁；串口可观察 `[dpu] wake bl fallback`（若系统已自行恢复亮度，该日志可以没有）。长时间、低电量与不同亮度仍需自行复测。
 - 微信 8.0.81 应可正常启动。确认原有两条微信规则仍在。登录后主界面和通讯录切换正常，复测无需分享二维码、截图或聊天内容。
-- 自动全屏应以 `/chosen/text-fixups` 的 23 条、1,410 字节及两条显示规则为准。直接从桌面启动两款应用，检查竖屏列表顶部与底栏、横屏摇杆与技能触点。系统画布应由 834 × 1194 到 840 × 1260 点。无需改系统显示缩放。
+- 自动全屏应以 `/chosen/text-fixups` 的 23 条、1,410 字节及两条显示规则为准。直接从桌面启动两款应用，检查竖屏列表顶部与底栏、横屏摇杆与技能触点。系统画布应由 834 × 1194 到 840 × 1260 点。保持系统显示设置默认，不要用显示缩放或更大字体模式来验证这一项。
+- **不要切换系统显示缩放或需要重启的“更大字体”模式来验证自动全屏。** 这是独立于全屏规则的系统显示路径。Issue #16 记录过该设置把 `IOMobileGraphicsFamily.plist` 写成 `1536 × 2048`，与 OPD2515 原生 `1680 × 2520` 画布不匹配并触发 `verify_swap failed` 黑屏。若已经触发，先备份并只移除该偏好文件，再做完整重启；不要清空 Data，具体边界见 [known-issues · #16](docs/known-issues.md#系统显示缩放--更大字体导致黑屏16)。
 - 断开音频配件，用内置麦克风录轻敲声，录音中熄屏，唤醒后再次轻敲。停止并回放，确认前后均有声音，检查驱动掉样和溢出计数。
 - 参考：[wakeroll02 实机验证](docs/wakeroll02-verification.md)、[唤醒记录](docs/display-wake.md)、[应用索引](docs/app-index.md)。
 
@@ -953,6 +954,7 @@ v0.1.6 的更新器与桥接仅做过无写盘演练，历史资料见[平板更
 | 启动黑屏或无法进入桌面 | 有 STABLE 入口时才可直接选它。单版本请从第一层回 ColorOS，核对本机备份。不要清空数据卷。 |
 | 首次启动 `disk2 not ready` / 黑屏 | 检查 p16 SHNGROOT v2、SHNGDATA 种子；写新 SHNGROOT 后需在菜单手动选择一次 `INIT`（`data-reset=1`），默认 STABLE 不会自动重置；参考上游 troubleshooting。 |
 | 窗口仍为 834 × 1194 | 先按 §5.5 检查活动 ADT 及对应配置，确认应用走目标兼容路径。不要切换系统缩放或清空 Data |
+| 切换显示缩放/更大字体后黑屏，串口仍在线 | 先停止重复切换。保留并备份 `/private/var/mobile/Library/Preferences/com.apple.iokit.IOMobileGraphicsFamily.plist`，只移除该文件后完整重启；不要只重启 `backboardd`，不要清空 Data。若无法安全备份，先回 Stable 槽。详见 [known-issues · #16](docs/known-issues.md#系统显示缩放--更大字体导致黑屏16) |
 | 板级改动未生效 | 复核设备、构建号、四项板级差异和当前实际内核，检查是否跳过重编 |
 
 硬性边界：不碰 Stable（除非明确回滚）、不改 GPT/loader/p16 头/ColorOS；不在 iPadOS 运行中写 p17；不公开 token/账号/镜像/运行层/完整日志；只使用本人 Apple ID 与有权应用。
