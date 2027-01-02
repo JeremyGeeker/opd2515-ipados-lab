@@ -88,6 +88,7 @@
 | [store-phase2-evidence.md](store-phase2-evidence.md) | 脱敏证据 | ⚠️ 历史记录 | 与 Phase 2 对应的可机读状态摘要 |
 | [p17-persist.md](p17-persist.md) | 实机记录 | ⚠️ 历史记录 + 后续注记 | v0.1.0 p17 Next 写入、回读与持久启动 |
 | [wakeroll02-verification.md](wakeroll02-verification.md) | 实机验证 | ⚠️ 测试内核记录 | 唤醒 0001 与索引 0061 的三次启动验证 |
+| [passcode.md](passcode.md) | 源码补丁 | 实机已验证输入页 | iPadOS 凭据服务和软件密钥包的复核、重建与验证范围 |
 | [display-wake.md](display-wake.md) | 修复说明 | ⚠️ 历史记录 + 状态注记 | 锁屏唤醒修复、补丁与验证 |
 | [app-index.md](app-index.md) | 诊断与修复 | ⚠️ 历史记录 + 状态注记 | LaunchServices 索引重建与复现方法 |
 | [store-port.md](store-port.md) | 调研记录 | ⚠️ 历史评估 | 与其他移植路线对照、历史排查 |

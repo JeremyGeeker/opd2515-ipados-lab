@@ -23,6 +23,14 @@
 - [FengCi0 / UniXNU-erhai-ipados](https://github.com/FengCi0/UniXNU-erhai-ipados/blob/a27484afacc99abfd338ef7c42e58e140b424337/scripts/build-native-metal-plugin.py) 提供 iPhoneOS 前端适配与插件布局参考。
 - 本项目提供 [iPadOS 插件构建差异](tools/nt04/driver/README.md)和 [OPD2515 的 机内验证记录](docs/release-0.1.6.3.md)。r2 通过本机源码构建选择性加载的插件。保留各上游许可与署名。
 
+## 密码设置入口
+
+[密码设置复核](docs/passcode.md)使用以下 BSD-2-Clause-Patent 材料。上游代码与移植修改保留原许可及署名。
+
+- [AppleKeyStoreState 25b0619](https://github.com/UniXNU/AppleKeyStoreState/tree/25b0619fcd700be9e3d0289c7a6b7404a6f69df5) 提供软件密钥包、密码策略和主机测试。[组件补丁](patches/passcode/AppleKeyStoreState.patch)适配内核栈、静态链接、凭据处理与状态通知。
+- [UniXNU-amethyst b3e156b](https://github.com/IOS4Amethyst/UniXNU-amethyst/tree/b3e156b112565f45cebd78af8533a817a2862b55) 提供凭据服务、密钥包改动和测试参考。[板级补丁](patches/passcode/board.patch)适配 OPD2515 的类注册、数据卷和构建流程，移除凭据调试输出。
+- 凭据传输实现源自 [MinimalAppleACM 4869843](https://github.com/TongHuaQWQ/MinimalAppleACM/tree/4869843)。板级补丁附 UniXNU 和 MinimalAppleACM 版权声明及许可全文，传输代码直接取自上述固定版本。
+
 ## 其他直接参考
 
 - [上游音频修复 PR #116](https://github.com/GuangYiDing/OPPO-Pad-Mini-macOS-Release/pull/116) 为 [ADSP 与 WPSS 协调增量](patches/audio-ram/01-adsp-wpss.patch)提供参考，相关代码保留上游许可。Frame9 的窗口对照实验和 DSH 的 GLES 排查支撑了本次适配。

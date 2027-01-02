@@ -1,0 +1,500 @@
+diff --git a/board/opd2515/package/KeyStoreProbe.cpp b/board/opd2515/package/KeyStoreProbe.cpp
+index 4a28596..40356a1 100644
+--- a/board/opd2515/package/KeyStoreProbe.cpp
++++ b/board/opd2515/package/KeyStoreProbe.cpp
+@@ -9,6 +9,14 @@
+ #include <libkern/c++/OSSymbol.h>
+ #include <pexpert/pexpert.h>
+ #include <mach/kmod.h>
++#if defined(OPD2515_AKS)
++#include "Opd2515Keybag.h"
++#endif
++#if defined(OPD2515_ACM)
++#include "NativeKeyStoreCredentialManager.h"
++#include "acm/AmethystAcm.h"
++extern "C" void amethyst_acm_static_init(void) __asm__("__GLOBAL__sub_I_AmethystAcm.cpp");
++#endif
+ 
+ extern kmod_info_t g_kernel_kmod_info;
+ extern "C" void native_keyevents_static_init(void) __asm__("__GLOBAL__sub_I_NativeKeyStoreEvents.cpp");
+@@ -89,6 +97,14 @@ void native_aks_call(uint32_t selector, int32_t result) {
+     native_aks_calls = native_aks_calls + 1;
+ }
+ 
++#if defined(OPD2515_ACM)
++void native_aks_state_event(uint32_t message) {
++    // AKSEventsRegister listeners, including SpringBoard, refresh after this message.
++    auto *service = reinterpret_cast<IOService *>(native_keyevents_service);
++    if (service) (void)service->messageClients(message, nullptr);
++}
++#endif
++
+ void native_keystore_probe(void) {
+     unsigned enabled = 0;
+     if (!PE_parse_boot_argn("offline-key-events", &enabled, sizeof(enabled)) || enabled != 1 ||
+@@ -108,16 +124,42 @@ void native_keystore_probe(void) {
+         IOLog("OPD2515-AKS: AppleKeyStore class already present\n");
+         return;
+     }
++#if defined(OPD2515_ACM)
++    name = OSSymbol::withCString("AppleCredentialManager");
++    absent = name && !OSMetaClass::getMetaClassWithName(name);
++    OSSafeReleaseNULL(name);
++    if (!absent) {
++        IOLog("OPD2515-AKS: AppleCredentialManager class already present\n");
++        return;
++    }
++#endif
+     IOService *provider = IOService::getResourceService();
+     if (!provider) return;
+     void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
+     if (!handle) return;
+     native_keyevents_static_init();
++#if defined(OPD2515_ACM)
++    amethyst_acm_static_init();
++#endif
+     native_keyevents_status = OSMetaClass::postModLoad(handle);
+     if (native_keyevents_status) {
+         IOLog("OPD2515-AKS: postModLoad failed (%d)\n", native_keyevents_status);
+         return;
+     }
++#if defined(OPD2515_AKS)
++    if (!opd2515_aks::initialize()) {
++        native_keyevents_status = kIOReturnNoMemory;
++        return;
++    }
++#endif
++#if defined(OPD2515_ACM)
++    if (!opd2515_acm_start(provider)) {
++        native_keyevents_status = kIOReturnError;
++        IOLog("OPD2515-AKS: AppleCredentialManager start failed\n");
++        return;
++    }
++    IOLog("OPD2515-AKS: AppleCredentialManager registered\n");
++#endif
+     native_keyevents_stage = 2;
+     IOService *service = native_keyevents_allocate();
+     bool initialized = service && service->init();
+diff --git a/board/opd2515/package/Opd2515Keybag.h b/board/opd2515/package/Opd2515Keybag.h
+new file mode 100644
+index 0000000..c402d7a
+--- /dev/null
++++ b/board/opd2515/package/Opd2515Keybag.h
+@@ -0,0 +1,102 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++// OPD2515 iPadOS board callbacks for the AppleKeyStoreState software keybag.
++#pragma once
++#include <IOKit/IOLib.h>
++#include <IOKit/IOLocks.h>
++#include <kern/clock.h>
++#include <sys/systm.h>
++#include "NativeKeyStoreKeybagFile.h"
++
++extern "C" {
++extern volatile dev_t native_owner_data_device;
++extern volatile int native_owner_data_stage;
++extern volatile int native_owner_data_status;
++extern volatile int native_owner_data_readonly;
++int32_t native_aks_keybag_load_slots(const uint8_t *, const uint8_t *);
++}
++
++namespace opd2515_aks {
++static IOLock *loadLock;
++static IOLock *stateLock;
++static bool loaded;
++
++// Called once by the board probe, before publishing AppleKeyStore.
++static bool initialize() {
++    loadLock = IOLockAlloc();
++    if (!loadLock) return false;
++    stateLock = IOLockAlloc();
++    if (stateLock) return true;
++    IOLockFree(loadLock);
++    loadLock = nullptr;
++    return false;
++}
++
++static bool dataMounted() {
++    // kern_exec.c publishes the checked APFS device after mounting /private/var.
++    return native_owner_data_stage >= 4 && !native_owner_data_status &&
++           !native_owner_data_readonly && native_owner_data_device != NODEV;
++}
++
++static bool load() {
++    using namespace unixnu;
++    if (!dataMounted()) return false;
++    constexpr size_t size = aks_keybag::kDualSlotBytes;
++    auto *slots = static_cast<uint8_t *>(IOMallocZeroData(size));
++    if (!slots) return false;
++    const int err = aks_keybag_file::loadDualSlots(native_owner_data_device, slots);
++    // ENOENT alone means that the owner has never enrolled a password.
++    // Never initialize a new bag over an unreadable or corrupt one.
++    bool ok = false;
++    if (err == 0 || err == ENOENT) {
++        const int32_t status = native_aks_keybag_load_slots(slots, slots + aks_keybag::kSlotSize);
++        ok = status == aks_keybag::kStatusSuccess;
++        IOLog("OPD2515-AKS: keybag %s status=0x%x\n", err ? "new" : "loaded", (unsigned)status);
++    } else {
++        IOLog("OPD2515-AKS: keybag read error=%d\n", err);
++    }
++    aks_crypto::wipeMemory(slots, size);
++    IOFreeData(slots, size);
++    return ok;
++}
++} // namespace opd2515_aks
++
++extern "C" {
++// Concurrent first opens wait for the same load. The driver's loader
++// acquires stateLock internally, so its caller must hold a different lock.
++bool opd2515_aks_load(void) {
++    using namespace opd2515_aks;
++    IOLockLock(loadLock);
++    if (!loaded) loaded = load();
++    const bool ok = loaded;
++    IOLockUnlock(loadLock);
++    return ok;
++}
++void native_aks_keybag_lock(void) { IOLockLock(opd2515_aks::stateLock); }
++void native_aks_keybag_unlock(void) { IOLockUnlock(opd2515_aks::stateLock); }
++
++uint64_t native_aks_keybag_now_seconds(void) {
++    clock_sec_t sec = 0;
++    clock_nsec_t nsec = 0;
++    clock_get_system_nanotime(&sec, &nsec);
++    return static_cast<uint64_t>(sec);
++}
++
++int native_aks_keybag_copyin(uint64_t addr, void *dst, size_t len) {
++    return copyin(static_cast<user_addr_t>(addr), dst, len);
++}
++
++void *native_aks_keybag_alloc_scratch(size_t size) {
++    return IOMallocData(size);
++}
++void native_aks_keybag_free_scratch(void *ptr, size_t size) {
++    if (!ptr) return;
++    unixnu::aks_crypto::wipeMemory(ptr, size);
++    IOFreeData(ptr, size);
++}
++bool native_aks_keybag_write_slot(uint32_t index, const uint8_t *slot) {
++    if (!opd2515_aks::dataMounted()) return false;
++    const int err = unixnu::aks_keybag_file::writeSlot(native_owner_data_device, index, slot);
++    if (err) IOLog("OPD2515-AKS: keybag write error=%d\n", err);
++    return err == 0;
++}
++}
+diff --git a/board/opd2515/package/acm/AcmStart.cpp b/board/opd2515/package/acm/AcmStart.cpp
+index 587d86b..9ccbe39 100644
+--- a/board/opd2515/package/acm/AcmStart.cpp
++++ b/board/opd2515/package/acm/AcmStart.cpp
+@@ -1,21 +1,17 @@
+ // SPDX-License-Identifier: BSD-2-Clause-Patent
+-// Starts the credential manager stand-in once, with /chosen u32 amethyst-acm=1, and links it to the keystore (NativeKeyStoreEvents.cpp),
+-// which reads typed passcodes out of its contexts and marks the ones it checked. Without the switch iOS finds no such service, as before.
++// OPD2515 registers the ACM and AKS classes in the same late-load window.
+ #include <IOKit/IOLib.h>
+ #include <IOKit/IOLocks.h>
+ #include <IOKit/IOService.h>
+ #include <kern/clock.h>
+-#include <mach/kmod.h>
+ #include <sys/random.h>
+ #include "AmethystAcm.h"
+-extern kmod_info_t g_kernel_kmod_info;
++#include "NativeKeyStoreCredentialManager.h"
++
+ extern "C" {
+-void amethyst_acm_static_init(void) __asm__("__GLOBAL__sub_I_AmethystAcm.cpp");
+-OSReturn OSKextRegisterBoardClasses(const char *, void (*)(void)) __attribute__((weak_import));
+-bool amethyst_chosen_u32(const char *name, uint32_t *value) __attribute__((weak_import));       // AmethystChosen.cpp
+ static IOLock *acm_lock;
+ static AcmStore *acm_store;
+-static volatile int acm_state;      // 0 not tried, 1 running, 2 switched off; negative: -1 memory, -2 class registration, -3 start
++static bool acm_ready;
+ static bool acm_random(void *dst, size_t len) {read_random(dst, (u_int)len); return true;}
+ static uint64_t acm_seconds(void) {
+     uint64_t ns = 0;
+@@ -29,7 +25,7 @@ int32_t amethyst_acm_command(const void *in, size_t inSize, void *out, size_t *o
+     return rc;
+ }
+ // The keystore's side.
+-bool native_aks_acm_ready(void) {return __atomic_load_n(&acm_state, __ATOMIC_ACQUIRE) == 1;}
++bool native_aks_acm_ready(void) {return __atomic_load_n(&acm_ready, __ATOMIC_ACQUIRE);}
+ bool native_aks_acm_passcode(const uint8_t handle[16], uint8_t *out, size_t cap, size_t *len) {
+     *len = 0;
+     if (!native_aks_acm_ready()) return false;
+@@ -45,31 +41,23 @@ bool native_aks_acm_mark_verified(const uint8_t handle[16]) {
+     IOLockUnlock(acm_lock);
+     return rc == ACM_OK;
+ }
+-int amethyst_acm_row(char *row, size_t size) {      // BootLog.c
+-    if (!acm_state || acm_state == 2) return 0;
+-    if (acm_state < 0) return snprintf(row, size, "[acm] st=%d", acm_state);
+-    IOLockLock(acm_lock);
+-    const int n = acm_store_row(acm_store, row, size);
+-    IOLockUnlock(acm_lock);
+-    return n;
+-}
+-void amethyst_acm_start(void) {
+-    static bool tried = false;
+-    if (__atomic_exchange_n(&tried, true, __ATOMIC_ACQ_REL)) return;
+-    uint32_t enabled = 0;
+-    if (!amethyst_chosen_u32 || !amethyst_chosen_u32("amethyst-acm", &enabled) || enabled != 1) {acm_state = 2; return;}
++
++bool opd2515_acm_start(IOService *provider) {
++    IOService *service = amethyst_acm_allocate();
++    if (!service) return false;
+     acm_lock = IOLockAlloc();
+-    acm_store = static_cast<AcmStore *>(IOMalloc(sizeof(AcmStore)));
+-    if (!acm_lock || !acm_store) {acm_state = -1; return;}
+-    acm_store_init(acm_store, acm_random);
+-    if (!OSKextRegisterBoardClasses || OSKextRegisterBoardClasses(g_kernel_kmod_info.name, amethyst_acm_static_init)) {acm_state = -2; return;}
+-    IOService *service = amethyst_acm_allocate(), *provider = IOService::getResourceService();
+-    if (!service || !provider || !service->init() || !service->attach(provider)) {if (service) service->release(); acm_state = -3; return;}
+-    __atomic_store_n(&acm_state, 1, __ATOMIC_RELEASE);      // start() publishes the service: clients may come at once
+-    if (!service->start(provider)) {
+-        __atomic_store_n(&acm_state, -3, __ATOMIC_RELEASE);
++    acm_store = static_cast<AcmStore *>(IOMallocZeroData(sizeof(AcmStore)));
++    if (acm_lock && acm_store && service->init() && service->attach(provider)) {
++        acm_store_init(acm_store, acm_random);
++        // start() publishes the service and may immediately admit a client.
++        __atomic_store_n(&acm_ready, true, __ATOMIC_RELEASE);
++        if (service->start(provider)) return true;
++        __atomic_store_n(&acm_ready, false, __ATOMIC_RELEASE);
+         service->detach(provider);
+-        service->release();
+-    }                                                       // else it lives until reboot
++    }
++    service->release();
++    if (acm_store) IOFreeData(acm_store, sizeof(AcmStore));
++    if (acm_lock) IOLockFree(acm_lock);
++    return false;
+ }
+ }
+diff --git a/board/opd2515/package/acm/AcmStore.c b/board/opd2515/package/acm/AcmStore.c
+index 44cfc22..b574aaa 100644
+--- a/board/opd2515/package/acm/AcmStore.c
++++ b/board/opd2515/package/acm/AcmStore.c
+@@ -3,12 +3,6 @@
+  * read back, 7: one that can), an empty passcode, the ratchet question, no passcode kept after a check, no request bytes in the log. */
+ #include "AcmStore.h"
+ #include "AcmCrypto.h"
+-#ifdef ACM_HOST_TEST
+-#include <stdio.h>
+-#else
+-extern int snprintf(char *, size_t, const char *, ...) __attribute__((format(printf, 3, 4)));
+-#endif
+-
+ enum {DATA_PLAIN = 1, DATA_SECURE = 5, DATA_READABLE = 7, DATA_SEED = 13, DATA_SEED2 = 14};
+ enum {PARAM_ENCODING = 0x0e, ENCODING_V2 = 2, SEED_BYTES = 32, V2_EXTRA = 33, ENV_POOL = 0x45, POOL_BYTES = 26};
+ enum {REQ_PASSCODE_VALIDATED = 1, REQ_SATISFIED = 2, CRED_PASSCODE = 1, CRED_PASSPHRASE = 2};
+@@ -193,17 +187,6 @@ static AcmSlot *seed_of(AcmStore *s, AcmContext *c, uint32_t type) {
+     return rc ? NULL : slot_of(c, type);
+ }
+ 
+-/* For the log row: iOS picks the lock screen's keyboard from the plain passcode. Only its length and kind are kept, never the code. */
+-static void note_plain(AcmStore *s, const uint8_t *code, size_t len) {
+-    s->plainLen = (uint32_t)len;
+-    s->plainDigits = len != 0;
+-    s->plainNul = 0;
+-    for (size_t i = 0; i < len; ++i) {
+-        if (code[i] < '0' || code[i] > '9') s->plainDigits = 0;
+-        if (!code[i]) s->plainNul = 1;
+-    }
+-}
+-
+ static int32_t get_data_form(AcmStore *s, AcmContext *c, const uint8_t *in, size_t inSize, uint8_t *out, size_t *outSize, size_t room) {
+     if (inSize < 29) return ACM_INVALID;
+     const uint32_t type = get32(in + 24) & 0xffff, property = get32(in + 24) >> 16;
+@@ -236,7 +219,6 @@ static int32_t get_data_form(AcmStore *s, AcmContext *c, const uint8_t *in, size
+         memcpy(out, slot->bytes, len);
+     }
+     *outSize = len;
+-    if (is_passcode(type) && !encoded) note_plain(s, out, len);
+     return ACM_OK;
+ }
+ 
+@@ -411,17 +393,3 @@ uint32_t acm_store_contexts(const AcmStore *s) {
+     for (unsigned i = 0; i < ACM_CONTEXTS; ++i) n += s->context[i].used;
+     return n;
+ }
+-
+-int acm_store_row(const AcmStore *s, char *row, size_t size) {
+-    int used = snprintf(row, size, "[acm] n=%u ctx=%u out=%u code=%u/%u mark=%u pol=%u/%u:%s type=%x data=%x plain=%u%s%s", s->total, acm_store_contexts(s), s->evicted,
+-                        s->resolved, s->unresolved, s->marked, s->satisfied, s->unsatisfied, s->policy, s->lastType, s->lastData,
+-                        s->plainLen, s->plainDigits ? "d" : "", s->plainNul ? "z" : "");
+-    for (unsigned i = 0; i < ACM_COMMANDS && used > 0 && (size_t)used < size; ++i) {
+-        if (!s->count[i]) continue;
+-        const int n = s->failed[i] ? snprintf(row + used, size - (size_t)used, " %x:%u/%u(%x)", i, s->count[i], s->failed[i], (unsigned)s->rc[i])
+-                                   : snprintf(row + used, size - (size_t)used, " %x:%u", i, s->count[i]);
+-        if (n <= 0) break;
+-        used += n;
+-    }
+-    return used;
+-}
+diff --git a/board/opd2515/package/acm/AcmStore.h b/board/opd2515/package/acm/AcmStore.h
+index 4e81ec1..1971f44 100644
+--- a/board/opd2515/package/acm/AcmStore.h
++++ b/board/opd2515/package/acm/AcmStore.h
+@@ -34,7 +34,6 @@ typedef struct {
+     int32_t rc[ACM_COMMANDS];           /* the last failure */
+     uint32_t lastType;                  /* credential or data type of the last refused or unknown request */
+     uint32_t lastData;                  /* the last refused read: data type | property << 16 */
+-    uint32_t plainLen, plainDigits, plainNul;   /* the last passcode read as text: its length, digits only, a zero byte in it */
+     char policy[ACM_POLICY];            /* the last one asked for */
+ } AcmStore;
+ 
+@@ -47,7 +46,6 @@ int32_t acm_store_passcode(AcmStore *s, const uint8_t handle[ACM_HANDLE], uint8_
+ /* The keystore checked a passcode for this context. */
+ int32_t acm_store_mark_verified(AcmStore *s, uint64_t now, const uint8_t handle[ACM_HANDLE]);
+ uint32_t acm_store_contexts(const AcmStore *s);
+-int acm_store_row(const AcmStore *s, char *row, size_t size);
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/board/opd2515/package/acm/AmethystAcm.h b/board/opd2515/package/acm/AmethystAcm.h
+index a335e36..36637ac 100644
+--- a/board/opd2515/package/acm/AmethystAcm.h
++++ b/board/opd2515/package/acm/AmethystAcm.h
+@@ -3,6 +3,7 @@
+ #include "AcmStore.h"
+ class IOService;
+ extern "C" {
++bool opd2515_acm_start(IOService *provider);
+ IOService *amethyst_acm_allocate(void);                                                             // AmethystAcm.cpp
+ int32_t amethyst_acm_command(const void *in, size_t inSize, void *out, size_t *outSize);            // AcmStart.cpp, under the store's lock
+ }
+diff --git a/board/opd2515/package/acm/LICENSE b/board/opd2515/package/acm/LICENSE
+new file mode 100644
+index 0000000..d0405d8
+--- /dev/null
++++ b/board/opd2515/package/acm/LICENSE
+@@ -0,0 +1,52 @@
++Copyright (c) 2026, UniXNU contributors. All rights reserved.
++Copyright (c) 2026, MinimalAppleACM contributors. All rights reserved.
++
++SPDX-License-Identifier: BSD-2-Clause-Patent
++
++Redistribution and use in source and binary forms, with or without
++modification, are permitted provided that the following conditions are met:
++
++1. Redistributions of source code must retain the above copyright notice,
++   this list of conditions and the following disclaimer.
++
++2. Redistributions in binary form must reproduce the above copyright notice,
++   this list of conditions and the following disclaimer in the documentation
++   and/or other materials provided with the distribution.
++
++Subject to the terms and conditions of this license, each copyright holder
++and contributor hereby grants to those receiving rights under this license
++a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable
++(except for failure to satisfy the conditions of this license) patent
++license to make, have made, use, offer to sell, sell, import, and otherwise
++transfer this software, where such license applies only to those patent
++claims, already acquired or hereafter acquired, licensable by such copyright
++holder or contributor that are necessarily infringed by:
++
++(a) their Contribution(s) (the licensed copyrights of copyright holders and
++    non-copyrightable additions of contributors, in source or binary form)
++    alone; or
++
++(b) combination of their Contribution(s) with the work of authorship to
++    which such Contribution(s) was added by such copyright holder or
++    contributor, if, at the time the Contribution is added, such addition
++    causes such combination to be necessarily infringed. The patent license
++    shall not apply to any other combinations which include the
++    Contribution.
++
++Except as expressly stated above, no rights or licenses from any copyright
++holder or contributor is granted under this license, whether expressly, by
++implication, estoppel or otherwise.
++
++DISCLAIMER
++
++THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE
++LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
++CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
++SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
++INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
++CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
++ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
++POSSIBILITY OF SUCH DAMAGE.
+diff --git a/board/opd2515/scripts/build-opd2515-drivers.py b/board/opd2515/scripts/build-opd2515-drivers.py
+index d7cc898..821b995 100755
+--- a/board/opd2515/scripts/build-opd2515-drivers.py
++++ b/board/opd2515/scripts/build-opd2515-drivers.py
+@@ -2203,19 +2203,42 @@ run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
+ 
+ # 3. AppleKeyStoreState (NativeKeyStoreEvents + KeyStoreProbe)
+ keystore_probe = KITS / 'KeyStoreProbe.cpp'
+-compile_cpp(keystore_probe, OUT / 'KeyStoreProbe.o')
+-# Build a private copy of AppleKeyStoreState 309cf58, as for NativeLegacyDisplay.
+-# Drop this backport once the OPD2515 pin includes UniXNU/AppleKeyStoreState#4.
+ keyevents_original = ROOT / 'drivers/AppleKeyStoreState/NativeKeyStoreEvents.cpp'
+-keyevents_text = keyevents_original.read_text()
+-state_check = '(int32_t)args->scalarInput[0] < -3'
+-state_cases = keyevents_text.partition('case kSelExtendedDeviceState:')[2].partition('case kSelWrapKey:')[0]
+-require(state_cases.count(state_check) == 1 and keyevents_text.count(state_check) == 1,
+-        'AppleKeyStoreState query changed: recheck the OPD2515 system keychain backport')
+-keyevents_src = BOARD_OUT / 'NativeKeyStoreEvents.cpp'
+-write_if_changed(keyevents_src, '#include "Opd2515KeyStoreState.h"\n' + keyevents_text.replace(
+-    state_check, 'opd2515_aks::isPerUserStateHandle(args->scalarInput[0])'))
+-compile_cpp(keyevents_src, BOARD_OUT / 'NativeKeyStoreEvents.o', ('-I', str(KITS)))
++keystore_dir = keyevents_original.parent
++keybag_board = KITS / 'Opd2515Keybag.h'
++# A local module override selects the iPadOS keybag port. Keep the release
++# backport intact for the original pinned component and macOS builds.
++keybag_build = not MACOS and (keystore_dir / 'NativeKeyStoreWorkspace.h').is_file()
++acm_objects, acm_inputs = [], []
++if keybag_build:
++    aks_flags = ('-I', str(keystore_dir), '-DOPD2515_AKS', '-mgeneral-regs-only', '-Os')
++    if (keystore_dir / 'NativeKeyStoreCredentialManager.h').is_file():
++        # Register the credential manager alongside the matching keybag implementation.
++        aks_flags += ('-DOPD2515_ACM',)
++        acm = KITS / 'acm'
++        acm_inputs = [*sorted(acm.glob('*.h')), acm / 'AcmStore.c', acm / 'AcmStart.cpp', acm / 'AmethystAcm.cpp']
++        compile_c(acm / 'AcmStore.c', BOARD_OUT / 'AcmStore.o', aks_flags)
++        for stem in ('AcmStart', 'AmethystAcm'):
++            compile_cpp(acm / (stem + '.cpp'), BOARD_OUT / (stem + '.o'), aks_flags)
++        run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
++             '--globalize-symbol=__GLOBAL__sub_I_AmethystAcm.cpp',
++             BOARD_OUT / 'AmethystAcm.o', BOARD_OUT / 'AmethystAcm.late.o'])
++        acm_objects = [BOARD_OUT / 'AcmStore.o', BOARD_OUT / 'AcmStart.o', BOARD_OUT / 'AmethystAcm.late.o']
++    compile_cpp(keystore_probe, OUT / 'KeyStoreProbe.o', aks_flags)
++    compile_cpp(keyevents_original, BOARD_OUT / 'NativeKeyStoreEvents.o', aks_flags)
++else:
++    compile_cpp(keystore_probe, OUT / 'KeyStoreProbe.o')
++    # Build a private copy of AppleKeyStoreState 309cf58, as for NativeLegacyDisplay.
++    # Drop this backport once the OPD2515 pin includes UniXNU/AppleKeyStoreState#4.
++    keyevents_text = keyevents_original.read_text()
++    state_check = '(int32_t)args->scalarInput[0] < -3'
++    state_cases = keyevents_text.partition('case kSelExtendedDeviceState:')[2].partition('case kSelWrapKey:')[0]
++    require(state_cases.count(state_check) == 1 and keyevents_text.count(state_check) == 1,
++            'AppleKeyStoreState query changed: recheck the OPD2515 system keychain backport')
++    keyevents_src = BOARD_OUT / 'NativeKeyStoreEvents.cpp'
++    write_if_changed(keyevents_src, '#include "Opd2515KeyStoreState.h"\n' + keyevents_text.replace(
++        state_check, 'opd2515_aks::isPerUserStateHandle(args->scalarInput[0])'))
++    compile_cpp(keyevents_src, BOARD_OUT / 'NativeKeyStoreEvents.o', ('-I', str(KITS)))
+ keyevents_late = BOARD_OUT / 'NativeKeyStoreEvents.late.o'
+ run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
+      '--globalize-symbol=__GLOBAL__sub_I_NativeKeyStoreEvents.cpp',
+@@ -3290,6 +3313,7 @@ objects = [
+     gop_late,
+     OUT / 'KeyStoreProbe.o',
+     keyevents_late,
++    *acm_objects,
+     *aes_objs,
+     *eth_objs,
+     BOARD_OUT / 'Opd2515GpuProbe.o',
+@@ -3394,7 +3418,8 @@ sources = [
+     ROOT / 'drivers/GopFramebuffer/NativeSnapshotPin.h',
+     ROOT / 'drivers/GopFramebuffer/NativeTimedPresent.h',
+     keyevents_original,
+-    KITS / 'Opd2515KeyStoreState.h',
++    *acm_inputs,
++    *([keybag_board, *sorted(keystore_dir.glob('NativeKeyStore*.h'))] if keybag_build else [KITS / 'Opd2515KeyStoreState.h']),
+     *([
+         ROOT / 'drivers/SoftwareAES/NativeAES.cpp',
+         ROOT / 'drivers/SoftwareAES/OriginalAESABI.h',
