@@ -139,7 +139,7 @@ python3 -B tools/check_docs.py
 python3 -B tools/check_wake.py --fetch
 ```
 
-[音频及 GLES 主机测试](docs/ag01-checkpoint.md#源码复核)和[全屏回放](docs/fullscreen-candidate.md#本机复核)需要相应的本地开发输入。请勿将设备专用产物提交到 Git。
+[音频及 GLES 主机测试](docs/ag01-checkpoint.md#源码复核)、[密码设置入口](docs/passcode.md#源码复核)和[全屏回放](docs/fullscreen-candidate.md#本机复核)需要相应的本地开发输入。请勿将设备专用产物提交到 Git。
 
 ## 仓库内容
 
